@@ -3,6 +3,12 @@
 <c:set var="pageTitle" value="Hồ sơ cá nhân - FreshFoodManagement" scope="request"/>
 <jsp:include page="/WEB-INF/views/layout/header.jsp"/>
 
+<c:if test="${not empty successMessage}">
+    <div class="alert-success">
+        <c:out value="${successMessage}"/>
+    </div>
+</c:if>
+
 <section class="profile-layout">
     <!-- Cột trái: Thẻ tóm tắt tài khoản -->
     <aside class="card profile-sidebar">
@@ -22,12 +28,11 @@
         </p>
 
         <div class="profile-actions">
-            <a class="profile-btn profile-btn-outline"
-               href="${pageContext.request.contextPath}/profile/edit"
-               onclick="event.preventDefault();"
-               title="Chức năng đang dựng khung — sẽ kết nối khi có dữ liệu và đăng nhập">
+            <button type="button"
+                    class="profile-btn profile-btn-outline"
+                    data-open-modal="editProfileModal">
                 Chỉnh sửa hồ sơ
-            </a>
+            </button>
             <a class="profile-btn profile-btn-soft"
                href="${pageContext.request.contextPath}/profile/change-password"
                onclick="event.preventDefault();"
@@ -70,5 +75,7 @@
         </section>
     </div>
 </section>
+
+<jsp:include page="/WEB-INF/views/profile/edit-modal.jsp"/>
 
 <jsp:include page="/WEB-INF/views/layout/footer.jsp"/>
