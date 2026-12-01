@@ -14,15 +14,6 @@
         <location>/WEB-INF/views/error/404.jsp</location>
     </error-page>
     <servlet>
-        <servlet-name>homePage</servlet-name>
-        <jsp-file>/WEB-INF/views/home.jsp</jsp-file>
-    </servlet>
-    <servlet-mapping>
-        <servlet-name>homePage</servlet-name>
-        <url-pattern>/home</url-pattern>
-    </servlet-mapping>
-
-    <servlet>
         <servlet-name>loginPage</servlet-name>
         <jsp-file>/WEB-INF/views/auth/login.jsp</jsp-file>
     </servlet>

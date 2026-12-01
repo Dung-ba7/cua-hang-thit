@@ -15,6 +15,7 @@
         <nav class="nav-links">
             <a href="${pageContext.request.contextPath}/home">Trang chủ</a>
             <a href="${pageContext.request.contextPath}/products">Sản phẩm</a>
+            <a href="${pageContext.request.contextPath}/auth/login">Đăng nhập</a>
         </nav>
     </div>
 </header>
