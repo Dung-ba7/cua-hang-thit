@@ -8,13 +8,16 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 
-@WebServlet(name = "HomeController", urlPatterns = {"/home"})
-public class HomeController extends HttpServlet {
+/**
+ * Displays the application home page.
+ */
+@WebServlet("/home")
+public class HomeServlet extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        request.setAttribute("pageTitle", "FreshFood — Thịt mát chuẩn Âu & Hải sản tươi sống");
+        request.setAttribute("pageTitle", "Trang chủ - FreshFoodManagement");
         request.getRequestDispatcher("/WEB-INF/views/home.jsp").forward(request, response);
     }
 }
