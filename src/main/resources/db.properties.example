@@ -2,6 +2,6 @@
 # va dien thong tin SQL Server tren may cua ban.
 # File db.properties da duoc them vao .gitignore de tranh conflict khi push Git.
 
-db.url=jdbc:sqlserver://localhost:1433;databaseName=FreshFoodDB;encrypt=true;trustServerCertificate=true;
+db.url=jdbc:sqlserver://localhost:1433;databaseName=FreshFoodManagement;encrypt=true;trustServerCertificate=true;
 db.user=sa
 db.password=your_password
