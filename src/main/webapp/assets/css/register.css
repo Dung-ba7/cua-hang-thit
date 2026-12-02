@@ -1,0 +1,138 @@
+.register-page {
+    --register-error: #b42318;
+    justify-content: center;
+    align-items: center;
+    padding: 32px 20px;
+}
+
+.register-page .register-panel {
+    width: 100%;
+    max-width: 560px;
+    padding: 32px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.register-page h1 {
+    margin-bottom: 28px;
+    text-align: center;
+    font-size: 2rem;
+    line-height: 1.25;
+}
+
+.register-page .register-field {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.register-page label {
+    padding-top: 9px;
+    text-align: right;
+}
+
+.register-page .register-optional {
+    display: block;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+.register-page input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 9px 12px;
+    border: 1px solid var(--muted);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 1rem;
+}
+
+.register-page input:focus-visible,
+.register-page button:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 3px;
+}
+
+.register-page input[aria-invalid="true"] {
+    border-color: var(--register-error);
+}
+
+.register-page .register-error {
+    margin-top: 6px;
+    color: var(--register-error);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.register-page .register-actions,
+.register-page .register-login,
+.register-page .register-note,
+.register-page .register-status {
+    text-align: center;
+}
+
+.register-page button {
+    min-height: 44px;
+    border: 0;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.register-page .btn-primary {
+    background: var(--primary-dark);
+}
+
+.register-page button:disabled {
+    background: var(--muted);
+    cursor: pointer;
+}
+
+.register-page .register-status:not(:empty) {
+    margin-top: 16px;
+}
+
+.register-page .register-login {
+    margin-top: 16px;
+}
+
+.register-page .register-login-link {
+    color: var(--primary-dark);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.register-page .register-note {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+@media (max-width: 599px) {
+    .register-page {
+        padding: 20px 12px;
+    }
+
+    .register-page .register-panel {
+        padding: 20px;
+    }
+
+    .register-page .register-field {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+    }
+
+    .register-page label {
+        padding-top: 0;
+        text-align: left;
+    }
+
+    .register-page .register-optional {
+        display: inline;
+    }
+}
