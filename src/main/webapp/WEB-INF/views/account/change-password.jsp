@@ -113,7 +113,7 @@
             </div>
 
             <div class="form-actions">
-                <button type="submit" class="btn btn-rose">
+                <button type="submit" class="btn btn-primary">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
                          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
                          aria-hidden="true">
@@ -122,6 +122,7 @@
                     </svg>
                     <span>Cập nhật mật khẩu</span>
                 </button>
+                <a href="${pageContext.request.contextPath}/profile" class="btn btn-outline">Quay lại hồ sơ</a>
             </div>
         </form>
     </div>

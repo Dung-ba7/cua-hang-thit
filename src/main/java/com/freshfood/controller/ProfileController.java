@@ -26,10 +26,12 @@ public class ProfileController extends HttpServlet {
         request.setAttribute("pageTitle", "Hồ sơ cá nhân - FreshFoodManagement");
 
         String path = request.getServletPath();
+        if ("/profile/change-password".equals(path)) {
+            response.sendRedirect(request.getContextPath() + "/change-password");
+            return;
+        }
         if ("/profile/edit".equals(path)) {
             request.setAttribute("openEditModal", true);
-        } else if ("/profile/change-password".equals(path)) {
-            request.setAttribute("openChangePasswordModal", true);
         }
 
         request.getRequestDispatcher("/WEB-INF/views/profile/view.jsp").forward(request, response);
