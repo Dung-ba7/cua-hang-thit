@@ -2,7 +2,7 @@
 </main>
 <footer class="footer">
     <div class="container">
-        <p>&copy; 2026 FreshFoodManagement — Java JSP/Servlet MVC</p>
+        <p>&copy; 2026 FreshFoodManagement</p>
     </div>
 </footer>
 <script src="${pageContext.request.contextPath}/assets/js/main.js"></script>

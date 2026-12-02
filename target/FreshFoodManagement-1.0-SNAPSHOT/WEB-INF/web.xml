@@ -21,4 +21,12 @@
         <servlet-name>loginPage</servlet-name>
         <url-pattern>/auth/login</url-pattern>
     </servlet-mapping>
+        <servlet>
+        <servlet-name>homePage</servlet-name>
+        <jsp-file>/WEB-INF/views/home.jsp</jsp-file>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>homePage</servlet-name>
+        <url-pattern>/home</url-pattern>
+    </servlet-mapping>
 </web-app>
