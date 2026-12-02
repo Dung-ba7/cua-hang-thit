@@ -33,11 +33,10 @@
                     data-open-modal="editProfileModal">
                 Chỉnh sửa hồ sơ
             </button>
-            <button type="button"
-                    class="profile-btn profile-btn-soft"
-                    data-open-modal="changePasswordModal">
+            <a href="${pageContext.request.contextPath}/change-password"
+               class="profile-btn profile-btn-soft">
                 Đổi mật khẩu
-            </button>
+            </a>
         </div>
     </aside>
 
@@ -76,6 +75,5 @@
 </section>
 
 <jsp:include page="/WEB-INF/views/profile/edit-modal.jsp"/>
-<jsp:include page="/WEB-INF/views/profile/change-password-modal.jsp"/>
 
 <jsp:include page="/WEB-INF/views/layout/footer.jsp"/>
