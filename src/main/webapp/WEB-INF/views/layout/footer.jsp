@@ -16,7 +16,8 @@
             </div>
             <div class="cart-foot-actions">
                 <button type="button" class="btn btn-outline" id="clearCartBtn">Xóa giỏ</button>
-                <button type="button" class="btn btn-primary" id="checkoutStubBtn">Đặt hàng</button>
+                <button type="button" class="btn btn-primary" id="checkoutStubBtn"
+                        data-checkout-url="${pageContext.request.contextPath}/checkout">Đặt hàng</button>
             </div>
         </div>
     </div>

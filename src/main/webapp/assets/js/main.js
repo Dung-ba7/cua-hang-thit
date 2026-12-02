@@ -216,14 +216,24 @@ function renderMenuGrid() {
 /* Cart Modal */
 function getCart() {
     try {
-        return JSON.parse(localStorage.getItem(CART_KEY)) || [];
+        const cart = JSON.parse(localStorage.getItem(CART_KEY)) || [];
+        return Array.isArray(cart) ? cart.filter(isValidCartItem) : [];
     } catch {
         return [];
     }
 }
 
+function isValidCartItem(item) {
+    return item && typeof item.id === "string" && typeof item.name === "string"
+        && item.name.trim().length > 0 && Number.isSafeInteger(item.grams) && item.grams > 0
+        && Number.isSafeInteger(item.qty) && item.qty > 0
+        && Number.isSafeInteger(item.trayPrice) && item.trayPrice >= 0
+        && Number.isSafeInteger(item.trayPrice * item.qty);
+}
+
 function saveCart(cart) {
     localStorage.setItem(CART_KEY, JSON.stringify(cart));
+    document.dispatchEvent(new Event("freshfood:cart-updated"));
 }
 
 function addToCart(product, grams) {
@@ -266,7 +276,7 @@ function initCartModal() {
     if (checkoutBtn) {
         checkoutBtn.addEventListener("click", () => {
             if (getCart().length === 0) return;
-            alert("Chức năng Đặt hàng sẽ kết nối khi hoàn thiện Backend.");
+            window.location.assign(checkoutBtn.dataset.checkoutUrl);
         });
     }
 }
@@ -296,7 +306,7 @@ function renderCartUI() {
         const weightLabel = item.grams === 1000 ? "1kg" : item.grams + "g";
         row.innerHTML = `
             <div class="cart-item-info">
-                <strong>${item.name} (${weightLabel})</strong>
+                <strong></strong>
                 <span>${formatVnd(item.trayPrice)} / khay</span>
             </div>
             <div class="cart-item-controls">
@@ -305,6 +315,7 @@ function renderCartUI() {
                 <button type="button" class="qty-btn plus">+</button>
             </div>
         `;
+        row.querySelector("strong").textContent = `${item.name} (${weightLabel})`;
         row.querySelector(".minus").addEventListener("click", () => {
             if (item.qty > 1) cart[idx].qty -= 1;
             else cart.splice(idx, 1);
