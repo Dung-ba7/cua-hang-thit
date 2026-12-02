@@ -1043,3 +1043,64 @@ body {
     background: var(--primary-dark);
     border-color: var(--primary-dark);
 }
+
+/* Checkout: scoped additions reuse the shared theme and components. */
+.checkout-page > h1 {
+    text-align: center;
+    margin-bottom: 24px;
+    color: var(--primary-dark);
+    font-size: 2rem;
+}
+
+.checkout-page .checkout-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.checkout-page .checkout-layout > .card { min-width: 0; }
+.checkout-page h2 { font-size: 1.15rem; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.checkout-page .form-group { margin-bottom: 16px; }
+.checkout-page .form-input { padding-right: 16px; }
+.checkout-page textarea.form-input { height: auto; min-height: 114px; resize: vertical; }
+.checkout-page .checkout-required { color: var(--primary-dark); }
+.checkout-page .checkout-optional,
+.checkout-page .checkout-caption { color: var(--muted); font-size: 0.82rem; font-weight: 400; }
+.checkout-page .checkout-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--border); padding-top: 18px; }
+.checkout-page .checkout-actions .btn { padding: 10px 12px; font-size: 0.88rem; }
+.checkout-page .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.checkout-page .btn:focus-visible,
+.checkout-page .text-link:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+.checkout-page .checkout-status:not(:empty) { margin-top: 16px; padding: 12px; border-radius: 8px; background: var(--primary-soft); color: var(--primary-dark); }
+.checkout-page .checkout-items { list-style: none; }
+.checkout-page .checkout-item { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.checkout-page .checkout-item:first-child { padding-top: 0; }
+.checkout-page .checkout-thumb { display: flex; align-items: center; justify-content: center; min-height: 54px; border-radius: 8px; background: var(--primary-soft); color: var(--primary-dark); font-size: 0.8rem; }
+.checkout-page .checkout-item-info { overflow-wrap: anywhere; }
+.checkout-page .checkout-item h3 { font-size: 0.98rem; margin-bottom: 2px; }
+.checkout-page .checkout-item p { color: var(--muted); font-size: 0.8rem; }
+.checkout-page .checkout-item-quantity { text-align: right; }
+.checkout-page .checkout-item-amount { grid-column: 2 / -1; text-align: right; color: var(--primary-dark); }
+.checkout-page .checkout-totals { margin-top: 16px; }
+.checkout-page .checkout-totals > div { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.checkout-page .checkout-totals dd { text-align: right; white-space: nowrap; }
+.checkout-page .checkout-total { margin-top: 14px; padding: 12px; border-radius: 8px; background: var(--primary-soft); color: var(--primary-dark); font-weight: 700; }
+.checkout-page .checkout-payment { border: 0; border-top: 1px solid var(--border); margin-top: 20px; padding-top: 12px; min-width: 0; }
+.checkout-page .checkout-payment legend { font-weight: 600; padding-right: 8px; }
+.checkout-page .checkout-payment label { display: flex; align-items: baseline; gap: 8px; margin: 8px 0; cursor: pointer; font-size: 0.9rem; }
+.checkout-page .checkout-payment input { accent-color: var(--primary); }
+.checkout-page .empty-state { margin-bottom: 16px; }
+
+@media (max-width: 768px) {
+    .checkout-page .checkout-layout { grid-template-columns: minmax(0, 1fr); }
+    body:has(.checkout-page) .navbar-inner { height: auto; min-height: 64px; flex-wrap: wrap; gap: 12px; padding-top: 12px; padding-bottom: 12px; }
+    body:has(.checkout-page) .nav-links { flex-wrap: wrap; gap: 12px; font-size: 0.88rem; }
+}
+
+@media (max-width: 400px) {
+    .checkout-page .checkout-item { grid-template-columns: 42px minmax(0, 1fr); gap: 10px; }
+    .checkout-page .checkout-item-quantity { grid-column: 2; text-align: left; }
+    .checkout-page .checkout-item-amount { grid-column: 2; }
+    .checkout-page .checkout-actions .btn { width: 100%; }
+}
