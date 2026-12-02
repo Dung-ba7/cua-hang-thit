@@ -33,12 +33,11 @@
                     data-open-modal="editProfileModal">
                 Chỉnh sửa hồ sơ
             </button>
-            <a class="profile-btn profile-btn-soft"
-               href="${pageContext.request.contextPath}/profile/change-password"
-               onclick="event.preventDefault();"
-               title="Chức năng đang dựng khung — sẽ kết nối khi có dữ liệu và đăng nhập">
+            <button type="button"
+                    class="profile-btn profile-btn-soft"
+                    data-open-modal="changePasswordModal">
                 Đổi mật khẩu
-            </a>
+            </button>
         </div>
     </aside>
 
@@ -77,5 +76,6 @@
 </section>
 
 <jsp:include page="/WEB-INF/views/profile/edit-modal.jsp"/>
+<jsp:include page="/WEB-INF/views/profile/change-password-modal.jsp"/>
 
 <jsp:include page="/WEB-INF/views/layout/footer.jsp"/>
