@@ -20,6 +20,18 @@ class UserDAOTest {
                 () -> dao.registerCustomer("customer@example.com", "plaintext", "Nguyễn An", null));
         assertThrows(IllegalArgumentException.class,
                 () -> dao.registerCustomer("customer@example.com", null, "Nguyễn An", null));
+        assertThrows(IllegalArgumentException.class,
+                () -> dao.updatePassword(1, "plaintext"));
+        assertThrows(IllegalArgumentException.class,
+                () -> dao.updatePassword(1, null));
+    }
+
+    @Test
+    void blankEmailDoesNotRequireDatabaseConnection() throws Exception {
+        UserDAO dao = new UserDAO();
+        assertNull(dao.findByEmail(null));
+        assertNull(dao.findByEmail(""));
+        assertNull(dao.findByEmail("   "));
     }
 
     @Test

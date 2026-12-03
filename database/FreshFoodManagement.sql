@@ -466,16 +466,16 @@ VALUES
 GO
 
 -- 4.2 Seed 6 Tài khoản mẫu (Mật khẩu đã mã hóa PBKDF2WithHmacSHA256)
---     1. admin@freshfood.vn      -> Admin@123
---     2. manager@freshfood.vn    -> Manager@123
---     3. staff@freshfood.vn      -> Staff@123
---     4. warehouse@freshfood.vn  -> Warehouse@123
---     5. shipper@freshfood.vn    -> Shipper@123
---     6. customer@freshfood.vn   -> Customer@123
+--     1. admin@gmail.com      -> Admin@123
+--     2. manager@gmail.com    -> Manager@123
+--     3. staff@gmail.com      -> Staff@123
+--     4. warehouse@gmail.com  -> Warehouse@123
+--     5. shipper@gmail.com    -> Shipper@123
+--     6. customer@gmail.com   -> Customer@123
 INSERT INTO dbo.Users (email, password_hash, full_name, phone, address, role_id, is_active)
 VALUES
     (
-        'admin@freshfood.vn',
+        'admin@gmail.com',
         'pbkdf2_sha256$65536$5LiEN7gwoBT/UGSDyUOJow==$lrHvFL8qUWo4lz5RpTz4IJQW11Kuv1Qk45Pbh9JPoxw=',
         N'Nguyễn Thế Duy',
         '0901000001',
@@ -484,7 +484,7 @@ VALUES
         1
     ),
     (
-        'manager@freshfood.vn',
+        'manager@gmail.com',
         'pbkdf2_sha256$65536$YRbtBaWCa57zffVkHwOsVw==$0XLCRD4q6jEiCtnka+6o2tgm8JCqGqPnADIVJlJZDic=',
         N'Phạm Tuấn Dũng',
         '0901000002',
@@ -493,7 +493,7 @@ VALUES
         1
     ),
     (
-        'staff@freshfood.vn',
+        'staff@gmail.com',
         'pbkdf2_sha256$65536$H5kr+CbsIEVQdgbnjQXrfQ==$qbH0O2gD3uZRhzTa0rncosGORi99NN7/c7curuHeK+c=',
         N'Lê Thu Hà',
         '0901000003',
@@ -502,7 +502,7 @@ VALUES
         1
     ),
     (
-        'warehouse@freshfood.vn',
+        'warehouse@gmail.com',
         'pbkdf2_sha256$65536$XAAkuE8zj2T3Tp69TpKX4A==$NqPdYGq8IfMZheUgGhOANHMVv9bvKT40mymbmUIhcs4=',
         N'Mai Đoàn Trung Kiên',
         '0901000004',
@@ -511,7 +511,7 @@ VALUES
         1
     ),
     (
-        'shipper@freshfood.vn',
+        'shipper@gmail.com',
         'pbkdf2_sha256$65536$esUyOCi1IdjQERbIQXfiMw==$poW/ktLrSq/FFYwc6OtMKi7sQIpdHCvpCyucqBtZx2s=',
         N'Trần Minh Hoàng',
         '0901000005',
@@ -520,7 +520,7 @@ VALUES
         1
     ),
     (
-        'customer@freshfood.vn',
+        'customer@gmail.com',
         'pbkdf2_sha256$65536$apd+gCAy9iJu43qeHrTbYA==$Yxsa4Y60g+s1OsoZ/6JbQyOrNnlVwt9CcrXQZL5tYQo=',
         N'Nguyễn Văn A',
         '0912345678',
@@ -559,18 +559,18 @@ VALUES
     (
         'PN-20261203-001',
         (SELECT supplier_id FROM dbo.Suppliers WHERE supplier_name = N'Công ty CP Chăn nuôi MeatFresh'),
-        (SELECT user_id FROM dbo.Users WHERE email = 'warehouse@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'warehouse@gmail.com'),
         8000000,
         'CONFIRMED',
         'PAID',
-        (SELECT user_id FROM dbo.Users WHERE email = 'manager@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'manager@gmail.com'),
         SYSDATETIME(),
         N'Đã kiểm đếm đủ khối lượng theo lô và Manager đã thanh toán chuyển khoản'
     ),
     (
         'PN-20261203-002',
         (SELECT supplier_id FROM dbo.Suppliers WHERE supplier_name = N'Trang trại Bò sạch Ba Vì'),
-        (SELECT user_id FROM dbo.Users WHERE email = 'warehouse@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'warehouse@gmail.com'),
         5200000,
         'CONFIRMED',
         'UNPAID',
@@ -608,7 +608,7 @@ INSERT INTO dbo.InventoryAudits (audit_code, warehouse_staff_id, audit_status, r
 VALUES
     (
         'KK-20261203-001',
-        (SELECT user_id FROM dbo.Users WHERE email = 'warehouse@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'warehouse@gmail.com'),
         'COMPLETED',
         NULL,
         NULL,
@@ -636,7 +636,7 @@ INSERT INTO dbo.ShiftReports
 VALUES
     (
         'CA-20261203-SANG',
-        (SELECT user_id FROM dbo.Users WHERE email = 'staff@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'staff@gmail.com'),
         SYSDATETIME(),
         1000000,
         360000,
@@ -644,7 +644,7 @@ VALUES
         1360000,
         1360000,
         'MATCHED',
-        (SELECT user_id FROM dbo.Users WHERE email = 'manager@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'manager@gmail.com'),
         SYSDATETIME(),
         N'Đã kiểm kê tiền két đầy đủ cuối ca sáng',
         N'Doanh thu tiền mặt và chuyển khoản QR khớp 100% với hệ thống'
@@ -653,13 +653,13 @@ GO
 
 -- 4.7 Seed Giỏ hàng của Customer
 INSERT INTO dbo.Carts (customer_id)
-VALUES ((SELECT user_id FROM dbo.Users WHERE email = 'customer@freshfood.vn'));
+VALUES ((SELECT user_id FROM dbo.Users WHERE email = 'customer@gmail.com'));
 GO
 
 INSERT INTO dbo.CartItems (cart_id, product_id, quantity)
 VALUES
     (
-        (SELECT c.cart_id FROM dbo.Carts c INNER JOIN dbo.Users u ON c.customer_id = u.user_id WHERE u.email = 'customer@freshfood.vn'),
+        (SELECT c.cart_id FROM dbo.Carts c INNER JOIN dbo.Users u ON c.customer_id = u.user_id WHERE u.email = 'customer@gmail.com'),
         (SELECT product_id FROM dbo.Products WHERE sku = 'CHIK-UC-01'),
         1.500
     );
@@ -671,7 +671,7 @@ INSERT INTO dbo.Orders
 VALUES
     (
         'ORD-20261203-001',
-        (SELECT user_id FROM dbo.Users WHERE email = 'customer@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'customer@gmail.com'),
         NULL,
         (SELECT shift_id FROM dbo.ShiftReports WHERE shift_code = 'CA-20261203-SANG'),
         'ONLINE',
@@ -685,7 +685,7 @@ VALUES
     (
         'ORD-20261203-002',
         NULL,
-        (SELECT user_id FROM dbo.Users WHERE email = 'staff@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'staff@gmail.com'),
         (SELECT shift_id FROM dbo.ShiftReports WHERE shift_code = 'CA-20261203-SANG'),
         'POS',
         360000,
@@ -757,7 +757,7 @@ VALUES
         NULL,
         NULL,
         SYSDATETIME(),
-        (SELECT user_id FROM dbo.Users WHERE email = 'staff@freshfood.vn')
+        (SELECT user_id FROM dbo.Users WHERE email = 'staff@gmail.com')
     );
 GO
 
@@ -766,7 +766,7 @@ INSERT INTO dbo.Deliveries (order_id, shipper_id, delivery_status, assigned_at, 
 VALUES
     (
         (SELECT order_id FROM dbo.Orders WHERE order_code = 'ORD-20261203-001'),
-        (SELECT user_id FROM dbo.Users WHERE email = 'shipper@freshfood.vn'),
+        (SELECT user_id FROM dbo.Users WHERE email = 'shipper@gmail.com'),
         'DELIVERING',
         SYSDATETIME(),
         N'Shipper đã nhận hàng từ cửa hàng, đang giao tới Cầu Giấy'

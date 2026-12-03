@@ -373,9 +373,9 @@ Các tài khoản dưới đây đã được insert sẵn trong [FreshFoodManag
 
 | Role (`role_code`) | Email | Mật khẩu gốc (test) |
 | :--- | :--- | :--- |
-| `ADMIN` | `admin@freshfood.vn` | `Admin@123` |
-| `MANAGER` | `manager@freshfood.vn` | `Manager@123` |
-| `STAFF` | `staff@freshfood.vn` | `Staff@123` |
-| `WAREHOUSE_STAFF` | `warehouse@freshfood.vn` | `Warehouse@123` |
-| `SHIPPER` | `shipper@freshfood.vn` | `Shipper@123` |
-| `CUSTOMER` | `customer@freshfood.vn` | `Customer@123` |
+| `ADMIN` | `admin@gmail.com` | `Admin@123` |
+| `MANAGER` | `manager@gmail.com` | `Manager@123` |
+| `STAFF` | `staff@gmail.com` | `Staff@123` |
+| `WAREHOUSE_STAFF` | `warehouse@gmail.com` | `Warehouse@123` |
+| `SHIPPER` | `shipper@gmail.com` | `Shipper@123` |
+| `CUSTOMER` | `customer@gmail.com` | `Customer@123` |

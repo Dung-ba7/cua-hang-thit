@@ -1,76 +1,123 @@
 package com.freshfood.controller;
 
+import com.freshfood.model.Users;
+import com.freshfood.service.UserService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
-import java.util.regex.Pattern;
+import java.sql.SQLException;
+import java.util.Objects;
 
 /**
- * Handles the Change Password page (Phase 1: UI + mock validation without DB).
+ * Controller xử lý hiển thị và cập nhật mật khẩu cho người dùng đã đăng nhập.
  */
 @WebServlet("/change-password")
 public class ChangePasswordController extends HttpServlet {
 
-    // Temporary password for UI testing before connecting UserDAO / SQL Server.
-    private static final String MOCK_CURRENT_PASSWORD = "Admin@123";
-    private static final Pattern HAS_UPPERCASE = Pattern.compile(".*[A-Z].*");
-    private static final Pattern HAS_DIGIT = Pattern.compile(".*[0-9].*");
-    private static final Pattern HAS_SPECIAL = Pattern.compile(".*[^A-Za-z0-9\\s].*");
+    private static final String VIEW_PATH = "/WEB-INF/views/account/change-password.jsp";
+    private static final String FLASH_SUCCESS_KEY = "changePasswordSuccess";
+    private static final String[] SESSION_USER_KEYS = {"currentUser", "user", "loggedInUser"};
+
+    private final UserService userService;
+
+    public ChangePasswordController() {
+        this(new UserService());
+    }
+
+    public ChangePasswordController(UserService userService) {
+        this.userService = Objects.requireNonNull(userService, "userService must not be null");
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        response.setHeader("Cache-Control", "no-store");
+        HttpSession session = request.getSession(false);
+        if (resolveSessionUserId(session) == null) {
+            response.sendRedirect(request.getContextPath() + "/auth/login");
+            return;
+        }
+
+        Object successMessage = session.getAttribute(FLASH_SUCCESS_KEY);
+        if (successMessage instanceof String message && !message.isEmpty()) {
+            session.removeAttribute(FLASH_SUCCESS_KEY);
+            request.setAttribute("successMessage", message);
+        }
+
         request.setAttribute("pageTitle", "Đổi mật khẩu - FreshFoodManagement");
-        request.getRequestDispatcher("/WEB-INF/views/account/change-password.jsp").forward(request, response);
+        request.getRequestDispatcher(VIEW_PATH).forward(request, response);
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+
+        HttpSession session = request.getSession(false);
+        Integer userId = resolveSessionUserId(session);
+        if (userId == null) {
+            response.sendRedirect(request.getContextPath() + "/auth/login");
+            return;
+        }
 
         String currentPassword = valueOrEmpty(request.getParameter("currentPassword"));
         String newPassword = valueOrEmpty(request.getParameter("newPassword"));
         String confirmPassword = valueOrEmpty(request.getParameter("confirmPassword"));
 
-        String validationError = validate(currentPassword, newPassword, confirmPassword);
-        if (validationError != null) {
-            request.setAttribute("errorMessage", validationError);
-        } else if (!MOCK_CURRENT_PASSWORD.equals(currentPassword)) {
-            // TODO (Phase 2): Replace mock check with AuthService + UserDAO password hash verification.
-            request.setAttribute("errorMessage",
-                    "Mật khẩu hiện tại không đúng (bản test đang dùng tạm: Admin@123).");
-        } else {
-            // TODO (Phase 2): Update hashed password in SQL Server for the logged-in user.
-            request.setAttribute("successMessage",
-                    "Cập nhật mật khẩu thành công (chế độ test giao diện, chưa lưu DB).");
+        try {
+            UserService.ChangePasswordResult result =
+                    userService.changePassword(userId, currentPassword, newPassword, confirmPassword);
+
+            if (result.success()) {
+                syncSessionUserPassword(session, result.newPasswordHash());
+                session.setAttribute(FLASH_SUCCESS_KEY, result.message());
+                response.sendRedirect(request.getContextPath() + "/change-password");
+                return;
+            }
+            request.setAttribute("errorMessage", result.message());
+        } catch (SQLException | IllegalStateException exception) {
+            // Không trả chi tiết lỗi SQL/credential ra giao diện.
+            request.setAttribute("errorMessage", "Không thể đổi mật khẩu lúc này. Vui lòng thử lại sau.");
         }
 
         request.setAttribute("pageTitle", "Đổi mật khẩu - FreshFoodManagement");
-        request.getRequestDispatcher("/WEB-INF/views/account/change-password.jsp").forward(request, response);
+        request.getRequestDispatcher(VIEW_PATH).forward(request, response);
     }
 
-    private String validate(String currentPassword, String newPassword, String confirmPassword) {
-        if (currentPassword.isBlank() || newPassword.isEmpty() || confirmPassword.isEmpty()) {
-            return "Vui lòng nhập đầy đủ các trường mật khẩu.";
+    private Integer resolveSessionUserId(HttpSession session) {
+        if (session == null) {
+            return null;
         }
-        if (newPassword.length() < 8
-                || !HAS_UPPERCASE.matcher(newPassword).matches()
-                || !HAS_DIGIT.matcher(newPassword).matches()
-                || !HAS_SPECIAL.matcher(newPassword).matches()) {
-            return "Mật khẩu mới phải tối thiểu 8 ký tự, gồm chữ hoa, số và ký tự đặc biệt.";
+        for (String key : SESSION_USER_KEYS) {
+            Object value = session.getAttribute(key);
+            if (value instanceof Users user && user.getUserId() > 0) {
+                return user.getUserId();
+            }
         }
-        if (!newPassword.equals(confirmPassword)) {
-            return "Xác nhận mật khẩu không khớp.";
-        }
-        if (newPassword.equals(currentPassword)) {
-            return "Mật khẩu mới phải khác mật khẩu hiện tại.";
+        Object rawId = session.getAttribute("userId");
+        if (rawId instanceof Number number && number.intValue() > 0) {
+            return number.intValue();
         }
         return null;
+    }
+
+    private void syncSessionUserPassword(HttpSession session, String newPasswordHash) {
+        if (session == null || newPasswordHash == null) {
+            return;
+        }
+        for (String key : SESSION_USER_KEYS) {
+            Object value = session.getAttribute(key);
+            if (value instanceof Users user) {
+                user.setPassword(newPasswordHash);
+            }
+        }
     }
 
     private String valueOrEmpty(String value) {
