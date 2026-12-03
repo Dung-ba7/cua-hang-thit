@@ -4,7 +4,7 @@
     const form = document.getElementById("register-form");
     if (!form) return;
 
-    const fields = Array.from(form.querySelectorAll("input"));
+    const fields = Array.from(form.querySelectorAll("input:not([type='hidden'])"));
     const status = document.getElementById("register-status");
     const password = form.elements.namedItem("password");
     const confirmPassword = form.elements.namedItem("confirmPassword");
@@ -27,6 +27,10 @@
         } else if (field.name === "email") {
             field.value = value;
             if (field.validity.typeMismatch) message = "Vui lòng nhập email hợp lệ.";
+        } else if (field.name === "phone" && value !== "" && !/^0[35789][0-9]{8}$/.test(value)) {
+            message = "Số điện thoại gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.";
+        } else if (field === password && (value.length < 8 || value.length > 128)) {
+            message = "Mật khẩu phải có từ 8 đến 128 ký tự.";
         } else if (field === confirmPassword && value !== password.value) {
             message = "Mật khẩu xác nhận chưa khớp.";
         }
@@ -42,17 +46,16 @@
         return message === "";
     }
 
-    // Preview only: prevent default before validating; never send registration data.
     form.addEventListener("submit", (event) => {
-        event.preventDefault();
         submitted = true;
         const invalidFields = fields.filter((field) => !validate(field));
 
         if (invalidFields.length) {
+            event.preventDefault();
             status.textContent = "Vui lòng kiểm tra các trường được đánh dấu.";
             invalidFields[0].focus();
         } else {
-            status.textContent = "Chức năng đăng ký chưa được kết nối.";
+            status.textContent = "Đang gửi đăng ký…";
         }
     });
 
@@ -65,6 +68,4 @@
         });
     });
 
-    // Disabled in markup so a missing script cannot enable normal submission.
-    document.getElementById("register-submit").disabled = false;
 })();
