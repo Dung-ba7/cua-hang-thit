@@ -242,9 +242,9 @@ Tất cả mật khẩu đều đã mã hóa bằng `PBKDF2WithHmacSHA256` (kh�
 
 | Role (`role_code`) | Email đăng nhập | Mật khẩu gốc (test) | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| `ADMIN` | `admin@freshfood.vn` | `Admin@123` | Quản trị tài khoản & ma trận quyền |
-| `MANAGER` | `manager@freshfood.vn` | `Manager@123` | Kiêm Chủ tiệm (giá, NCC, ca, đối soát, báo cáo) |
-| `STAFF` | `staff@freshfood.vn` | `Staff@123` | Gộp bán hàng POS + kho, sơ chế, soạn đơn, tem QR |
-| `SHIPPER` | `shipper@freshfood.vn` | `Shipper@123` | Giao hàng & bàn giao COD |
-| `CUSTOMER` | `customer@freshfood.vn` | `Customer@123` | Khách hàng đã đăng ký tài khoản |
+| `ADMIN` | `admin@gmail.com` | `Admin@123` | Quản trị tài khoản & ma trận quyền |
+| `MANAGER` | `manager@gmail.com` | `Manager@123` | Kiêm Chủ tiệm (giá, NCC, ca, đối soát, báo cáo) |
+| `STAFF` | `staff@gmail.com` | `Staff@123` | Gộp bán hàng POS + kho, sơ chế, soạn đơn, tem QR |
+| `SHIPPER` | `shipper@gmail.com` | `Shipper@123` | Giao hàng & bàn giao COD |
+| `CUSTOMER` | `customer@gmail.com` | `Customer@123` | Khách hàng đã đăng ký tài khoản |
 | *(GUEST)* | *(Không cần đăng nhập)* | — | Mẫu sẵn trong `Customers` (`0988777666`, `user_id = NULL`) |
