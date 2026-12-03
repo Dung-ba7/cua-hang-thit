@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * Handles the Change Password page (Phase 1: UI + mock validation without DB).
  */
 @WebServlet("/change-password")
-public class ChangePasswordServlet extends HttpServlet {
+public class ChangePasswordController extends HttpServlet {
 
     // Temporary password for UI testing before connecting UserDAO / SQL Server.
     private static final String MOCK_CURRENT_PASSWORD = "Admin@123";
