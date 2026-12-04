@@ -21,7 +21,7 @@
                 <label for="password">Mật khẩu:</label>
                 <div class="input-wrapper">
                     <input type="password" id="password" name="password" required>
-                    <a href="#" class="forgot-password">Quên mật khẩu?</a>
+                    <a href="${pageContext.request.contextPath}/auth/forgot-password" class="forgot-password">Quên mật khẩu</a>
                 </div>
             </div>
 

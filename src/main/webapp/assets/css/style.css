@@ -751,6 +751,16 @@ body {
     color: #be123c;
 }
 
+.alert-link {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.alert-subline {
+    margin-top: 8px;
+}
+
 @media (max-width: 640px) {
     .password-card {
         padding: 22px 18px;

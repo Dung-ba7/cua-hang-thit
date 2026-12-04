@@ -335,6 +335,8 @@ function renderCartUI() {
 document.addEventListener("DOMContentLoaded", () => {
     initPasswordToggles();
     initChangePasswordValidation();
+    initForgotPasswordValidation();
+    initResetPasswordValidation();
 });
 
 function initPasswordToggles() {
@@ -353,41 +355,12 @@ function initPasswordToggles() {
     });
 }
 
-function initChangePasswordValidation() {
-    const form = document.getElementById("changePasswordForm");
-    if (!form) {
-        return;
-    }
-
-    const currentInput = document.getElementById("currentPassword");
-    const newInput = document.getElementById("newPassword");
-    const confirmInput = document.getElementById("confirmPassword");
-
-    const validators = {
-        currentPassword: () => {
-            if (!currentInput.value.trim()) {
-                return "Vui lòng nhập mật khẩu hiện tại.";
-            }
-            return "";
-        },
-        newPassword: () => validateNewPassword(newInput.value, currentInput.value),
-        confirmPassword: () => {
-            if (!confirmInput.value) {
-                return "Vui lòng xác nhận mật khẩu mới.";
-            }
-            if (confirmInput.value !== newInput.value) {
-                return "Mật khẩu xác nhận không khớp.";
-            }
-            return "";
-        }
-    };
-
-    const inputs = [currentInput, newInput, confirmInput];
+function bindValidatedForm(form, inputs, validators, onInputChange) {
     inputs.forEach((input) => {
         input.addEventListener("input", () => {
             setFieldError(input, "");
-            if (input === newInput && confirmInput.value) {
-                setFieldError(confirmInput, validators.confirmPassword());
+            if (onInputChange) {
+                onInputChange(input);
             }
         });
         input.addEventListener("blur", () => {
@@ -409,6 +382,89 @@ function initChangePasswordValidation() {
             event.preventDefault();
         }
     });
+}
+
+function initChangePasswordValidation() {
+    const form = document.getElementById("changePasswordForm");
+    if (!form) {
+        return;
+    }
+
+    const currentInput = document.getElementById("currentPassword");
+    const newInput = document.getElementById("newPassword");
+    const confirmInput = document.getElementById("confirmPassword");
+
+    const validators = {
+        currentPassword: () => currentInput.value.trim() ? "" : "Vui lòng nhập mật khẩu hiện tại.",
+        newPassword: () => validateNewPassword(newInput.value, currentInput.value),
+        confirmPassword: () => validateConfirmPassword(confirmInput.value, newInput.value)
+    };
+
+    bindValidatedForm(form, [currentInput, newInput, confirmInput], validators, (input) => {
+        if (input === newInput && confirmInput.value) {
+            setFieldError(confirmInput, validators.confirmPassword());
+        }
+    });
+}
+
+function initForgotPasswordValidation() {
+    const form = document.getElementById("forgotPasswordForm");
+    if (!form) {
+        return;
+    }
+
+    const emailInput = document.getElementById("email");
+    const validators = {
+        email: () => validateEmail(emailInput.value)
+    };
+
+    bindValidatedForm(form, [emailInput], validators);
+}
+
+function initResetPasswordValidation() {
+    const form = document.getElementById("resetPasswordForm");
+    if (!form) {
+        return;
+    }
+
+    const newInput = document.getElementById("newPassword");
+    const confirmInput = document.getElementById("confirmPassword");
+
+    const validators = {
+        newPassword: () => validateNewPassword(newInput.value),
+        confirmPassword: () => validateConfirmPassword(confirmInput.value, newInput.value)
+    };
+
+    bindValidatedForm(form, [newInput, confirmInput], validators, (input) => {
+        if (input === newInput && confirmInput.value) {
+            setFieldError(confirmInput, validators.confirmPassword());
+        }
+    });
+}
+
+function validateEmail(rawEmail) {
+    const email = rawEmail.trim();
+    if (!email) {
+        return "Vui lòng nhập email đã đăng ký.";
+    }
+    if (email.length > 100) {
+        return "Email tối đa 100 ký tự.";
+    }
+    const pattern = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
+    if (!pattern.test(email)) {
+        return "Vui lòng nhập email hợp lệ.";
+    }
+    return "";
+}
+
+function validateConfirmPassword(confirmPassword, newPassword) {
+    if (!confirmPassword) {
+        return "Vui lòng xác nhận mật khẩu mới.";
+    }
+    if (confirmPassword !== newPassword) {
+        return "Mật khẩu xác nhận không khớp.";
+    }
+    return "";
 }
 
 function validateNewPassword(newPassword, currentPassword) {
