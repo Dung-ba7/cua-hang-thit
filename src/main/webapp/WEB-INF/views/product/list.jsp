@@ -37,6 +37,7 @@
 
         <div class="filter-group" id="seafoodFilterGroup">
             <h4>Loại hải sản</h4>
+            <p id="seafoodFilterNote" class="checkout-caption" hidden>Danh mục hiện chưa cung cấp phân loại hải sản chi tiết.</p>
             <label class="filter-check"><input type="checkbox" name="sub" value="ghe"> Ghẹ</label>
             <label class="filter-check"><input type="checkbox" name="sub" value="cua"> Cua</label>
             <label class="filter-check"><input type="checkbox" name="sub" value="muc-ong"> Mực ống</label>
@@ -46,7 +47,7 @@
         </div>
 
         <div class="filter-group">
-            <h4>Khoảng giá (theo kg)</h4>
+            <h4>Khoảng giá (theo kg / đơn vị)</h4>
             <label class="filter-check"><input type="radio" name="priceRange" value="all" checked> Tất cả</label>
             <label class="filter-check"><input type="radio" name="priceRange" value="under150"> Dưới 150.000đ</label>
             <label class="filter-check"><input type="radio" name="priceRange" value="150to250"> 150.000đ – 250.000đ</label>
@@ -74,4 +75,5 @@
     </section>
 </div>
 
+<script type="application/json" id="store-catalog">${catalogJson}</script>
 <jsp:include page="/WEB-INF/views/layout/footer.jsp"/>

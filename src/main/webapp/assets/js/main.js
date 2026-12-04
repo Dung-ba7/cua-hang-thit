@@ -1,28 +1,36 @@
 // FreshFoodManagement - Frontend Storefront & Menu
 
-const STORE_CATALOG = [
-    { id: "heo-1", name: "Ba rọi heo", category: "heo", sub: "heo", pricePerKg: 168000, unitLabel: "Thịt Heo", featured: true },
-    { id: "heo-2", name: "Nạc dăm heo", category: "heo", sub: "heo", pricePerKg: 148000, unitLabel: "Thịt Heo", featured: false },
-    { id: "heo-3", name: "Sườn non heo", category: "heo", sub: "heo", pricePerKg: 185000, unitLabel: "Thịt Heo", featured: false },
-    { id: "heo-4", name: "Thịt heo xay", category: "heo", sub: "heo", pricePerKg: 125000, unitLabel: "Thịt Heo", featured: false },
-    { id: "bo-1", name: "Bắp hoa bò", category: "bo", sub: "bo", pricePerKg: 265000, unitLabel: "Thịt Bò", featured: true },
-    { id: "bo-2", name: "Thăn nội bò", category: "bo", sub: "bo", pricePerKg: 320000, unitLabel: "Thịt Bò", featured: false },
-    { id: "bo-3", name: "Gầu bò tươi", category: "bo", sub: "bo", pricePerKg: 230000, unitLabel: "Thịt Bò", featured: false },
-    { id: "ga-1", name: "Đùi góc tư gà", category: "ga", sub: "ga", pricePerKg: 78000, unitLabel: "Thịt Gà", featured: false },
-    { id: "ga-2", name: "Ức gà phi lê", category: "ga", sub: "ga", pricePerKg: 85000, unitLabel: "Thịt Gà", featured: false },
-    { id: "hs-1", name: "Ghẹ xanh tươi", category: "haisan", sub: "ghe", pricePerKg: 265000, unitLabel: "Hải Sản", featured: true },
-    { id: "hs-2", name: "Cua thịt", category: "haisan", sub: "cua", pricePerKg: 315000, unitLabel: "Hải Sản", featured: false },
-    { id: "hs-3", name: "Mực ống tươi", category: "haisan", sub: "muc-ong", pricePerKg: 285000, unitLabel: "Hải Sản", featured: true },
-    { id: "hs-4", name: "Mực mai tươi", category: "haisan", sub: "muc-mai", pricePerKg: 138000, unitLabel: "Hải Sản", featured: false },
-    { id: "hs-5", name: "Tôm sú tươi", category: "haisan", sub: "tom", pricePerKg: 260000, unitLabel: "Hải Sản", featured: false },
-    { id: "hs-6", name: "Bề bề tươi", category: "haisan", sub: "be-be", pricePerKg: 105000, unitLabel: "Hải Sản", featured: false }
-];
+const STORE_CATALOG = readStoreCatalog();
 
-const WEIGHTS = [
-    { grams: 300, label: "300g" },
-    { grams: 500, label: "500g" },
-    { grams: 1000, label: "1kg" }
-];
+function readStoreCatalog() {
+    const source = document.getElementById("store-catalog");
+    if (!source) return [];
+    try {
+        const products = JSON.parse(source.textContent);
+        if (!Array.isArray(products)) return [];
+        const categories = { "thit-heo": "heo", "thit-bo": "bo", "thit-ga": "ga", "hai-san": "haisan" };
+        return products.map((product) => ({
+            ...product,
+            id: String(product.productId),
+            category: categories[product.categorySlug] || product.categorySlug,
+            sub: product.categorySlug,
+            pricePerKg: Number(product.unitPrice),
+            unitLabel: product.unit,
+            featured: true
+        }));
+    } catch {
+        return [];
+    }
+}
+
+function productWeights(product) {
+    if (product.saleMode === "UNIT") return [{ grams: product.refWeightGram || 1, label: "1 " + product.unit }];
+    const minimum = product.minWeightGram || product.weightStepGram || 1;
+    const step = product.weightStepGram || 1;
+    const choices = [minimum, product.refWeightGram || 500, 1000]
+        .map((grams) => minimum + Math.max(0, Math.ceil((grams - minimum) / step)) * step);
+    return [...new Set(choices)].map((grams) => ({ grams, label: grams === 1000 ? "1kg" : grams + "g" }));
+}
 
 const CART_KEY = "freshfood_cart_v1";
 
@@ -46,35 +54,51 @@ function formatVnd(amount) {
 }
 
 function calcTrayPrice(pricePerKg, grams) {
-    return Math.round((pricePerKg * grams) / 1000 / 1000) * 1000;
+    return Math.round(pricePerKg * grams / 1000 * 100) / 100;
+}
+
+function cartItemLabel(item) {
+    return item.saleMode === "UNIT" ? (item.unit || "đơn vị") : (item.grams === 1000 ? "1kg" : item.grams + "g");
+}
+
+function selectedPrice(product, grams) {
+    return product.saleMode === "UNIT" ? product.pricePerKg : calcTrayPrice(product.pricePerKg, grams);
 }
 
 function createProductCard(product) {
     const card = document.createElement("article");
     card.className = "product-card";
+    card.dataset.productId = product.id;
 
-    let selectedGrams = 500;
-    const defaultPrice = calcTrayPrice(product.pricePerKg, selectedGrams);
+    const weights = productWeights(product);
+    let selectedGrams = weights[0].grams;
+    const defaultPrice = selectedPrice(product, selectedGrams);
 
     card.innerHTML = `
-        <div class="product-thumb">${product.unitLabel}</div>
+        <div class="product-thumb"></div>
         <div>
-            <h3 class="product-title">${product.name}</h3>
-            <p class="product-meta">Đóng khay tươi trong ngày</p>
+            <h3 class="product-title"></h3>
+            <p class="product-meta"></p>
         </div>
         <div class="weight-pills">
-            ${WEIGHTS.map((w) => `
+            ${weights.map((w) => `
                 <button type="button"
                         class="weight-pill ${w.grams === selectedGrams ? "is-active" : ""}"
-                        data-grams="${w.grams}">${w.label}</button>
+                        data-grams="${w.grams}"></button>
             `).join("")}
         </div>
         <div class="product-price-row">
             <span class="tray-price">${formatVnd(defaultPrice)}</span>
-            <span class="kg-price">${formatVnd(product.pricePerKg)}/kg</span>
+            <span class="kg-price"></span>
         </div>
         <button type="button" class="btn-add-cart">+ Thêm vào giỏ</button>
     `;
+    card.querySelector(".product-thumb").textContent = product.unitLabel;
+    card.querySelector(".product-title").textContent = product.name;
+    card.querySelector(".product-meta").textContent = product.saleMode === "UNIT" ? "Bán theo đơn vị" : "Chọn khối lượng đặt mua";
+    card.querySelector(".kg-price").textContent = formatVnd(product.pricePerKg) + "/" + product.unit;
+    // UNIT labels come from the database and must never be interpreted as markup.
+    card.querySelectorAll(".weight-pill").forEach((pill, index) => { pill.textContent = weights[index].label; });
 
     const priceEl = card.querySelector(".tray-price");
     card.querySelectorAll(".weight-pill").forEach((pill) => {
@@ -82,7 +106,7 @@ function createProductCard(product) {
             selectedGrams = Number(pill.dataset.grams);
             card.querySelectorAll(".weight-pill").forEach((p) => p.classList.remove("is-active"));
             pill.classList.add("is-active");
-            priceEl.textContent = formatVnd(calcTrayPrice(product.pricePerKg, selectedGrams));
+            priceEl.textContent = formatVnd(selectedPrice(product, selectedGrams));
         });
     });
 
@@ -117,6 +141,11 @@ function initMenuPage() {
     const searchInput = document.getElementById("menuSearchInput");
     const sortSelect = document.getElementById("menuSortSelect");
     const resetBtn = document.getElementById("resetFiltersBtn");
+    const subtypeInputs = document.querySelectorAll('input[name="sub"]');
+    const hasSubtypes = Array.from(subtypeInputs).some((input) => STORE_CATALOG.some((product) => product.sub === input.value));
+    subtypeInputs.forEach((input) => { input.disabled = !hasSubtypes; });
+    const subtypeNote = document.getElementById("seafoodFilterNote");
+    if (subtypeNote) subtypeNote.hidden = hasSubtypes;
 
     function syncTabs() {
         tabs.forEach((t) => t.classList.toggle("is-active", t.dataset.category === menuState.category));
@@ -227,8 +256,8 @@ function isValidCartItem(item) {
     return item && typeof item.id === "string" && typeof item.name === "string"
         && item.name.trim().length > 0 && Number.isSafeInteger(item.grams) && item.grams > 0
         && Number.isSafeInteger(item.qty) && item.qty > 0
-        && Number.isSafeInteger(item.trayPrice) && item.trayPrice >= 0
-        && Number.isSafeInteger(item.trayPrice * item.qty);
+        && Number.isFinite(item.trayPrice) && item.trayPrice >= 0
+        && Number.isSafeInteger(Math.round(item.trayPrice * item.qty * 100));
 }
 
 function saveCart(cart) {
@@ -238,10 +267,11 @@ function saveCart(cart) {
 
 function addToCart(product, grams) {
     const cart = getCart();
-    const trayPrice = calcTrayPrice(product.pricePerKg, grams);
+    const trayPrice = selectedPrice(product, grams);
     const existing = cart.find((i) => i.id === product.id && i.grams === grams);
     if (existing) existing.qty += 1;
-    else cart.push({ id: product.id, name: product.name, grams, trayPrice, qty: 1 });
+    else cart.push({ id: product.id, name: product.name, grams, trayPrice, qty: 1,
+        saleMode: product.saleMode, unit: product.unit });
     saveCart(cart);
     renderCartUI();
 }
@@ -303,7 +333,7 @@ function renderCartUI() {
     cart.forEach((item, idx) => {
         const row = document.createElement("div");
         row.className = "cart-item";
-        const weightLabel = item.grams === 1000 ? "1kg" : item.grams + "g";
+        const weightLabel = cartItemLabel(item);
         row.innerHTML = `
             <div class="cart-item-info">
                 <strong></strong>

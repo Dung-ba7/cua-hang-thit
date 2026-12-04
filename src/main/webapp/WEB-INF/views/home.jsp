@@ -40,6 +40,10 @@
         <a class="text-link" href="${pageContext.request.contextPath}/products">Xem tất cả &rarr;</a>
     </div>
     <div class="product-grid" id="homeFeaturedGrid"></div>
+    <c:if test="${not empty errorMessage}">
+        <p class="alert alert-warning"><c:out value="${errorMessage}"/></p>
+    </c:if>
 </section>
 
+<script type="application/json" id="store-catalog">${catalogJson}</script>
 <jsp:include page="/WEB-INF/views/layout/footer.jsp"/>
