@@ -36,6 +36,7 @@ const CART_KEY = "freshfood_cart_v1";
 
 const menuState = {
     category: "all",
+    saleMode: "all",
     subs: [],
     priceRange: "all",
     search: "",
@@ -44,6 +45,7 @@ const menuState = {
 
 document.addEventListener("DOMContentLoaded", () => {
     initCartModal();
+    initProductDetailModal();
     initHomeFeatured();
     initMenuPage();
     renderCartUI();
@@ -65,6 +67,13 @@ function selectedPrice(product, grams) {
     return product.saleMode === "UNIT" ? product.pricePerKg : calcTrayPrice(product.pricePerKg, grams);
 }
 
+const CATEGORY_LABELS = {
+    heo: "Thịt Heo",
+    bo: "Thịt Bò",
+    ga: "Thịt Gà",
+    haisan: "Hải Sản"
+};
+
 function createProductCard(product) {
     const card = document.createElement("article");
     card.className = "product-card";
@@ -73,27 +82,45 @@ function createProductCard(product) {
     const weights = productWeights(product);
     let selectedGrams = weights[0].grams;
     const defaultPrice = selectedPrice(product, selectedGrams);
+    const catTheme = CATEGORY_LABELS[product.category] ? "theme-" + product.category : "theme-heo";
+    const catLabel = CATEGORY_LABELS[product.category] || product.unitLabel || "Thực phẩm";
 
     card.innerHTML = `
-        <div class="product-thumb"></div>
-        <div>
-            <h3 class="product-title"></h3>
-            <p class="product-meta"></p>
+        <div class="product-visual ${catTheme}">
+            <div class="product-badges">
+                <span class="cat-pill"></span>
+                <span class="sku-pill"></span>
+            </div>
+            <div class="visual-center-tag"></div>
+            <div class="mode-line"></div>
         </div>
-        <div class="weight-pills">
-            ${weights.map((w) => `
-                <button type="button"
-                        class="weight-pill ${w.grams === selectedGrams ? "is-active" : ""}"
-                        data-grams="${w.grams}"></button>
-            `).join("")}
+        <div class="product-body">
+            <div>
+                <h3 class="product-title"></h3>
+                <p class="product-meta"></p>
+            </div>
+            <div class="weight-pills">
+                ${weights.map((w) => `
+                    <button type="button"
+                            class="weight-pill ${w.grams === selectedGrams ? "is-active" : ""}"
+                            data-grams="${w.grams}"></button>
+                `).join("")}
+            </div>
+            <div class="product-price-row">
+                <span class="tray-price">${formatVnd(defaultPrice)}</span>
+                <span class="kg-price"></span>
+            </div>
+            <div class="product-actions">
+                <button type="button" class="btn-detail">Chi tiết</button>
+                <button type="button" class="btn-add-cart">+ Thêm giỏ</button>
+            </div>
         </div>
-        <div class="product-price-row">
-            <span class="tray-price">${formatVnd(defaultPrice)}</span>
-            <span class="kg-price"></span>
-        </div>
-        <button type="button" class="btn-add-cart">+ Thêm vào giỏ</button>
     `;
-    card.querySelector(".product-thumb").textContent = product.unitLabel;
+
+    card.querySelector(".cat-pill").textContent = catLabel;
+    card.querySelector(".sku-pill").textContent = product.sku || ("#" + product.id);
+    card.querySelector(".visual-center-tag").textContent = product.name;
+    card.querySelector(".mode-line").textContent = product.saleMode === "UNIT" ? "Bán theo " + product.unit : "Đóng khay theo trọng lượng";
     card.querySelector(".product-title").textContent = product.name;
     card.querySelector(".product-meta").textContent = product.saleMode === "UNIT" ? "Bán theo đơn vị" : "Chọn khối lượng đặt mua";
     card.querySelector(".kg-price").textContent = formatVnd(product.pricePerKg) + "/" + product.unit;
@@ -108,6 +135,16 @@ function createProductCard(product) {
             pill.classList.add("is-active");
             priceEl.textContent = formatVnd(selectedPrice(product, selectedGrams));
         });
+    });
+
+    card.querySelector(".btn-detail").addEventListener("click", () => {
+        openProductDetailModal(product, selectedGrams);
+    });
+    card.querySelector(".product-visual").addEventListener("click", () => {
+        openProductDetailModal(product, selectedGrams);
+    });
+    card.querySelector(".product-title").addEventListener("click", () => {
+        openProductDetailModal(product, selectedGrams);
     });
 
     card.querySelector(".btn-add-cart").addEventListener("click", () => {
@@ -180,6 +217,13 @@ function initMenuPage() {
         });
     });
 
+    document.querySelectorAll('input[name="saleMode"]').forEach((radio) => {
+        radio.addEventListener("change", () => {
+            menuState.saleMode = radio.value;
+            renderMenuGrid();
+        });
+    });
+
     document.querySelectorAll('input[name="priceRange"]').forEach((radio) => {
         radio.addEventListener("change", () => {
             menuState.priceRange = radio.value;
@@ -190,12 +234,15 @@ function initMenuPage() {
     if (resetBtn) {
         resetBtn.addEventListener("click", () => {
             menuState.category = "all";
+            menuState.saleMode = "all";
             menuState.subs = [];
             menuState.priceRange = "all";
             menuState.search = "";
             menuState.sort = "default";
 
             document.querySelectorAll('input[name="sub"]').forEach((cb) => { cb.checked = false; });
+            const allMode = document.querySelector('input[name="saleMode"][value="all"]');
+            if (allMode) allMode.checked = true;
             const allPrice = document.querySelector('input[name="priceRange"][value="all"]');
             if (allPrice) allPrice.checked = true;
             if (searchInput) searchInput.value = "";
@@ -218,6 +265,7 @@ function renderMenuGrid() {
 
     let items = STORE_CATALOG.filter((p) => {
         if (menuState.category !== "all" && p.category !== menuState.category) return false;
+        if (menuState.saleMode !== "all" && p.saleMode !== menuState.saleMode) return false;
         if (menuState.subs.length > 0 && !menuState.subs.includes(p.sub)) return false;
         if (menuState.priceRange === "under150" && p.pricePerKg >= 150000) return false;
         if (menuState.priceRange === "150to250" && (p.pricePerKg < 150000 || p.pricePerKg > 250000)) return false;
@@ -240,6 +288,40 @@ function renderMenuGrid() {
         if (items.length === 0) emptyEl.removeAttribute("hidden");
         else emptyEl.setAttribute("hidden", "");
     }
+}
+
+function initProductDetailModal() {
+    const modal = document.getElementById("productDetailModal");
+    const closeBtn = document.getElementById("closeDetailModalBtn");
+    if (!modal) return;
+    if (closeBtn) closeBtn.addEventListener("click", () => modal.setAttribute("hidden", ""));
+    modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.setAttribute("hidden", "");
+    });
+}
+
+function openProductDetailModal(product, grams) {
+    const modal = document.getElementById("productDetailModal");
+    if (!modal) return;
+
+    const weights = productWeights(product);
+    const selGrams = grams || weights[0].grams;
+    const label = product.saleMode === "UNIT" ? "1 " + product.unit : (selGrams === 1000 ? "1kg" : selGrams + "g");
+
+    document.getElementById("detailModalCategory").textContent = (CATEGORY_LABELS[product.category] || "THỰC PHẨM").toUpperCase();
+    document.getElementById("detailModalName").textContent = product.name;
+    document.getElementById("detailModalSku").textContent = product.sku || ("#" + product.id);
+    document.getElementById("detailModalMode").textContent = product.saleMode === "UNIT" ? "Theo đơn vị (" + product.unit + ")" : "Theo trọng lượng (gram)";
+    document.getElementById("detailModalUnitPrice").textContent = formatVnd(product.pricePerKg) + " / " + product.unit;
+    document.getElementById("detailModalStatus").textContent = product.sellStatus || "Đang mở bán";
+    document.getElementById("detailModalPreviewPrice").textContent = formatVnd(selectedPrice(product, selGrams)) + " (" + label + ")";
+
+    const addBtn = document.getElementById("detailModalAddBtn");
+    addBtn.onclick = () => {
+        addToCart(product, selGrams);
+        modal.setAttribute("hidden", "");
+    };
+    modal.removeAttribute("hidden");
 }
 
 /* Cart Modal */
