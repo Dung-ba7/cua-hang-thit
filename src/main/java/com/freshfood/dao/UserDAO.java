@@ -16,6 +16,7 @@ public class UserDAO {
             user_id, email, password_hash, full_name, phone, address, avatar_url,
             role_id, is_active, created_at, updated_at, last_login_at
             """;
+
     public enum RegistrationResult {
         CREATED, DUPLICATE_CONTACT, CUSTOMER_ROLE_MISSING
     }
