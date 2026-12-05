@@ -79,6 +79,22 @@ public class UserService {
                 || confirmPassword == null || confirmPassword.isEmpty()) {
             return "Vui lòng nhập đầy đủ các trường mật khẩu.";
         }
+        String policyError = validateNewPasswordPolicy(newPassword, confirmPassword);
+        if (policyError != null) {
+            return policyError;
+        }
+        if (newPassword.equals(currentPassword)) {
+            return "Mật khẩu mới phải khác mật khẩu hiện tại.";
+        }
+        return null;
+    }
+
+    /** Kiểm tra quy tắc độ mạnh và xác nhận mật khẩu mới dùng chung cho đổi và đặt lại mật khẩu. */
+    public static String validateNewPasswordPolicy(String newPassword, String confirmPassword) {
+        if (newPassword == null || newPassword.isEmpty()
+                || confirmPassword == null || confirmPassword.isEmpty()) {
+            return "Vui lòng nhập đầy đủ mật khẩu mới và xác nhận mật khẩu.";
+        }
         if (newPassword.length() < MIN_PASSWORD_LENGTH
                 || newPassword.length() > MAX_PASSWORD_LENGTH
                 || !HAS_UPPERCASE.matcher(newPassword).matches()
@@ -88,9 +104,6 @@ public class UserService {
         }
         if (!newPassword.equals(confirmPassword)) {
             return "Xác nhận mật khẩu không khớp.";
-        }
-        if (newPassword.equals(currentPassword)) {
-            return "Mật khẩu mới phải khác mật khẩu hiện tại.";
         }
         return null;
     }

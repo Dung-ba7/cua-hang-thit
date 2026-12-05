@@ -1,5 +1,6 @@
 package com.freshfood.controller;
 
+import com.freshfood.service.PasswordResetService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -10,10 +11,11 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.util.Objects;
 
 /**
- * Frontend scaffold controller for the Reset Password screen reached via email verification link.
- * Token verification and password update against PasswordResetTokens will be integrated in the backend phase.
+ * Displays and processes password resets authenticated via email verification tokens.
  */
 @WebServlet("/auth/reset-password")
 public class ResetPasswordController extends HttpServlet {
@@ -21,6 +23,19 @@ public class ResetPasswordController extends HttpServlet {
     private static final String VIEW_PATH = "/WEB-INF/views/auth/reset-password.jsp";
     private static final String FLASH_SUCCESS = "resetPasswordSuccess";
     private static final String FLASH_ERROR = "resetPasswordError";
+    private static final String INVALID_TOKEN_MESSAGE =
+            "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.";
+
+    private final PasswordResetService passwordResetService;
+
+    public ResetPasswordController() {
+        this(new PasswordResetService());
+    }
+
+    public ResetPasswordController(PasswordResetService passwordResetService) {
+        this.passwordResetService = Objects.requireNonNull(
+                passwordResetService, "passwordResetService must not be null");
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -35,16 +50,24 @@ public class ResetPasswordController extends HttpServlet {
             ForgotPasswordController.consumeFlash(session, request, FLASH_ERROR, "errorMessage");
         }
 
-        boolean hasSuccess = request.getAttribute("successMessage") != null;
-        if (hasSuccess) {
+        if (request.getAttribute("successMessage") != null) {
             request.setAttribute("resetCompleted", true);
-        } else if (token.isEmpty()) {
-            request.setAttribute("invalidToken", true);
-            if (request.getAttribute("errorMessage") == null) {
-                request.setAttribute("errorMessage", "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
-            }
         } else {
-            request.setAttribute("token", token);
+            boolean validToken = false;
+            try {
+                validToken = passwordResetService.isTokenValid(token);
+            } catch (SQLException ex) {
+                request.setAttribute("errorMessage", "Không thể kiểm tra liên kết đặt lại mật khẩu lúc này.");
+            }
+
+            if (!validToken) {
+                request.setAttribute("invalidToken", true);
+                if (request.getAttribute("errorMessage") == null) {
+                    request.setAttribute("errorMessage", INVALID_TOKEN_MESSAGE);
+                }
+            } else {
+                request.setAttribute("token", token);
+            }
         }
 
         request.getRequestDispatcher(VIEW_PATH).forward(request, response);
@@ -62,45 +85,32 @@ public class ResetPasswordController extends HttpServlet {
         String confirmPassword = request.getParameter("confirmPassword");
         HttpSession session = request.getSession();
 
-        if (token.isEmpty()) {
-            session.setAttribute(FLASH_ERROR, "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
-            response.sendRedirect(request.getContextPath() + "/auth/reset-password");
-            return;
-        }
+        try {
+            PasswordResetService.ResetResult result =
+                    passwordResetService.resetPassword(token, newPassword, confirmPassword);
+            if (result.success()) {
+                session.setAttribute(FLASH_SUCCESS, result.message());
+                response.sendRedirect(request.getContextPath() + "/auth/reset-password");
+                return;
+            }
 
-        String validationError = validatePassword(newPassword, confirmPassword);
-        if (validationError != null) {
-            session.setAttribute(FLASH_ERROR, validationError);
-            response.sendRedirect(buildRedirectWithToken(request.getContextPath(), token));
-            return;
+            session.setAttribute(FLASH_ERROR, result.message());
+            if (result.tokenInvalid()) {
+                response.sendRedirect(request.getContextPath() + "/auth/reset-password");
+            } else {
+                response.sendRedirect(buildRedirectWithToken(request.getContextPath(), token));
+            }
+        } catch (SQLException ex) {
+            session.setAttribute(FLASH_ERROR, "Không thể cập nhật mật khẩu lúc này. Vui lòng thử lại sau.");
+            response.sendRedirect(token.isEmpty()
+                    ? request.getContextPath() + "/auth/reset-password"
+                    : buildRedirectWithToken(request.getContextPath(), token));
         }
-
-        // Frontend preview flow until PasswordResetTokens verification backend is connected.
-        session.setAttribute(
-                FLASH_SUCCESS,
-                "Đặt lại mật khẩu thành công (xem trước giao diện). Bạn có thể quay lại đăng nhập."
-        );
-        response.sendRedirect(buildRedirectWithToken(request.getContextPath(), token));
     }
 
     private static String buildRedirectWithToken(String contextPath, String token) {
         return contextPath + "/auth/reset-password?token="
                 + URLEncoder.encode(token, StandardCharsets.UTF_8);
-    }
-
-    private static String validatePassword(String newPassword, String confirmPassword) {
-        if (newPassword == null || newPassword.length() < 8) {
-            return "Mật khẩu mới phải có tối thiểu 8 ký tự.";
-        }
-        if (!newPassword.matches(".*[A-Z].*")
-                || !newPassword.matches(".*[0-9].*")
-                || !newPassword.matches(".*[^A-Za-z0-9\\s].*")) {
-            return "Mật khẩu mới phải gồm chữ hoa, chữ số và ký tự đặc biệt.";
-        }
-        if (!newPassword.equals(confirmPassword)) {
-            return "Mật khẩu xác nhận không khớp.";
-        }
-        return null;
     }
 
     private static String trimToEmpty(String value) {
