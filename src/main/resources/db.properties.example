@@ -1,7 +1,0 @@
-# Copy file nay thanh db.properties trong cung thu muc (src/main/resources/db.properties)
-# va dien thong tin SQL Server tren may cua ban.
-# File db.properties da duoc them vao .gitignore de tranh conflict khi push Git.
-
-db.url=jdbc:sqlserver://localhost:1433;databaseName=FreshFoodManagement;encrypt=true;trustServerCertificate=true;
-db.user=sa
-db.password=your_password
