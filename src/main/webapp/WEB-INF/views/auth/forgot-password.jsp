@@ -18,14 +18,6 @@
         <c:if test="${not empty successMessage}">
             <div class="alert alert-success" role="status">
                 <c:out value="${successMessage}"/>
-                <c:if test="${not empty demoResetToken}">
-                    <p class="alert-subline">
-                        <a class="alert-link"
-                           href="${pageContext.request.contextPath}/auth/reset-password?token=${demoResetToken}">
-                            Mở liên kết đặt lại mật khẩu (xem trước giao diện)
-                        </a>
-                    </p>
-                </c:if>
             </div>
         </c:if>
 
