@@ -17,7 +17,6 @@ const SEVERITY = {
   'discount.override': 'warning',
   'lot.update': 'warning',
   'price.update': 'warning',
-  'shift.approve': 'info',
   'role.update': 'primary',
   'staff.update': 'info',
   'store.config': 'info',
@@ -77,7 +76,7 @@ const PAGE = 10
 export default function AuditLog() {
   const toast = useToast()
   const [all] = useAuditStore()
-  // Chủ tiệm xem toàn bộ nhật ký của cửa hàng: nghiệp vụ, đăng nhập, phân quyền.
+  // Manager xem toàn bộ nhật ký của cửa hàng: nghiệp vụ, đăng nhập, phân quyền.
   const log = all
   const actionOptions = Object.entries(AUDIT_ACTIONS).map(([v, l]) => ({ value: v, label: l }))
   const [q, setQ] = useState('')

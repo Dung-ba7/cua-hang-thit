@@ -111,7 +111,7 @@ export default function Categories() {
     <div>
       <PageHeader
         title="Danh mục"
-        subtitle="Cây danh mục sản phẩm dùng cho POS, đơn đặt và báo cáo."
+        subtitle="Cây danh mục sản phẩm dùng cho đơn đặt và báo cáo."
         breadcrumbs={[{ label: 'Sản phẩm', to: '/app/products' }, { label: 'Danh mục' }]}
         actions={
           <Button icon={Plus} onClick={() => setModal({ mode: 'add', data: { name: '', icon: '📦', parent: '' } })}>

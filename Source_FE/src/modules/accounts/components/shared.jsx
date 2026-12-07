@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Badge, Button, Field, Input, Modal, Select } from '@/components/ui'
+import { Badge, Button, Field, Input, Modal } from '@/components/ui'
 import { ROLES } from '@/lib/permissions'
 import { useSession } from '@/lib/session'
 import { AUDIT_LOG, ROLE_TONE, STAFF } from '../mocks'
@@ -41,15 +41,15 @@ export function RoleBadge({ role }) {
 
 /** Vai trò mà người dùng hiện tại được phép gán */
 export function assignableRoles(myRole) {
-  // Chủ tiệm thêm / đổi vai trò nhân viên; vai trò Chủ tiệm không gán cho người khác
-  if (myRole === 'owner') return ['staff', 'shipper']
+  // Manager thêm / đổi vai trò nhân viên; vai trò Manager không gán cho người khác
+  if (myRole === 'manager') return ['staff', 'shipper']
   return []
 }
 
-const EMPTY = { name: '', phone: '', email: '', role: 'staff', via: 'sms' }
+const EMPTY = { name: '', phone: '', email: '', role: 'staff' }
 
-/** Modal mời / thêm nhân viên */
-export function InviteModal({ open, onClose, onSubmit }) {
+/** Modal thêm nhân viên vào danh sách mẫu */
+export function AddStaffModal({ open, onClose, onSubmit }) {
   const { role: myRole, storeId } = useSession()
   const roles = assignableRoles(myRole)
   const fresh = () => ({ ...EMPTY, role: roles.includes('staff') ? 'staff' : roles[0], stores: [storeId] })
@@ -74,11 +74,11 @@ export function InviteModal({ open, onClose, onSubmit }) {
       open={open}
       onClose={onClose}
       title="Thêm nhân viên"
-      subtitle="Nhân viên nhận lời mời và tự đặt mật khẩu ở lần đăng nhập đầu."
+      subtitle="Thêm nhân viên vào danh sách mẫu. Tài khoản đăng nhập cần được cấu hình riêng."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Hủy</Button>
-          <Button onClick={submit}>Gửi lời mời</Button>
+          <Button onClick={submit}>Thêm nhân viên</Button>
         </>
       }
     >
@@ -107,9 +107,6 @@ export function InviteModal({ open, onClose, onSubmit }) {
               )
             })}
           </div>
-        </Field>
-        <Field label="Gửi lời mời qua" className="sm:col-span-2">
-          <Select value={form.via} onChange={(e) => set('via', e.target.value)} options={[{ value: 'sms', label: 'SMS tới số điện thoại' }, { value: 'zalo', label: 'Zalo ZNS' }, { value: 'email', label: 'Email', disabled: !form.email }]} />
         </Field>
       </div>
     </Modal>

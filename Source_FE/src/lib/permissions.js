@@ -1,10 +1,10 @@
 // Phân quyền theo vai trò (SPEC §3.6, tài liệu §18).
-// Hệ thống dùng cho MỘT cửa hàng, chỉ có 3 vai trò: Chủ tiệm, Staff, Shipper.
-// Chủ tiệm toàn quyền (kể cả cấu hình cửa hàng, quản lý nhân viên); Staff thao tác hằng ngày;
+// Hệ thống dùng cho MỘT cửa hàng, chỉ có 3 vai trò: Manager, Staff, Shipper.
+// Manager toàn quyền (kể cả cấu hình cửa hàng, quản lý nhân viên); Staff thao tác hằng ngày;
 // Shipper chỉ dùng app giao hàng.
 
 export const ROLES = {
-  owner: { label: 'Chủ tiệm', short: 'Chủ tiệm', home: '/app' },
+  manager: { label: 'Manager', short: 'Manager', home: '/app' },
   staff: { label: 'Staff', short: 'Staff', home: '/app' },
   shipper: { label: 'Shipper', short: 'Shipper', home: '/shipper' },
 }
@@ -20,14 +20,12 @@ export const PERMISSIONS = {
   'stock.adjust': 'Điều chỉnh kho',
   'trace.edit': 'Sửa nguồn gốc / hạn sử dụng',
   'lot.lock': 'Khóa / thu hồi lô',
-  'shift.approve': 'Duyệt chênh lệch ca',
-  'shift.adjustClosed': 'Điều chỉnh ca đã đóng',
   'staff.manage': 'Quản lý nhân viên',
   'store.config': 'Cấu hình cửa hàng',
 }
 
 export const ROLE_PERMS = {
-  owner: Object.keys(PERMISSIONS),
+  manager: Object.keys(PERMISSIONS),
   staff: ['customer.view'],
   shipper: [],
 }

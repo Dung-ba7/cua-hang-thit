@@ -5,7 +5,7 @@
 export const TODAY = '2026-12-03'
 
 // Hệ thống dùng cho MỘT cửa hàng (không đa chi nhánh). `stores` giữ dạng mảng 1 phần tử cho tương thích; dùng `store`.
-export const store = { id: 'st1', code: 'Q3', name: 'FreshMeat Quận 3', address: '125 Võ Văn Tần, P.6, Q.3, TP.HCM', phone: '028 3930 1122', hours: '06:00 – 20:00', status: 'active' }
+export const store = { id: 'st1', code: 'HL', name: 'FreshMeat Hòa Lạc', address: 'Hòa Lạc', phone: '028 3930 1122', hours: '06:00 – 20:00', status: 'active' }
 export const stores = [store]
 
 export const categories = [
@@ -65,7 +65,7 @@ export const lots = [
 ]
 
 export const staff = [
-  { id: 'u1', name: 'Trần Văn Phúc', role: 'owner', phone: '0903 000 111', email: 'phuc@freshmeat.vn', stores: ['st1'], status: 'active', lastLogin: '2026-12-03T07:12:00' },
+  { id: 'u1', name: 'Trần Văn Phúc', role: 'manager', phone: '0903 000 111', email: 'phuc@freshmeat.vn', stores: ['st1'], status: 'active', lastLogin: '2026-12-03T07:12:00' },
   { id: 'u2', name: 'Lê Thị Hòa', role: 'staff', phone: '0903 000 222', email: 'hoa@freshmeat.vn', stores: ['st1'], status: 'active', lastLogin: '2026-12-03T06:05:00' },
   { id: 'u3', name: 'Phạm Thị Lan', role: 'staff', phone: '0903 000 333', email: 'lan@freshmeat.vn', stores: ['st1'], status: 'active', lastLogin: '2026-12-03T05:58:00' },
   { id: 'u4', name: 'Nguyễn Văn Bình', role: 'staff', phone: '0903 000 444', email: 'binh@freshmeat.vn', stores: ['st1'], status: 'active', lastLogin: '2026-12-02T13:40:00' },
@@ -127,7 +127,7 @@ export const LOT_STATUS = {
 
 // Dòng đơn: orderedWeight (g) cho hàng theo cân, qty cho hàng theo gói/khay; actualWeight null = chưa cân.
 export const orders = [
-  { id: 'DH-24120315', channel: 'social', customerId: 'c1', createdAt: '2026-12-03T07:42:00', slot: '17:00 – 18:00', fulfillment: 'delivery', status: 'preparing', payment: 'cod_pending', delivery: 'unassigned', shipperId: null, fee: 15000, address: '22 Trần Quốc Thảo, P.7, Q.3',
+  { id: 'DH-24120315', channel: 'website', customerId: 'c1', createdAt: '2026-12-03T07:42:00', slot: '17:00 – 18:00', fulfillment: 'delivery', status: 'preparing', payment: 'cod_pending', delivery: 'unassigned', shipperId: null, fee: 15000, address: '22 Trần Quốc Thảo, P.7, Q.3',
     lines: [
       { productId: 'p05', orderedWeight: 500, actualWeight: 540, lotId: 'L-1202-01', prep: 'Thái lát' },
       { productId: 'p01', orderedWeight: 500, actualWeight: null, lotId: null, prep: 'Thái miếng' },
@@ -162,14 +162,12 @@ export const orders = [
       { productId: 'p09', orderedWeight: 8000, actualWeight: null, lotId: null, prep: 'Chặt miếng' },
       { productId: 'p02', orderedWeight: 6000, actualWeight: null, lotId: null, prep: 'Thái lát' },
     ] },
-  { id: 'HD-POS-008812', channel: 'pos', customerId: null, createdAt: '2026-12-03T08:41:00', slot: null, fulfillment: 'counter', status: 'completed', payment: 'paid', delivery: 'none', shipperId: null, fee: 0, address: null,
-    lines: [{ productId: 'p01', orderedWeight: null, actualWeight: 520, lotId: 'L-1202-04' }, { productId: 'p04', qty: 1, lotId: 'SC-1203-01' }] },
   { id: 'DH-24120207', channel: 'social', customerId: 'c1', createdAt: '2026-12-02T09:00:00', slot: '17:00 – 18:00', fulfillment: 'delivery', status: 'cancelled', payment: 'refunded', delivery: 'none', shipperId: null, fee: 15000, address: '22 Trần Quốc Thảo, Q.3', cancelReason: 'Khách đổi lịch',
     lines: [{ productId: 'p03', orderedWeight: 500, actualWeight: null, lotId: null }] },
 ]
 
 // Phạm vi hiện tại: chỉ vận hành nội bộ — không có web bán hàng online. Đơn ngoài quầy do nhân viên nhập từ điện thoại / mạng xã hội.
-export const CHANNELS = { pos: 'Tại quầy', phone: 'Điện thoại', social: 'Zalo / Facebook' }
+export const CHANNELS = { phone: 'Điện thoại', social: 'Zalo / Facebook', website: 'Website' }
 
 // Tiện ích tra cứu
 export const byId = (list, id) => list.find((x) => x.id === id)

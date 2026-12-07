@@ -105,8 +105,8 @@ export default function StaffDetail() {
   }
 
   const manage = can('staff.manage')
-  // Tài khoản Chủ tiệm luôn toàn quyền: không đổi vai trò, không cho nghỉ
-  const protectedAcc = s.role === 'owner'
+  // Tài khoản Manager luôn toàn quyền: không đổi vai trò, không cho nghỉ
+  const protectedAcc = s.role === 'manager'
   const disabled = !manage
   const locked = disabled || protectedAcc
   const log = (action, reason, before, after) => pushAudit({ actor: null, actorLabel: user.name, actorRole: myRole, action, target: s.name, reason, before, after })
@@ -135,14 +135,14 @@ export default function StaffDetail() {
             {s.status === 'inactive' ? (
               <Button variant="fresh" icon={RotateCcw} disabled={locked} onClick={() => { patch({ status: 'active' }); log('staff.update', 'Kích hoạt lại', { status: 'inactive' }, { status: 'active' }); toast('Đã kích hoạt lại tài khoản') }}>Kích hoạt lại</Button>
             ) : (
-              <Button variant="danger" icon={UserMinus} disabled={locked} title={protectedAcc ? 'Không thể cho nghỉ tài khoản Chủ tiệm' : undefined} onClick={() => setDeactOpen(true)}>Cho nghỉ</Button>
+              <Button variant="danger" icon={UserMinus} disabled={locked} title={protectedAcc ? 'Không thể cho nghỉ tài khoản Manager' : undefined} onClick={() => setDeactOpen(true)}>Cho nghỉ</Button>
             )}
           </>
         }
       />
 
-      {!manage && <Alert tone="info" className="mb-4">Bạn đang xem ở chế độ chỉ đọc — chỉ Chủ tiệm được chỉnh sửa.</Alert>}
-      {protectedAcc && manage && <Alert tone="info" className="mb-4">Tài khoản Chủ tiệm luôn có toàn quyền — không đổi vai trò hay cho nghỉ tại đây.</Alert>}
+      {!manage && <Alert tone="info" className="mb-4">Bạn đang xem ở chế độ chỉ đọc — chỉ Manager được chỉnh sửa.</Alert>}
+      {protectedAcc && manage && <Alert tone="info" className="mb-4">Tài khoản Manager luôn có toàn quyền — không đổi vai trò hay cho nghỉ tại đây.</Alert>}
       {s.status === 'inactive' && <Alert tone="warning" className="mb-4" title={`Đã nghỉ từ ${date(s.leftAt)}`}>{s.leftReason}</Alert>}
 
       <div className="grid lg:grid-cols-3 gap-6">

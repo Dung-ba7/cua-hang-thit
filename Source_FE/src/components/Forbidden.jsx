@@ -11,7 +11,7 @@ export default function Forbidden({ standalone }) {
       <EmptyState
         icon={ShieldX}
         title="Không có quyền truy cập"
-        description={`Vai trò ${roleInfo?.label ?? ''} không được dùng màn hình này. Liên hệ Chủ tiệm nếu bạn cần được cấp quyền.`}
+        description={`Vai trò ${roleInfo?.label ?? ''} không được dùng màn hình này. Liên hệ Manager nếu bạn cần được cấp quyền.`}
         action={<Link to={home}><Button>Về trang chính</Button></Link>}
       />
     </div>

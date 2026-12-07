@@ -13,7 +13,7 @@ const BUSINESS_NOTIFS = [
   { tone: 'warning', title: 'DH-24120314 chờ khách xác nhận chênh lệch +12%', time: '07:40', to: '/app/weight-confirmations' },
   { tone: 'warning', title: '2 lô gần hết hạn trong 24h', time: '07:00', to: '/app/inventory' },
   { tone: 'info', title: 'Đơn Zalo mới DH-24120315', time: '07:42', to: '/app/orders' },
-  { tone: 'danger', title: 'Shipper Võ Minh Tuấn còn 1.245.000 ₫ COD chưa nộp', time: 'Hôm qua', to: '/app/cod' },
+  { tone: 'danger', title: 'Shipper Võ Minh Tuấn còn 1.245.000 VNĐ COD chưa nộp', time: 'Hôm qua', to: '/app/cod' },
 ]
 
 function RoleStrip({ collapsed }) {
@@ -57,9 +57,6 @@ function Sidebar({ collapsed, onNavigate }) {
                   <it.icon className="size-[18px] shrink-0" />
                   {!collapsed && <span className="flex-1 truncate">{it.label}</span>}
                   {!collapsed && it.external && <ExternalLink className="size-3.5 opacity-60" />}
-                  {!collapsed && it.badge && (
-                    <span className={clsx('num text-[11px] rounded-full px-1.5 min-w-5 text-center', it.badgeTone === 'danger' ? 'bg-danger text-white' : 'bg-white/10 text-white')}>{it.badge}</span>
-                  )}
                 </NavLink>
               </li>
             ))}

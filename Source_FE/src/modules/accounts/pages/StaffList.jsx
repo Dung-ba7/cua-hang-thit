@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Download, Eye, MailPlus, RotateCcw, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Download, Eye, RotateCcw, UserMinus, UserPlus, Users } from 'lucide-react'
 import { Avatar, Button, Card, EmptyState, FilterBar, IconButton, PageHeader, ReasonModal, Select, StatusBadge, Table, Tabs, useToast } from '@/components/ui'
 import { useSession } from '@/lib/session'
 import { ROLES } from '@/lib/permissions'
 import { dateTime } from '@/lib/format'
+import { TODAY } from '@/mocks/data'
 import { STAFF_STATUS } from '../mocks'
-import { InviteModal, RoleBadge, useAuditStore, useStaffStore } from '../components/shared'
+import { AddStaffModal, RoleBadge, useAuditStore, useStaffStore } from '../components/shared'
 
 export default function StaffList() {
   const navigate = useNavigate()
@@ -17,9 +18,9 @@ export default function StaffList() {
   const [q, setQ] = useState('')
   const [roleF, setRoleF] = useState('')
   const [status, setStatus] = useState('all')
-  const [inviteOpen, setInviteOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
   const [deactivate, setDeactivate] = useState(null)
-  // Chủ tiệm quản lý toàn bộ nhân sự và tài khoản đăng nhập của cửa hàng.
+  // Manager quản lý toàn bộ nhân sự và tài khoản đăng nhập của cửa hàng.
   const manage = can('staff.manage')
 
   const rows = useMemo(
@@ -34,10 +35,10 @@ export default function StaffList() {
 
   const addStaff = (form) => {
     const id = `u${list.length + 20}`
-    setList((l) => [{ id, ...form, status: 'invited', lastLogin: null, joined: '2026-12-03' }, ...l])
-    pushAudit({ actor: null, actorLabel: user.name, actorRole: role, action: 'staff.update', target: form.name, reason: 'Mời nhân viên mới', before: null, after: { role: form.role, status: 'invited' } })
-    setInviteOpen(false)
-    toast(`Đã gửi lời mời tới ${form.name} qua ${form.via === 'sms' ? 'SMS' : form.via === 'zalo' ? 'Zalo' : 'email'}`)
+    setList((l) => [{ id, ...form, status: 'active', lastLogin: null, joined: TODAY }, ...l])
+    pushAudit({ actor: null, actorLabel: user.name, actorRole: role, action: 'staff.update', target: form.name, reason: 'Thêm nhân viên mới', before: null, after: { role: form.role, status: 'active' } })
+    setAddOpen(false)
+    toast(`Đã thêm ${form.name} vào danh sách nhân viên mẫu`)
   }
 
   const confirmDeactivate = ({ reason, note }) => {
@@ -53,8 +54,8 @@ export default function StaffList() {
     toast(`Đã kích hoạt lại tài khoản ${s.name}`)
   }
 
-  const lockedTitle = manage ? undefined : 'Chỉ Chủ tiệm được thao tác'
-  const protectedRow = (s) => s.role === 'owner'
+  const lockedTitle = manage ? undefined : 'Chỉ Manager được thao tác'
+  const protectedRow = (s) => s.role === 'manager'
 
   return (
     <>
@@ -65,7 +66,7 @@ export default function StaffList() {
         actions={
           <>
             <Button variant="secondary" icon={Download} onClick={() => toast('Đã xuất danh sách nhân viên (.xlsx)')}>Xuất danh sách</Button>
-            <Button icon={UserPlus} disabled={!manage} title={lockedTitle} onClick={() => setInviteOpen(true)}>Thêm nhân viên</Button>
+            <Button icon={UserPlus} disabled={!manage} title={lockedTitle} onClick={() => setAddOpen(true)}>Thêm nhân viên</Button>
           </>
         }
       />
@@ -78,7 +79,6 @@ export default function StaffList() {
           tabs={[
             { id: 'all', label: 'Tất cả', count: count('all') },
             { id: 'active', label: 'Đang làm', count: count('active') },
-            { id: 'invited', label: 'Đã mời', count: count('invited') },
             { id: 'inactive', label: 'Nghỉ', count: count('inactive') },
           ]}
         />
@@ -94,7 +94,7 @@ export default function StaffList() {
               icon={Users}
               title="Không tìm thấy nhân viên"
               description="Thử đổi bộ lọc."
-              action={manage && <Button size="sm" icon={UserPlus} onClick={() => setInviteOpen(true)}>Thêm nhân viên</Button>}
+              action={manage && <Button size="sm" icon={UserPlus} onClick={() => setAddOpen(true)}>Thêm nhân viên</Button>}
             />
           }
           columns={[
@@ -121,14 +121,13 @@ export default function StaffList() {
               render: (s) => (
                 <span className="inline-flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
                   <IconButton size="sm" icon={Eye} label="Xem chi tiết" onClick={() => navigate(`/app/staff/${s.id}`)} />
-                  {s.status === 'invited' && <IconButton size="sm" icon={MailPlus} label="Gửi lại lời mời" disabled={!manage} onClick={() => toast(`Đã gửi lại lời mời tới ${s.phone}`)} />}
                   {s.status === 'inactive' ? (
                     <IconButton size="sm" icon={RotateCcw} label={manage ? 'Kích hoạt lại' : lockedTitle} disabled={!manage} onClick={() => reactivate(s)} />
                   ) : (
                     <IconButton
                       size="sm"
                       icon={UserMinus}
-                      label={!manage ? lockedTitle : protectedRow(s) ? 'Không thể cho nghỉ tài khoản Chủ tiệm' : 'Cho nghỉ nhân viên'}
+                      label={!manage ? lockedTitle : protectedRow(s) ? 'Không thể cho nghỉ tài khoản Manager' : 'Cho nghỉ nhân viên'}
                       disabled={!manage || protectedRow(s)}
                       className="hover:text-danger"
                       onClick={() => setDeactivate(s)}
@@ -141,7 +140,7 @@ export default function StaffList() {
         />
       </Card>
 
-      <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} onSubmit={addStaff} />
+      <AddStaffModal open={addOpen} onClose={() => setAddOpen(false)} onSubmit={addStaff} />
       <ReasonModal
         open={!!deactivate}
         onClose={() => setDeactivate(null)}

@@ -20,13 +20,12 @@ export const ROUNDING_OPTIONS = [
   { value: 'none', label: 'Không làm tròn' },
   { value: '10g', label: 'Làm tròn 10 g' },
   { value: '50g', label: 'Làm tròn 50 g' },
-  { value: '100d', label: 'Làm tròn tiền 100 ₫' },
-  { value: '1000d', label: 'Làm tròn tiền 1.000 ₫' },
+  { value: '100d', label: 'Làm tròn tiền 100 VNĐ' },
+  { value: '1000d', label: 'Làm tròn tiền 1.000 VNĐ' },
 ]
 
 export const CHANNEL_OPTIONS = [
-  { value: 'pos', label: 'Tại quầy (POS)' },
-  { value: 'order', label: 'Đơn đặt (ĐT / Zalo / FB)' },
+  { value: 'order', label: 'Đơn đặt (ĐT / Zalo / FB / Website)' },
 ]
 export const GROUP_OPTIONS = [
   { value: 'retail', label: 'Khách lẻ' },
@@ -35,7 +34,7 @@ export const GROUP_OPTIONS = [
 export const channelLabel = (v) => CHANNEL_OPTIONS.find((o) => o.value === v)?.label ?? v
 export const groupLabel = (v) => GROUP_OPTIONS.find((o) => o.value === v)?.label ?? v
 
-/** Danh mục tùy chọn sơ chế, phụ phí mặc định (₫ / lần) */
+/** Danh mục tùy chọn sơ chế, phụ phí mặc định (VNĐ / lần) */
 export const PREP_CATALOG = [
   { name: 'Thái lát', surcharge: 0 },
   { name: 'Thái miếng', surcharge: 0 },
@@ -79,15 +78,12 @@ export const priceMatrixOf = (p) => {
   const rows = []
   CHANNEL_OPTIONS.forEach((ch) => {
     GROUP_OPTIONS.forEach((g) => {
-      if (ch.value === 'order' && g.value === 'wholesale') return
       let price = p.price
       if (g.value === 'wholesale') price = Math.round((price * 0.92) / 1000) * 1000
       if (ch.value === 'order') price += p.unit === 'kg' ? 3000 : 0
       rows.push({ id: `${p.id}-${ch.value}-${g.value}`, channel: ch.value, group: g.value, price, effectiveFrom: '2026-11-15', status: 'active' })
     })
   })
-  // một giá tương lai đã lên lịch
-  rows.push({ id: `${p.id}-pos-retail-next`, channel: 'pos', group: 'retail', price: p.price + (p.unit === 'kg' ? 10000 : 3000), effectiveFrom: '2026-12-10', status: 'scheduled' })
   return rows
 }
 
@@ -97,10 +93,8 @@ export const priceHistoryOf = (p) => {
   if (!p) return []
   const step = p.unit === 'kg' ? 5000 : 2000
   return [
-    { id: 1, at: '2026-12-10T00:00:00', scope: 'Tại quầy · Khách lẻ', oldPrice: p.price, newPrice: p.price + 2 * step, by: STAFF[0], reason: 'Giá nhập tăng', scheduled: true },
     { id: 2, at: '2026-11-15T06:00:00', scope: 'Mọi kênh', oldPrice: p.price - step, newPrice: p.price, by: STAFF[0], reason: 'Điều chỉnh theo giá thị trường' },
     { id: 3, at: '2026-11-01T06:00:00', scope: 'Đơn đặt · Khách lẻ', oldPrice: p.price - 2 * step, newPrice: p.price - step, by: STAFF[2], reason: 'Điều chỉnh phí sơ chế đơn đặt' },
-    { id: 4, at: '2026-10-12T06:00:00', scope: 'Tại quầy · Khách sỉ', oldPrice: p.price - step, newPrice: p.price - 2 * step, by: STAFF[1], reason: 'Khuyến khích khách sỉ' },
     { id: 5, at: '2026-09-20T06:00:00', scope: 'Mọi kênh', oldPrice: p.price - 3 * step, newPrice: p.price - step, by: STAFF[0], reason: 'Giá nhập tăng' },
   ]
 }
@@ -108,27 +102,17 @@ export const priceHistoryOf = (p) => {
 /** Bảng giá theo kênh / nhóm khách */
 export const initialPriceLists = () => [
   {
-    id: 'BG-LE', name: 'Giá bán lẻ tại quầy', channel: 'pos', group: 'retail', status: 'active', effectiveFrom: '2026-11-15', isDefault: true,
-    items: products.slice(0, 16).map((p) => ({ productId: p.id, price: p.price })),
-  },
-  {
-    id: 'BG-DAT', name: 'Giá đơn đặt giao tận nơi', channel: 'order', group: 'retail', status: 'active', effectiveFrom: '2026-11-15',
+    id: 'BG-DAT', name: 'Giá đơn đặt giao tận nơi', channel: 'order', group: 'retail', status: 'active', effectiveFrom: '2026-11-15', isDefault: true,
     items: products.filter((p) => p.status !== 'paused').map((p) => ({ productId: p.id, price: p.price + (p.unit === 'kg' ? 3000 : 0) })),
   },
   {
-    id: 'BG-SI-B', name: 'Bảng giá B — Khách sỉ', channel: 'pos', group: 'wholesale', status: 'active', effectiveFrom: '2026-10-12',
+    id: 'BG-SI-B', name: 'Bảng giá B — Khách sỉ', channel: 'order', group: 'wholesale', status: 'active', effectiveFrom: '2026-10-12',
     items: products.filter((p) => ['heo', 'bo', 'ga'].includes(p.category)).map((p) => ({ productId: p.id, price: Math.round((p.price * 0.92) / 1000) * 1000 })),
-  },
-  {
-    id: 'BG-TET', name: 'Giá Tết 2027 (dự kiến)', channel: 'pos', group: 'retail', status: 'draft', effectiveFrom: '2027-01-20',
-    items: products.filter((p) => ['heo', 'bo'].includes(p.category)).map((p) => ({ productId: p.id, price: Math.round((p.price * 1.12) / 1000) * 1000 })),
   },
 ]
 
 /** Giá đã lên lịch áp dụng trong tương lai */
 export const initialScheduledPrices = () => [
-  { id: 'sch1', listId: 'BG-LE', productId: 'p01', oldPrice: 165000, newPrice: 175000, effectiveFrom: '2026-12-10', by: 'Trần Văn Phúc', reason: 'Giá nhập tăng' },
-  { id: 'sch2', listId: 'BG-LE', productId: 'p05', oldPrice: 420000, newPrice: 435000, effectiveFrom: '2026-12-15', by: 'Trần Văn Phúc', reason: 'Tỷ giá nhập khẩu' },
   { id: 'sch3', listId: 'BG-DAT', productId: 'p10', oldPrice: 101000, newPrice: 95000, effectiveFrom: '2026-12-05', by: 'Lê Thị Hòa', reason: 'Khuyến khích khách đặt qua Zalo' },
   { id: 'sch4', listId: 'BG-SI-B', productId: 'p06', oldPrice: 262000, newPrice: 270000, effectiveFrom: '2026-12-20', by: 'Trần Văn Phúc', reason: 'Giá nhập tăng' },
 ]
