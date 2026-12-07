@@ -1,7 +1,7 @@
 import {
   BarChart3, Banknote, Bell, Boxes, ClipboardCheck, ClipboardList, Factory, FileText,
-  History, LayoutDashboard, Layers, MessageSquareWarning, Monitor, Package, PackageSearch, Percent, Printer, QrCode,
-  Receipt, Scale, Smartphone, Store, Tags, Trash2, Truck, Undo2, Users, UserCog, Wallet, Ban,
+  History, LayoutDashboard, Layers, MessageSquareWarning, Package, PackageSearch, Percent, Printer, QrCode,
+  Scale, Smartphone, Store, Tags, Trash2, Truck, Undo2, Users, UserCog, Wallet, Ban,
 } from 'lucide-react'
 
 // Sidebar theo vai trò (EXPERIENCE.md › Information Architecture).
@@ -11,10 +11,8 @@ import {
 const I = {
   // Nghiệp vụ
   dashboard: { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  orders: { to: '/app/orders', label: 'Đơn hàng', icon: ClipboardList, badge: 6 },
-  weightConfirm: { to: '/app/weight-confirmations', label: 'Xác nhận chênh lệch', icon: Scale, badge: 2 },
-  shifts: { to: '/app/shifts', label: 'Ca bán hàng', icon: Receipt },
-  pos: { to: '/pos', label: 'Mở POS', icon: Monitor, external: true },
+  orders: { to: '/app/orders', label: 'Đơn hàng', icon: ClipboardList },
+  weightConfirm: { to: '/app/weight-confirmations', label: 'Xác nhận chênh lệch', icon: Scale },
   inventory: { to: '/app/inventory', label: 'Tồn kho theo lô', icon: Boxes, also: ['/app/lots'] },
   processing: { to: '/app/processing', label: 'Sơ chế / phân cắt', icon: Factory },
   waste: { to: '/app/waste', label: 'Hao hụt & hủy', icon: Trash2 },
@@ -24,7 +22,7 @@ const I = {
   receiveOnly: { to: '/app/purchase-orders', label: 'Nhận hàng nhập', icon: FileText, also: ['/app/receiving'] },
   trace: { to: '/app/trace', label: 'Tra cứu lô / gói', icon: PackageSearch },
   labels: { to: '/app/labels', label: 'In tem QR', icon: Printer },
-  recalls: { to: '/app/recalls', label: 'Thu hồi lô', icon: Ban, badge: 1, badgeTone: 'danger' },
+  recalls: { to: '/app/recalls', label: 'Thu hồi lô', icon: Ban },
   dispatch: { to: '/app/dispatch', label: 'Điều phối giao', icon: Truck },
   cod: { to: '/app/cod', label: 'Đối soát COD', icon: Banknote },
   payments: { to: '/app/payments', label: 'Giao dịch', icon: Wallet },
@@ -34,7 +32,7 @@ const I = {
   categories: { to: '/app/categories', label: 'Danh mục', icon: Layers },
   priceLists: { to: '/app/price-lists', label: 'Bảng giá', icon: Tags },
   customers: { to: '/app/customers', label: 'Khách hàng', icon: Users },
-  feedback: { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning, badge: 3 },
+  feedback: { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning },
   promotions: { to: '/app/promotions', label: 'Khuyến mãi', icon: Percent },
   rSales: { to: '/app/reports/sales', label: 'Doanh thu', icon: BarChart3 },
   rInventory: { to: '/app/reports/inventory', label: 'Tồn kho & hao hụt', icon: Boxes },
@@ -50,9 +48,9 @@ const I = {
 }
 
 export const NAV_BY_ROLE = {
-  owner: [
+  manager: [
     { group: 'Tổng quan', items: [I.dashboard] },
-    { group: 'Bán hàng', items: [I.orders, I.weightConfirm, I.shifts, I.pos] },
+    { group: 'Bán hàng', items: [I.orders, I.weightConfirm] },
     { group: 'Kho & lô', items: [I.inventory, I.processing, I.waste, I.stocktake] },
     { group: 'Nhập hàng', items: [I.suppliers, I.purchaseOrders] },
     { group: 'Truy xuất', items: [I.trace, I.labels, I.recalls] },
@@ -65,7 +63,7 @@ export const NAV_BY_ROLE = {
   ],
   staff: [
     { group: 'Tổng quan', items: [I.dashboard] },
-    { group: 'Bán hàng', items: [I.orders, I.weightConfirm, I.pos] },
+    { group: 'Bán hàng', items: [I.orders, I.weightConfirm] },
     { group: 'Kho & lô', items: [I.inventory, I.processing, I.waste, I.stocktake] },
     { group: 'Nhập hàng', items: [I.receiveOnly] },
     { group: 'Truy xuất', items: [I.trace, I.labels] },
@@ -93,5 +91,5 @@ export function canAccess(role, pathname) {
 }
 
 /** Bề mặt nào vai trò được dùng */
-const SURFACE_ROLES = { app: ['owner', 'staff'], pos: ['owner', 'staff'], shipper: ['shipper'] }
+const SURFACE_ROLES = { app: ['manager', 'staff'], shipper: ['shipper'] }
 export const canUseSurface = (role, surface) => SURFACE_ROLES[surface]?.includes(role) ?? true

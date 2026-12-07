@@ -1,8 +1,8 @@
 // Định dạng dùng chung — luôn dùng các hàm này để hiển thị tiền, trọng lượng, ngày.
 const vnd = new Intl.NumberFormat('vi-VN')
 
-/** 1250000 -> "1.250.000 ₫" */
-export const money = (v) => (v == null || Number.isNaN(v) ? '—' : `${vnd.format(Math.round(v))} ₫`)
+/** 1250000 -> "1.250.000 VNĐ" */
+export const money = (v) => (v == null || Number.isNaN(v) ? '—' : `${vnd.format(Math.round(v))} VNĐ`)
 
 /** Số thường có phân cách nghìn */
 export const number = (v, digits = 0) =>

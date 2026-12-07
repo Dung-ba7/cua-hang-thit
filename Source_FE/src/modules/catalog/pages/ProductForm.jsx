@@ -374,7 +374,7 @@ function UnitsTab({ form, set, errors, weighed }) {
         </div>
         {weighed && (
           <p className="text-xs text-ink-subtle mt-3">
-            1 kg = 1.000 g. Giá niêm yết theo kg; đơn vị “g” chỉ đổi cách hiển thị trên POS và đơn đặt.
+            1 kg = 1.000 g. Giá niêm yết theo kg; đơn vị “g” chỉ đổi cách hiển thị trên đơn đặt.
           </p>
         )}
       </div>
@@ -404,7 +404,7 @@ function PrepTab({ preps, setPreps }) {
           {preps.map((p) => (
             <div key={p.id} className="grid grid-cols-[1fr_160px_90px_40px] gap-3 px-4 py-2 items-center">
               <Input size="sm" value={p.name} onChange={(e) => update(p.id, { name: e.target.value })} placeholder="VD: Thái mỏng 2mm" />
-              <Input size="sm" type="number" value={p.surcharge} onChange={(e) => update(p.id, { surcharge: Number(e.target.value) })} suffix="₫" className="num text-right" />
+              <Input size="sm" type="number" value={p.surcharge} onChange={(e) => update(p.id, { surcharge: Number(e.target.value) })} suffix="VNĐ" className="num text-right" />
               <Switch checked={p.active} onChange={(v) => update(p.id, { active: v })} />
               <IconButton
                 size="sm"
@@ -490,16 +490,16 @@ function PricingTab({ form, set, errors, prices, setPrices, setHistory, canPrice
     <div className="space-y-5">
       {!canPrice && (
         <Alert tone="warning" title="Chỉ xem">
-          Vai trò hiện tại không có quyền <span className="font-medium">Sửa giá bán</span>. Liên hệ Chủ tiệm để thay đổi giá.
+          Vai trò hiện tại không có quyền <span className="font-medium">Sửa giá bán</span>. Liên hệ Manager để thay đổi giá.
         </Alert>
       )}
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Giá bán cơ sở" required error={errors.price} hint={`Giá niêm yết ${unitSuffix}`}>
-          <Input type="number" value={form.price} onChange={set('price')} disabled={!canPrice && !isNew} title={lockTitle} suffix="₫" className="num" />
+          <Input type="number" value={form.price} onChange={set('price')} disabled={!canPrice && !isNew} title={lockTitle} suffix="VNĐ" className="num" />
         </Field>
         <Field label="Giá vốn tham chiếu" hint="Cập nhật tự động từ phiếu nhập">
           <Can perm="cost.view" mode="mask">
-            <Input type="number" value={form.cost} onChange={set('cost')} suffix="₫" className="num" />
+            <Input type="number" value={form.cost} onChange={set('cost')} suffix="VNĐ" className="num" />
           </Can>
         </Field>
         <Field label="Biên lợi nhuận">
@@ -526,14 +526,15 @@ function PricingTab({ form, set, errors, prices, setPrices, setHistory, canPrice
             { key: 'group', header: 'Nhóm khách', render: (r) => groupLabel(r.group) },
             {
               key: 'price',
-              header: `Giá ${unitSuffix}`,
+              header: `Giá ${unitSuffix} (VNĐ)`,
               align: 'right',
+              className: 'min-w-48',
               render: (r) =>
                 canPrice && r.status === 'active' ? (
                   <Input
                     size="sm"
                     type="number"
-                    className={clsx('num w-32 ml-auto text-right', draft[r.id] != null && Number(draft[r.id]) !== r.price && 'border-warning bg-warning-soft')}
+                    className={clsx('money-input num min-w-40 text-right', draft[r.id] != null && Number(draft[r.id]) !== r.price && 'border-warning bg-warning-soft')}
                     value={draft[r.id] ?? r.price}
                     onChange={(e) => setDraft((d) => ({ ...d, [r.id]: e.target.value }))}
                   />
@@ -638,7 +639,7 @@ function PricingTab({ form, set, errors, prices, setPrices, setHistory, canPrice
 }
 
 function AddPriceModal({ open, onClose, onAdd, basePrice }) {
-  const [row, setRow] = useState({ channel: 'pos', group: 'retail', price: '', effectiveFrom: TODAY })
+  const [row, setRow] = useState({ channel: 'order', group: 'retail', price: '', effectiveFrom: TODAY })
   const s = (k) => (e) => setRow((r) => ({ ...r, [k]: e.target.value }))
   const valid = Number(row.price) > 0 && row.effectiveFrom
   return (
@@ -666,7 +667,7 @@ function AddPriceModal({ open, onClose, onAdd, basePrice }) {
           <Select value={row.group} onChange={s('group')} options={GROUP_OPTIONS} />
         </Field>
         <Field label="Giá bán" required hint={basePrice && Number(row.price) ? `So với giá cơ sở: ${pct(diffPct(basePrice, Number(row.price)))}` : undefined}>
-          <Input type="number" value={row.price} onChange={s('price')} suffix="₫" className="num" placeholder={basePrice ? String(basePrice) : ''} />
+          <Input type="number" value={row.price} onChange={s('price')} suffix="VNĐ" className="num" placeholder={basePrice ? String(basePrice) : ''} />
         </Field>
         <Field label="Áp dụng từ" hint={row.effectiveFrom > TODAY ? 'Giá sẽ tự động áp dụng vào ngày này' : 'Áp dụng ngay'}>
           <Input type="date" min={TODAY} value={row.effectiveFrom} onChange={s('effectiveFrom')} />
@@ -681,7 +682,7 @@ function HistoryTab({ history, unit }) {
   const chart = useMemo(
     () =>
       [...history]
-        .filter((h) => h.scope === 'Mọi kênh' || (h.scope.startsWith('Tại quầy') && h.scope.includes('Khách lẻ')))
+        .filter((h) => h.scope === 'Mọi kênh' || (h.scope.startsWith('Đơn đặt') && h.scope.includes('Khách lẻ')))
         .sort((a, b) => a.at.localeCompare(b.at))
         .map((h) => ({ d: date(h.at).slice(0, 5), price: h.newPrice })),
     [history],

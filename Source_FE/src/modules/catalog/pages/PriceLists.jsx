@@ -23,7 +23,7 @@ export default function PriceLists() {
 
   const [lists, setLists] = useState(initialPriceLists)
   const [scheduled, setScheduled] = useState(initialScheduledPrices)
-  const [selectedId, setSelectedId] = useState('BG-LE')
+  const [selectedId, setSelectedId] = useState('BG-DAT')
   const [channelFilter, setChannelFilter] = useState('')
   const [groupFilter, setGroupFilter] = useState('')
   const [search, setSearch] = useState('')
@@ -104,7 +104,7 @@ export default function PriceLists() {
         <StatCard label="Bảng giá đang áp dụng" value={lists.filter((l) => l.status === 'active').length} icon={Tags} tone="fresh" />
         <StatCard label="Bảng giá nháp" value={lists.filter((l) => l.status === 'draft').length} icon={Tags} />
         <StatCard label="Giá đã lên lịch" value={scheduled.length} icon={CalendarClock} tone="info" hint={upcoming[0] ? `gần nhất ${date(upcoming[0].effectiveFrom)}` : undefined} />
-        <StatCard label="Kênh × nhóm khách" value={`${CHANNEL_OPTIONS.length} × ${GROUP_OPTIONS.length}`} icon={Percent} hint="Tại quầy / Đơn đặt · Lẻ / Sỉ" />
+        <StatCard label="Kênh × nhóm khách" value={`${CHANNEL_OPTIONS.length} × ${GROUP_OPTIONS.length}`} icon={Percent} hint="Đơn đặt (ĐT / mạng xã hội / website) · Lẻ / Sỉ" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3 items-start">
@@ -220,8 +220,9 @@ export default function PriceLists() {
                   },
                   {
                     key: 'price',
-                    header: 'Giá bảng',
+                    header: 'Giá bảng (VNĐ)',
                     align: 'right',
+                    className: 'min-w-48',
                     render: (r) =>
                       canPrice ? (
                         <Input
@@ -229,7 +230,7 @@ export default function PriceLists() {
                           type="number"
                           value={draft[r.productId] ?? r.price}
                           onChange={(e) => setDraft((d) => ({ ...d, [r.productId]: e.target.value }))}
-                          className={clsx('num w-32 ml-auto text-right', draft[r.productId] != null && Number(draft[r.productId]) !== r.price && 'border-warning bg-warning-soft')}
+                          className={clsx('money-input num min-w-40 text-right', draft[r.productId] != null && Number(draft[r.productId]) !== r.price && 'border-warning bg-warning-soft')}
                         />
                       ) : (
                         <Money value={r.price} strong />
@@ -432,7 +433,7 @@ function BulkAdjustModal({ list, onClose, onApply }) {
           value={rounding ? 'k' : 'none'}
           onChange={(e) => setRounding(e.target.value === 'k')}
           options={[
-            { value: 'k', label: 'Làm tròn đến 1.000 ₫' },
+            { value: 'k', label: 'Làm tròn đến 1.000 VNĐ' },
             { value: 'none', label: 'Không làm tròn' },
           ]}
         />
@@ -456,7 +457,7 @@ function BulkAdjustModal({ list, onClose, onApply }) {
 }
 
 function CreateListModal({ lists, onClose, onCreate }) {
-  const [f, setF] = useState({ name: '', channel: 'pos', group: 'retail', effectiveFrom: TODAY, source: lists[0]?.id ?? '', adjust: 0 })
+  const [f, setF] = useState({ name: '', channel: 'order', group: 'retail', effectiveFrom: TODAY, source: lists[0]?.id ?? '', adjust: 0 })
   const [touched, setTouched] = useState(false)
   const s = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
   const src = lists.find((l) => l.id === f.source)
@@ -507,7 +508,7 @@ function CreateListModal({ lists, onClose, onCreate }) {
         <Field label="Sao chép giá từ">
           <Select value={f.source} onChange={s('source')} options={lists.map((l) => ({ value: l.id, label: l.name }))} />
         </Field>
-        <Field label="Điều chỉnh so với bảng nguồn" hint="Làm tròn đến 1.000 ₫">
+        <Field label="Điều chỉnh so với bảng nguồn" hint="Làm tròn đến 1.000 VNĐ">
           <Input type="number" value={f.adjust} onChange={s('adjust')} suffix="%" className="num" />
         </Field>
         <Field label="Hiệu lực từ">
