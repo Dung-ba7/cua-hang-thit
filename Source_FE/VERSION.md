@@ -1,10 +1,10 @@
-# web-v09-payments — Thanh toán & hoàn tiền
+# web-v10-customers — Khách hàng & phản ánh
 
-Phiên bản 9/13 của web quản trị FreshMeat (tách từ `web/`).
+Phiên bản 10/13 của web quản trị FreshMeat (tách từ `web/`).
 
 ## Bản này thêm
 
-Giao dịch thanh toán (/app/payments) và hoàn tiền (/app/refunds).
+Danh sách / chi tiết khách hàng (/app/customers) và phản ánh của khách (/app/feedback).
 
 ## Đã có trong bản
 
@@ -17,6 +17,7 @@ Giao dịch thanh toán (/app/payments) và hoàn tiền (/app/refunds).
 7. `web-v07-orders` — Đơn hàng
 8. `web-v08-delivery` — Giao hàng & app shipper
 9. `web-v09-payments` — Thanh toán & hoàn tiền
+10. `web-v10-customers` — Khách hàng & phản ánh
 
 ## Chạy thử
 
@@ -32,5 +33,5 @@ Link tới trang của bản sau (ví dụ nút "Xem tất cả", thông báo tr
 
 ## Nâng cấp
 
-Giải nén `web-v10-customers.zip`, chép đè toàn bộ nội dung thư mục `web-v10-customers` vào thư mục này (giữ `node_modules`),
+Giải nén `web-v11-promotions.zip`, chép đè toàn bộ nội dung thư mục `web-v11-promotions` vào thư mục này (giữ `node_modules`),
 rồi tắt `npm run dev` (Ctrl+C), chạy lại và tải lại trình duyệt.

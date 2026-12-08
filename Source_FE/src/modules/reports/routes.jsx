@@ -1,6 +1,6 @@
 import Dashboard from './pages/Dashboard'
 
-// Routes của module "reports" ở bản web-v09-payments: mới có Dashboard (/app).
+// Routes của module "reports" ở bản web-v10-customers: mới có Dashboard (/app).
 // Báo cáo doanh thu / giao hàng có từ bản web-v12-reports (file này được ghi đè).
 export default {
   app: [
