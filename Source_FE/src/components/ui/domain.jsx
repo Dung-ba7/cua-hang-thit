@@ -1,9 +1,9 @@
 import clsx from 'clsx'
 import { Link } from 'react-router-dom'
-import { ChevronRight, Lock, Snowflake, Thermometer } from 'lucide-react'
-import { daysLeft, diffPct, money, pct, weight, date } from '@/lib/format'
-import { LOT_STATUS } from '@/mocks/data'
+import { ChevronRight, Droplets, Lock, Package, Snowflake, Thermometer } from 'lucide-react'
+import { money, weight } from '@/lib/format'
 import { useSession } from '@/lib/session'
+import { STORAGE_TYPES } from '@/mocks/data'
 import { Badge } from './primitives'
 
 /** Tiêu đề trang back-office: breadcrumb + tiêu đề + actions */
@@ -49,54 +49,21 @@ export function Weight({ grams, className }) {
   return <span className={clsx('num whitespace-nowrap', className)}>{weight(grams)}</span>
 }
 
-/** "500 g → 520 g (+4,0%)"; tô cam khi vượt ngưỡng (mặc định ±5%) */
-export function WeightDiff({ ordered, actual, threshold = 5, className }) {
-  if (actual == null) return <span className={clsx('num text-ink-muted', className)}>{weight(ordered)} → <span className="italic">chưa cân</span></span>
-  if (ordered == null) return <Weight grams={actual} className={className} />
-  const d = diffPct(ordered, actual)
-  const over = Math.abs(d) > threshold
+/** Biểu tượng cho kiểu bảo quản (trường `icon` của kiểu bảo quản) */
+export const STORAGE_ICONS = { thermometer: Thermometer, snowflake: Snowflake, package: Package, droplets: Droplets }
+
+/**
+ * Nhãn kiểu bảo quản. Truyền `type` (object kiểu bảo quản lấy từ useStorageTypes() của inventory) để hiện
+ * bản đã sửa trong phiên; chỉ có `storage` (id) thì dùng dữ liệu mẫu STORAGE_TYPES.
+ */
+export function StorageTag({ storage, type }) {
+  const t = type ?? STORAGE_TYPES.find((x) => x.id === storage)
+  if (!t) return <Badge>—</Badge>
   return (
-    <span className={clsx('num whitespace-nowrap', className)}>
-      <span className="text-ink-muted">{weight(ordered)}</span> → <span className="font-semibold">{weight(actual)}</span>{' '}
-      <span className={clsx('text-xs', over ? 'text-warning font-semibold' : 'text-ink-subtle')}>({pct(d)})</span>
+    <span title={[t.temp, t.guide].filter(Boolean).join(' · ')}>
+      <Badge tone={t.tone} icon={STORAGE_ICONS[t.icon]}>{t.name}</Badge>
     </span>
   )
-}
-
-/** Chip mã lô + HSD, đổi màu theo trạng thái/HSD */
-export function LotChip({ lot, showExpiry = true, to, className }) {
-  if (!lot) return <span className="text-ink-subtle text-xs italic">Chưa chọn lô</span>
-  const left = daysLeft(lot.expiry)
-  const bad = ['expired', 'locked', 'recalled'].includes(lot.status) || left < 0
-  const warn = !bad && (lot.status === 'near_expiry' || left <= 1)
-  const content = (
-    <span className={clsx('inline-flex items-center gap-1.5 rounded-sm border px-1.5 py-0.5 text-xs', bad ? 'border-danger/40 bg-danger-soft text-danger' : warn ? 'border-warning/40 bg-warning-soft text-[#B54708]' : 'border-line bg-surface-muted text-ink', className)}>
-      {bad && <Lock className="size-3" />}
-      <span className="num font-medium">{lot.id}</span>
-      {showExpiry && <span className="text-[11px] opacity-75">HSD {date(lot.expiry).slice(0, 5)}</span>}
-    </span>
-  )
-  return to ? <Link to={to}>{content}</Link> : content
-}
-
-export function LotStatusBadge({ status }) {
-  const s = LOT_STATUS[status]
-  return <Badge tone={s?.tone}>{s?.label ?? status}</Badge>
-}
-
-/** Nhãn HSD: "Còn 2 ngày" / "Hết hạn" */
-export function ExpiryTag({ expiry }) {
-  const d = daysLeft(expiry)
-  if (d < 0) return <Badge tone="danger">Hết hạn</Badge>
-  if (d === 0) return <Badge tone="danger">Hết hạn hôm nay</Badge>
-  if (d <= 2) return <Badge tone="warning">Còn {d} ngày</Badge>
-  return <Badge tone="fresh">Còn {d} ngày</Badge>
-}
-
-export function StorageTag({ storage }) {
-  if (storage === 'frozen') return <Badge tone="cold" icon={Snowflake}>Đông lạnh</Badge>
-  if (storage === 'chilled') return <Badge tone="info" icon={Thermometer}>Mát 0–4°C</Badge>
-  return <Badge>Thường</Badge>
 }
 
 /** Đánh dấu tính năng giai đoạn 2 */
@@ -128,4 +95,4 @@ export function ProductThumb({ product, size = 'md', className }) {
 }
 
 /** Đơn vị bán hiển thị */
-export const unitLabel = (unit) => ({ kg: '/kg', tray: '/khay', pack: '/gói', portion: '/phần' })[unit] ?? ''
+export const unitLabel = (unit) => ({ kg: '/kg', tray: '/khay', pack: '/gói', portion: '/phần', set: '/set' })[unit] ?? ''

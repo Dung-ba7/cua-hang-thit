@@ -4,7 +4,7 @@ import { ROLES, can as canFn } from './permissions'
 import { staff, store } from '@/mocks/data'
 
 // Phiên đăng nhập (mock): chỉ lưu mã tài khoản. Hệ thống dùng cho MỘT cửa hàng (`store`),
-// vai trò lấy từ tài khoản đã đăng nhập (Chủ tiệm / Staff / Shipper) — không có bộ chọn vai trò hay cửa hàng.
+// vai trò lấy từ tài khoản đã đăng nhập (Quản trị hệ thống / Chủ tiệm / Staff / Shipper) — không có bộ chọn vai trò hay cửa hàng.
 const SessionCtx = createContext(null)
 const KEY = 'fm.session'
 

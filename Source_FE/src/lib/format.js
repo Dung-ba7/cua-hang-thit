@@ -23,7 +23,3 @@ export const pct = (v, digits = 1) => `${v > 0 ? '+' : ''}${number(v, digits)}%`
 export const date = (d) => (d ? new Date(d).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—')
 export const time = (d) => (d ? new Date(d).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '—')
 export const dateTime = (d) => (d ? `${time(d)} ${date(d)}` : '—')
-
-/** Số ngày còn lại tới HSD (âm = đã hết hạn) */
-export const daysLeft = (expiry, now = new Date('2026-12-03T09:00:00')) =>
-  Math.floor((new Date(expiry).setHours(23, 59, 59) - now.getTime()) / 86400000)
