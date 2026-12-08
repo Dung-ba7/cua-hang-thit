@@ -40,7 +40,7 @@ export default function ShipperHomePage() {
           </button>
         </div>
         <p className="text-xs text-white/60 mt-3">
-          {me.workHours} · FreshMeat Quận 3 · bắt đầu {time(me.checkIn)}
+          {me.workHours} · FreshMeat Hòa Lạc · bắt đầu {time(me.checkIn)}
         </p>
       </header>
 

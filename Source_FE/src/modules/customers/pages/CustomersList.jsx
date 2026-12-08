@@ -207,7 +207,7 @@ function AddCustomerModal({ open, onClose, onSave, existing, initialPhone }) {
           <Select value={f.group} onChange={set('group')} options={Object.entries(GROUPS).map(([value, g]) => ({ value, label: g.label }))} />
         </Field>
         <Field label="Địa chỉ giao hàng" className="sm:col-span-2">
-          <Input value={f.address} onChange={set('address')} placeholder="Số nhà, đường, phường, quận" />
+          <Input value={f.address} onChange={set('address')} placeholder="Số nhà/thôn, đường, khu vực/xã" />
         </Field>
         <Field label="Ghi chú sở thích" hint="Sơ chế, đóng gói, giờ giao… hiển thị cho nhân viên khi tạo đơn." className="sm:col-span-2">
           <Textarea value={f.note} onChange={set('note')} placeholder="VD: Thái lát mỏng, chia túi 300 g" />

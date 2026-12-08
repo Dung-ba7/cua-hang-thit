@@ -10,7 +10,7 @@ Tài liệu này mô tả đầy đủ khung kiến trúc phần mềm, hệ th�
 - **Vị trí mã nguồn:** `Source_FE/` (mã nguồn backend Java/JSP cũ đã được gỡ bỏ ở commit `eecd45c`). Lưu ý rằng một số tài liệu cũ trong `Source_FE/CONVENTIONS.md` và `Source_FE/.agents/skills/freshmeat-web-structure/SKILL.md` vẫn ghi tên thư mục là `web/`, nhưng thư mục thực tế trong repository hiện tại là **`Source_FE/`**.
 - **Mô hình dữ liệu & API:** Hiện tại là **Frontend SPA chạy hoàn toàn bằng dữ liệu mẫu** (`Source_FE/src/mocks/data.js` và `mocks.js` của từng module), chưa nối backend API. Mọi thao tác tạo/sửa/xóa đều cập nhật vào state cục bộ (`useState`) hoặc store cục bộ trong phiên trình duyệt và phản hồi bằng `useToast()`.
 - **Phạm vi nghiệp vụ hiện tại:**
-  - **Một cửa hàng duy nhất (Single-store):** `store` cố định (`FreshMeat Quận 3`, `id: 'st1'`), không có chọn chi nhánh, không có route `/select-store`, không có bộ chuyển vai trò (role switcher).
+  - **Một cửa hàng duy nhất (Single-store):** `store` cố định (`FreshMeat Hòa Lạc`, `id: 'st1'`), không có chọn chi nhánh, không có route `/select-store`, không có bộ chuyển vai trò (role switcher).
   - **Chỉ vận hành nội bộ, chưa có web bán hàng online cho khách tự đặt.** Kênh đơn hàng (`CHANNELS`) gồm: `pos` (Tại quầy), `phone` (Điện thoại), `social` (Zalo / Facebook).
   - **3 vai trò cố định (`ROLES`):**
     - `manager` (**Manager**): Toàn quyền cửa hàng, kể cả cấu hình cửa hàng và quản lý nhân viên (`/app`).

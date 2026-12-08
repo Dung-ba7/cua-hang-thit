@@ -6,12 +6,12 @@ import { codAmount, POLICY } from '@/modules/orders/mocks'
 export const ME = 'u6' // shipper đang đăng nhập app (Võ Minh Tuấn)
 
 const SHIPPER_EXTRA = {
-  u6: { vehicle: 'Honda Wave · 59X2-123.45', workHours: '07:00 – 19:00', checkIn: '2026-12-03T07:02:00', zone: 'Q.3 Bắc', color: '#1570EF', onDuty: true, capacity: 8 },
-  u7: { vehicle: 'Yamaha Sirius · 59K1-678.90', workHours: '06:00 – 18:00', checkIn: '2026-12-03T05:55:00', zone: 'Q.3 Nam · Q.1', color: '#0E9F6E', onDuty: true, capacity: 8 },
+  u6: { vehicle: 'Honda Wave · 59X2-123.45', workHours: '07:00 – 19:00', checkIn: '2026-12-03T07:02:00', zone: 'Thạch Hòa · Tân Xã', color: '#1570EF', onDuty: true, capacity: 8 },
+  u7: { vehicle: 'Yamaha Sirius · 59K1-678.90', workHours: '06:00 – 18:00', checkIn: '2026-12-03T05:55:00', zone: 'Khu CNC · Bình Yên', color: '#0E9F6E', onDuty: true, capacity: 8 },
 }
 export const shippers = [
   ...staff.filter((s) => s.role === 'shipper').map((s) => ({ ...s, ...SHIPPER_EXTRA[s.id] })),
-  { id: 'sx1', name: 'Lý Văn Đạt', phone: '0938 456 120', role: 'shipper', vehicle: 'Honda Vision · 59H1-246.80', workHours: '13:00 – 21:00', zone: 'Q.3 · Bình Thạnh', color: '#DC6803', onDuty: false, capacity: 6 },
+  { id: 'sx1', name: 'Lý Văn Đạt', phone: '0938 456 120', role: 'shipper', vehicle: 'Honda Vision · 59H1-246.80', workHours: '13:00 – 21:00', zone: 'Hòa Lạc · Phú Cát', color: '#DC6803', onDuty: false, capacity: 6 },
 ]
 export const shipperOf = (id) => shippers.find((s) => s.id === id)
 

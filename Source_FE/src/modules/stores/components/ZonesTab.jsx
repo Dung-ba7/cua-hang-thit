@@ -117,7 +117,7 @@ export default function ZonesTab({ cfg, setCfg, canEdit, onSave, storeName }) {
               <thead>
                 <tr className="bg-surface-muted border-b border-line text-xs text-ink-muted text-left">
                   <th className="px-4 py-2.5 font-medium">Tên vùng</th>
-                  <th className="px-2 py-2.5 font-medium">{mode === 'radius' ? 'Bán kính (km)' : 'Phường / quận'}</th>
+                  <th className="px-2 py-2.5 font-medium">{mode === 'radius' ? 'Bán kính (km)' : 'Khu vực / xã'}</th>
                   <th className="px-2 py-2.5 font-medium text-right">Phí giao</th>
                   <th className="px-2 py-2.5 font-medium text-right">Đơn tối thiểu</th>
                   <th className="px-2 py-2.5 font-medium text-right">Miễn phí từ</th>
@@ -143,7 +143,7 @@ export default function ZonesTab({ cfg, setCfg, canEdit, onSave, storeName }) {
                           <Input size="sm" value={z.to} disabled={!canEdit} onChange={(e) => setZone(z.id, { to: num(e.target.value) })} className="w-14 num text-right" aria-label="Đến km" />
                         </div>
                       ) : (
-                        <Input size="sm" value={z.areas} disabled={!canEdit} onChange={(e) => setZone(z.id, { areas: e.target.value })} placeholder="P.6, P.7…" className="min-w-48" />
+                        <Input size="sm" value={z.areas} disabled={!canEdit} onChange={(e) => setZone(z.id, { areas: e.target.value })} placeholder="Thạch Hòa, Tân Xã…" className="min-w-48" />
                       )}
                     </td>
                     {['fee', 'minOrder', 'freeShip'].map((k) => (
@@ -177,7 +177,7 @@ export default function ZonesTab({ cfg, setCfg, canEdit, onSave, storeName }) {
           {mode === 'radius' ? <FeeCalculator zones={cfg.zones} /> : (
             <Card>
               <CardHeader title="Giao theo khu vực" />
-              <p className="text-sm text-ink-muted">Khách chọn phường/quận khi đặt hàng; hệ thống áp phí theo khu vực khớp. Danh sách phường hỗ trợ tự gợi ý khi kết nối bản đồ.</p>
+              <p className="text-sm text-ink-muted">Khách chọn khu vực/xã khi đặt hàng; hệ thống áp phí theo khu vực khớp. Danh sách khu vực hỗ trợ tự gợi ý khi kết nối bản đồ.</p>
             </Card>
           )}
           <Alert tone="info" title="Ghi chú">
