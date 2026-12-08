@@ -45,3 +45,12 @@ build/
 ### OS ###
 .DS_Store
 Thumbs.db
+
+# Folder config file
+[Dd]esktop.ini
+
+# Recycle Bin used on file shares
+$RECYCLE.BIN/
+
+# Windows shortcuts
+*.lnk
