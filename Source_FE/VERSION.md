@@ -1,15 +1,19 @@
-# web-v02-dashboard — Dashboard
+# web-v06-catalog — Sản phẩm, danh mục, bảng giá
 
-Phiên bản 2/13 của web quản trị FreshMeat (tách từ `web/`).
+Phiên bản 6/13 của web quản trị FreshMeat (tách từ `web/`).
 
 ## Bản này thêm
 
-Trang tổng quan /app của Chủ tiệm và Staff: KPI hôm nay, biểu đồ doanh thu theo giờ, cảnh báo tồn kho / cận hạn, đơn gần đây.
+Danh sách / thêm / sửa sản phẩm (/app/products), danh mục (/app/categories), bảng giá (/app/price-lists).
 
 ## Đã có trong bản
 
 1. `web-v01-login` — Đăng nhập
 2. `web-v02-dashboard` — Dashboard
+3. `web-v03-store-config` — Thông tin & cấu hình cửa hàng
+4. `web-v04-staff` — Nhân viên
+5. `web-v05-inventory` — Tồn kho & kiểu bảo quản
+6. `web-v06-catalog` — Sản phẩm, danh mục, bảng giá
 
 ## Chạy thử
 
@@ -25,5 +29,5 @@ Link tới trang của bản sau (ví dụ nút "Xem tất cả", thông báo tr
 
 ## Nâng cấp
 
-Giải nén `web-v03-store-config.zip`, chép đè toàn bộ nội dung thư mục `web-v03-store-config` vào thư mục này (giữ `node_modules`),
+Giải nén `web-v07-orders.zip`, chép đè toàn bộ nội dung thư mục `web-v07-orders` vào thư mục này (giữ `node_modules`),
 rồi tắt `npm run dev` (Ctrl+C), chạy lại và tải lại trình duyệt.

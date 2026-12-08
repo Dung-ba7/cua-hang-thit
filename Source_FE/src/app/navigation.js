@@ -1,6 +1,6 @@
-// Bản web-v02-dashboard: menu chỉ gồm các trang đã có ở bản này. File này được ghi đè ở các bản sau.
+// Bản web-v06-catalog: menu chỉ gồm các trang đã có ở bản này. File này được ghi đè ở các bản sau.
 import {
-  LayoutDashboard,
+  Boxes, LayoutDashboard, Layers, Package, Store, Tags, Thermometer, UserCog,
 } from 'lucide-react'
 
 // Sidebar theo vai trò.
@@ -9,17 +9,32 @@ import {
 
 const I = {
   dashboard: { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  inventory: { to: '/app/inventory', label: 'Tồn kho', icon: Boxes },
+  products: { to: '/app/products', label: 'Sản phẩm', icon: Package },
+  categories: { to: '/app/categories', label: 'Danh mục', icon: Layers },
+  priceLists: { to: '/app/price-lists', label: 'Bảng giá', icon: Tags },
+  storeConfig: { to: '/app/store', label: 'Thông tin & cấu hình', icon: Store },
+  storageTypes: { to: '/app/storage-types', label: 'Kiểu bảo quản', icon: Thermometer },
+  staff: { to: '/app/staff', label: 'Nhân viên', icon: UserCog },
 }
 
 export const NAV_BY_ROLE = {
   // Quản trị hệ thống: chỉ phần cấu hình
-  admin: [],
+  admin: [
+    { group: 'Cấu hình', items: [I.storeConfig, I.storageTypes, I.categories] },
+    { group: 'Tài khoản', items: [I.staff] },
+  ],
   // Chủ tiệm: kinh doanh; nhóm "Cửa hàng" chỉ xem (sửa do Quản trị hệ thống)
   owner: [
     { group: 'Tổng quan', items: [I.dashboard] },
+    { group: 'Bán hàng', items: [I.inventory] },
+    { group: 'Sản phẩm', items: [I.products, I.categories, I.priceLists] },
+    { group: 'Cửa hàng', items: [I.storeConfig, I.storageTypes, I.staff] },
   ],
   staff: [
     { group: 'Tổng quan', items: [I.dashboard] },
+    { group: 'Bán hàng', items: [I.inventory] },
+    { group: 'Sản phẩm', items: [I.products] },
   ],
   shipper: [],
 }
