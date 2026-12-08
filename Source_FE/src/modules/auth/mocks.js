@@ -9,4 +9,4 @@ export const findAccount = (id) => {
 
 /** Tài khoản demo để đăng nhập nhanh ở trang đăng nhập — mỗi vai trò một tài khoản (mật khẩu mock: bất kỳ ≥ 6 ký tự). */
 export const DEMO_PASSWORD = '123456'
-export const DEMO_ACCOUNTS = ['u1', 'u3', 'u6'].map((id) => staff.find((s) => s.id === id)).filter(Boolean)
+export const DEMO_ACCOUNTS = ['u9', 'u1', 'u3', 'u6'].map((id) => staff.find((s) => s.id === id)).filter(Boolean)

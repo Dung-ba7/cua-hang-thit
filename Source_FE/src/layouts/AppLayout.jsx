@@ -9,11 +9,12 @@ import Logo from '@/components/Logo'
 import Forbidden from '@/components/Forbidden'
 
 const BUSINESS_NOTIFS = [
-  { tone: 'danger', title: 'Lô L-1201-07 đang thu hồi', time: '07:55', to: '/app/recalls' },
-  { tone: 'warning', title: 'DH-24120314 chờ khách xác nhận chênh lệch +12%', time: '07:40', to: '/app/weight-confirmations' },
-  { tone: 'warning', title: '2 lô gần hết hạn trong 24h', time: '07:00', to: '/app/inventory' },
-  { tone: 'info', title: 'Đơn Zalo mới DH-24120315', time: '07:42', to: '/app/orders' },
-  { tone: 'danger', title: 'Shipper Võ Minh Tuấn còn 1.245.000 VNĐ COD chưa nộp', time: 'Hôm qua', to: '/app/cod' },
+  { tone: 'danger', title: 'Nạc vai heo đã hết hàng', time: '07:55', to: '/app/inventory' },
+  { tone: 'info', title: 'Đơn website mới DH-24120315', time: '07:42', to: '/app/orders/DH-24120315' },
+  { tone: 'warning', title: '3 sản phẩm sắp hết hàng', time: '07:00', to: '/app/inventory' },
+  { tone: 'danger', title: 'Ức gà phi lê: 1 lần nhập đã quá hạn, cần hủy', time: '06:00', to: '/app/inventory?tab=expiry' },
+  { tone: 'warning', title: '7 sản phẩm chuyển sang bán giá tốt (cận hạn)', time: '06:00', to: '/app/inventory?tab=expiry' },
+  { tone: 'danger', title: 'Shipper Võ Minh Tuấn còn 1.245.000 ₫ COD chưa nộp', time: 'Hôm qua', to: '/app/cod' },
 ]
 
 function RoleStrip({ collapsed }) {
@@ -57,6 +58,9 @@ function Sidebar({ collapsed, onNavigate }) {
                   <it.icon className="size-[18px] shrink-0" />
                   {!collapsed && <span className="flex-1 truncate">{it.label}</span>}
                   {!collapsed && it.external && <ExternalLink className="size-3.5 opacity-60" />}
+                  {!collapsed && it.badge && (
+                    <span className={clsx('num text-[11px] rounded-full px-1.5 min-w-5 text-center', it.badgeTone === 'danger' ? 'bg-danger text-white' : 'bg-white/10 text-white')}>{it.badge}</span>
+                  )}
                 </NavLink>
               </li>
             ))}
@@ -81,8 +85,7 @@ export default function AppLayout() {
     e.preventDefault()
     if (!q.trim()) return
     const v = q.trim().toUpperCase()
-    if (v.startsWith('L-') || v.startsWith('SC-') || v.startsWith('PK-')) navigate(`/app/trace?q=${encodeURIComponent(v)}`)
-    else if (v.startsWith('DH-') || v.startsWith('HD-')) navigate(`/app/orders/${v}`)
+    if (v.startsWith('DH-')) navigate(`/app/orders/${v}`)
     else navigate(`/app/customers?q=${encodeURIComponent(q.trim())}`)
   }
 
@@ -90,7 +93,7 @@ export default function AppLayout() {
   if (role === 'shipper') return <Navigate to="/shipper" replace />
   if (pathname.replace(/\/+$/, '') === '/app' && roleInfo && roleInfo.home !== '/app') return <Navigate to={roleInfo.home} replace />
   const allowed = canAccess(role, pathname)
-  const notifs = BUSINESS_NOTIFS.filter((n) => canAccess(role, n.to))
+  const notifs = BUSINESS_NOTIFS.filter((n) => canAccess(role, n.to.split('?')[0]))
 
   return (
     <div className="flex h-full">
@@ -127,7 +130,7 @@ export default function AppLayout() {
           <button className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Mở menu"><Menu className="size-5" /></button>
           <form onSubmit={submitSearch} className="relative hidden md:block flex-1 max-w-md">
               <Search className="size-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={role === 'staff' ? 'Tìm mã đơn, mã lô…' : 'Tìm mã đơn, mã lô, SĐT khách…'} className="w-full h-9 rounded-md border border-line bg-surface-muted pl-9 pr-3 text-sm outline-none focus:border-primary focus:bg-surface" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm mã đơn, SĐT khách…" className="w-full h-9 rounded-md border border-line bg-surface-muted pl-9 pr-3 text-sm outline-none focus:border-primary focus:bg-surface" />
             </form>
           <div className="ml-auto flex items-center gap-2">
             <div className="relative">
