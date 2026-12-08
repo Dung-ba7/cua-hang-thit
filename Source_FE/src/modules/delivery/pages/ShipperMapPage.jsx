@@ -50,8 +50,8 @@ export default function ShipperMapPage() {
               <Store className="size-4" />
             </span>
             <div>
-              <p className="text-sm font-medium">FreshMeat Quận 3</p>
-              <p className="text-xs text-ink-muted">Điểm xuất phát · 125 Võ Văn Tần</p>
+              <p className="text-sm font-medium">FreshMeat Hòa Lạc</p>
+              <p className="text-xs text-ink-muted">Điểm xuất phát · Km29 Đại lộ Thăng Long, Hòa Lạc</p>
             </div>
           </div>
           {withEta.length === 0 && <EmptyState title="Chưa có điểm giao" description="Khi cửa hàng phân công đơn, tuyến sẽ hiện ở đây." />}

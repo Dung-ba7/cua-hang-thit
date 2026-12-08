@@ -178,7 +178,7 @@ export default function CreateOrderModal({ open, onClose, onCreated }) {
         </Field>
         {fulfillment === 'delivery' && (
           <Field label="Địa chỉ giao" required className="md:col-span-2" error={tried && errors.address} hint={`Vùng phục vụ: bán kính ${POLICY.serviceRadiusKm} km quanh cửa hàng`}>
-            <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={cust?.address ?? 'Số nhà, đường, phường, quận'} />
+            <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={cust?.address ?? 'Số nhà/thôn, đường, khu vực/xã'} />
           </Field>
         )}
       </div>

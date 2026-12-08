@@ -53,7 +53,7 @@ export default function ShipperAccountPage() {
               <Clock className="size-4 text-ink-subtle" /> {me.workHours} · bắt đầu <span className="num">{time(me.checkIn)}</span>
             </p>
             <p className="flex items-center gap-2">
-              <MapPin className="size-4 text-ink-subtle" /> FreshMeat Quận 3 · khu {me.zone}
+              <MapPin className="size-4 text-ink-subtle" /> FreshMeat Hòa Lạc · khu {me.zone}
             </p>
             <p className="flex items-center gap-2">
               <Bike className="size-4 text-ink-subtle" /> {me.vehicle}
@@ -80,7 +80,7 @@ export default function ShipperAccountPage() {
           {[
             [ShieldCheck, 'Đổi mật khẩu / mã PIN'],
             [HelpCircle, 'Hướng dẫn giao hàng tươi sống'],
-            [Phone, 'Gọi cửa hàng: 028 3930 1122'],
+            [Phone, 'Gọi cửa hàng: 024 3930 1122'],
           ].map(([Icon, label]) => (
             <button key={label} className="w-full flex items-center gap-3 px-4 h-14 text-left" onClick={() => toast(label)}>
               <Icon className="size-5 text-ink-muted" />

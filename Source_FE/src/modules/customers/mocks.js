@@ -47,14 +47,14 @@ export const customerOrders = (id) => {
 export const lastOrderAt = (id) => customerOrders(id)[0]?.createdAt ?? null
 
 const EXTRA = {
-  c1: { email: 'minh.nh@gmail.com', birthday: '1988-04-12', joined: '2025-03-02', addresses: [{ label: 'Nhà', text: '22 Trần Quốc Thảo, P.7, Q.3', default: true }, { label: 'Công ty', text: '45 Lê Duẩn, Q.1' }], prefs: { prep: 'Thái lát mỏng 2–3 mm cho thăn bò; ba chỉ thái miếng vừa.', pack: 'Chia túi 500 g, hút chân không nếu được.', delivery: 'Giao trước 18h, gọi trước 10 phút.' } },
-  c2: { email: 'mai.tran@gmail.com', joined: '2025-06-15', addresses: [{ label: 'Nhà', text: '7 Kỳ Đồng, P.9, Q.3', default: true }], prefs: { prep: 'Sườn chặt khúc 4 cm.', pack: 'Chia túi 300 g.', delivery: 'Để ở bảo vệ nếu vắng.' } },
-  c3: { email: 'bunbocoba@gmail.com', joined: '2024-01-08', debt: 18650000, debtLimit: 30000000, priceList: 'Bảng giá B (sỉ)', addresses: [{ label: 'Quán', text: '88 Lý Chính Thắng, Q.3', default: true }, { label: 'Kho', text: '12 Bà Huyện Thanh Quan, Q.3' }], prefs: { prep: 'Bắp bò để nguyên miếng.', pack: 'Thùng xốp đá, ghi tên quán.', delivery: 'Giao 5h30–6h sáng, cửa sau.' } },
-  c4: { joined: '2026-12-01', addresses: [{ label: 'Nhà', text: '15 Nguyễn Đình Chiểu, Q.1', default: true }], prefs: { prep: '', pack: '', delivery: '' } },
-  c5: { email: 'anh.pham@yahoo.com', joined: '2025-09-20', addresses: [{ label: 'Nhà', text: '102 Cách Mạng Tháng 8, Q.3', default: true }], prefs: { prep: 'Không sơ chế, để nguyên.', pack: 'Không hành, túi giấy.', delivery: '' } },
-  c6: { email: 'bep@anphat.vn', joined: '2024-08-11', debt: 24300000, debtLimit: 50000000, priceList: 'Bảng giá B (sỉ)', vat: 'MST 0312 456 789', addresses: [{ label: 'Bếp ăn', text: 'Lô C2, KCN Tân Bình', default: true }], prefs: { prep: 'Gà chặt miếng vừa; nạc vai thái lát.', pack: 'Thùng nhựa có nắp.', delivery: 'Giao 6h sáng, xuất hóa đơn VAT.' } },
-  c7: { joined: '2026-11-28', addresses: [{ label: 'Nhà', text: '5 Hồ Xuân Hương, Q.3', default: true }], prefs: { prep: '', pack: '', delivery: '' } },
-  c8: { joined: '2026-02-14', addresses: [{ label: 'Nhà', text: '210 Nam Kỳ Khởi Nghĩa, Q.3', default: true }], prefs: { prep: '', pack: '', delivery: 'Hay vắng buổi sáng — giao chiều.' } },
+  c1: { email: 'minh.nh@gmail.com', birthday: '1988-04-12', joined: '2025-03-02', addresses: [{ label: 'Nhà', text: 'Thôn 3, Thạch Hòa, Hòa Lạc', default: true }, { label: 'Công ty', text: 'Khu CNC Hòa Lạc, Thạch Thất' }], prefs: { prep: 'Thái lát mỏng 2–3 mm cho thăn bò; ba chỉ thái miếng vừa.', pack: 'Chia túi 500 g, hút chân không nếu được.', delivery: 'Giao trước 18h, gọi trước 10 phút.' } },
+  c2: { email: 'mai.tran@gmail.com', joined: '2025-06-15', addresses: [{ label: 'Nhà', text: 'Thôn 4, Tân Xã, Hòa Lạc', default: true }], prefs: { prep: 'Sườn chặt khúc 4 cm.', pack: 'Chia túi 300 g.', delivery: 'Để ở bảo vệ nếu vắng.' } },
+  c3: { email: 'bunbocoba@gmail.com', joined: '2024-01-08', debt: 18650000, debtLimit: 30000000, priceList: 'Bảng giá B (sỉ)', addresses: [{ label: 'Quán', text: 'Chợ Hòa Lạc, Thạch Hòa, Hòa Lạc', default: true }, { label: 'Kho', text: 'Thôn 2, Thạch Hòa, Hòa Lạc' }], prefs: { prep: 'Bắp bò để nguyên miếng.', pack: 'Thùng xốp đá, ghi tên quán.', delivery: 'Giao 5h30–6h sáng, cửa sau.' } },
+  c4: { joined: '2026-12-01', addresses: [{ label: 'Nhà', text: 'Khu ĐH FPT, Khu CNC Hòa Lạc', default: true }], prefs: { prep: '', pack: '', delivery: '' } },
+  c5: { email: 'anh.pham@yahoo.com', joined: '2025-09-20', addresses: [{ label: 'Nhà', text: 'Xóm Mới, Thạch Hòa, Hòa Lạc', default: true }], prefs: { prep: 'Không sơ chế, để nguyên.', pack: 'Không hành, túi giấy.', delivery: '' } },
+  c6: { email: 'bep@anphat.vn', joined: '2024-08-11', debt: 24300000, debtLimit: 50000000, priceList: 'Bảng giá B (sỉ)', vat: 'MST 0312 456 789', addresses: [{ label: 'Bếp ăn', text: 'Lô C2, Khu CNC Hòa Lạc, Thạch Thất', default: true }], prefs: { prep: 'Gà chặt miếng vừa; nạc vai thái lát.', pack: 'Thùng nhựa có nắp.', delivery: 'Giao 6h sáng, xuất hóa đơn VAT.' } },
+  c7: { joined: '2026-11-28', addresses: [{ label: 'Nhà', text: 'Thôn 2, Bình Yên, Hòa Lạc', default: true }], prefs: { prep: '', pack: '', delivery: '' } },
+  c8: { joined: '2026-02-14', addresses: [{ label: 'Nhà', text: 'Ngã tư Hòa Lạc, Quốc lộ 21A, Hòa Lạc', default: true }], prefs: { prep: '', pack: '', delivery: 'Hay vắng buổi sáng — giao chiều.' } },
 }
 
 export const customerExtra = (id) => EXTRA[id] ?? { addresses: [], prefs: { prep: '', pack: '', delivery: '' } }
