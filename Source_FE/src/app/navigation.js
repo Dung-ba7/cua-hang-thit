@@ -1,17 +1,26 @@
-// Bản web-v01-login: menu chỉ gồm các trang đã có ở bản này. File này được ghi đè ở các bản sau.
+// Bản web-v02-dashboard: menu chỉ gồm các trang đã có ở bản này. File này được ghi đè ở các bản sau.
+import {
+  LayoutDashboard,
+} from 'lucide-react'
+
 // Sidebar theo vai trò.
 // Mỗi vai trò có menu riêng; một trang chỉ vào được khi nằm trong menu của vai trò đó.
 // `also`: các route con/liên quan được phép theo mục này (đường dẫn không nằm dưới `to`).
 
 const I = {
+  dashboard: { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
 }
 
 export const NAV_BY_ROLE = {
   // Quản trị hệ thống: chỉ phần cấu hình
   admin: [],
   // Chủ tiệm: kinh doanh; nhóm "Cửa hàng" chỉ xem (sửa do Quản trị hệ thống)
-  owner: [],
-  staff: [],
+  owner: [
+    { group: 'Tổng quan', items: [I.dashboard] },
+  ],
+  staff: [
+    { group: 'Tổng quan', items: [I.dashboard] },
+  ],
   shipper: [],
 }
 
