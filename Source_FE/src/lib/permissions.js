@@ -1,31 +1,33 @@
 // Phân quyền theo vai trò (SPEC §3.6, tài liệu §18).
-// Hệ thống dùng cho MỘT cửa hàng, chỉ có 3 vai trò: Manager, Staff, Shipper.
-// Manager toàn quyền (kể cả cấu hình cửa hàng, quản lý nhân viên); Staff thao tác hằng ngày;
-// Shipper chỉ dùng app giao hàng.
+// Hệ thống dùng cho MỘT cửa hàng, có 4 vai trò:
+// - Quản trị hệ thống (admin): chỉ lo cấu hình — thông tin & cấu hình cửa hàng, kiểu bảo quản (kèm quy tắc giá tốt
+//   cận hạn), danh mục, tài khoản nhân viên. Không xem doanh thu / đơn hàng.
+// - Chủ tiệm: điều hành kinh doanh — đơn, tồn, giá, khuyến mãi, tài chính, báo cáo; xem (không sửa) phần cấu hình.
+// - Staff: thao tác hằng ngày. Shipper: chỉ dùng app giao hàng.
 
 export const ROLES = {
-  manager: { label: 'Manager', short: 'Manager', home: '/app' },
+  admin: { label: 'Quản trị hệ thống', short: 'Admin', home: '/app/store' },
+  owner: { label: 'Chủ tiệm', short: 'Chủ tiệm', home: '/app' },
   staff: { label: 'Staff', short: 'Staff', home: '/app' },
   shipper: { label: 'Shipper', short: 'Shipper', home: '/shipper' },
 }
 
 export const PERMISSIONS = {
   'cost.view': 'Xem giá vốn / lợi nhuận',
-  'finance.view': 'Xem báo cáo tài chính',
   'price.edit': 'Sửa giá bán',
-  'discount.override': 'Giảm giá vượt mức',
-  'invoice.cancel': 'Hủy hóa đơn',
+  'promo.edit': 'Tạo / sửa khuyến mãi',
+  'order.cancel': 'Hủy đơn hàng',
   'refund.create': 'Hoàn tiền',
   'customer.view': 'Xem dữ liệu khách hàng',
   'stock.adjust': 'Điều chỉnh kho',
-  'trace.edit': 'Sửa nguồn gốc / hạn sử dụng',
-  'lot.lock': 'Khóa / thu hồi lô',
-  'staff.manage': 'Quản lý nhân viên',
+  'staff.manage': 'Quản lý tài khoản nhân viên',
   'store.config': 'Cấu hình cửa hàng',
+  'catalog.config': 'Cấu hình danh mục & kiểu bảo quản',
 }
 
 export const ROLE_PERMS = {
-  manager: Object.keys(PERMISSIONS),
+  admin: ['store.config', 'staff.manage', 'catalog.config'],
+  owner: ['cost.view', 'price.edit', 'promo.edit', 'order.cancel', 'refund.create', 'customer.view', 'stock.adjust'],
   staff: ['customer.view'],
   shipper: [],
 }

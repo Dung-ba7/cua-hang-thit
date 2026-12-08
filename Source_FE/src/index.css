@@ -50,13 +50,3 @@
 @utility scrollbar-thin {
   scrollbar-width: thin;
 }
-
-.money-input {
-  appearance: textfield;
-}
-
-.money-input::-webkit-inner-spin-button,
-.money-input::-webkit-outer-spin-button {
-  appearance: none;
-  margin: 0;
-}

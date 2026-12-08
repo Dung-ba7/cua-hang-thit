@@ -70,7 +70,7 @@ export default function Login() {
     <div>
       <div className="lg:hidden mb-8"><Logo /></div>
       <h1 className="text-2xl font-bold">Đăng nhập</h1>
-      <p className="text-sm text-ink-muted mt-1">Dành cho Manager, nhân viên và shipper của cửa hàng.</p>
+      <p className="text-sm text-ink-muted mt-1">Dành cho quản trị, chủ tiệm, nhân viên và shipper của cửa hàng.</p>
 
       {error === 'invalid' && (
         <Alert tone="danger" className="mt-6" title="Email/SĐT hoặc mật khẩu không đúng">
@@ -79,7 +79,7 @@ export default function Login() {
       )}
       {error === 'inactive' && (
         <Alert tone="warning" className="mt-6" title="Tài khoản đã ngừng hoạt động">
-          Liên hệ Manager để được kích hoạt lại.
+          Liên hệ chủ tiệm để được kích hoạt lại.
         </Alert>
       )}
 
