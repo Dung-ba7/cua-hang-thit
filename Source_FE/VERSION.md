@@ -1,10 +1,10 @@
-# web-v06-catalog — Sản phẩm, danh mục, bảng giá
+# web-v09-payments — Thanh toán & hoàn tiền
 
-Phiên bản 6/13 của web quản trị FreshMeat (tách từ `web/`).
+Phiên bản 9/13 của web quản trị FreshMeat (tách từ `web/`).
 
 ## Bản này thêm
 
-Danh sách / thêm / sửa sản phẩm (/app/products), danh mục (/app/categories), bảng giá (/app/price-lists).
+Giao dịch thanh toán (/app/payments) và hoàn tiền (/app/refunds).
 
 ## Đã có trong bản
 
@@ -14,6 +14,9 @@ Danh sách / thêm / sửa sản phẩm (/app/products), danh mục (/app/catego
 4. `web-v04-staff` — Nhân viên
 5. `web-v05-inventory` — Tồn kho & kiểu bảo quản
 6. `web-v06-catalog` — Sản phẩm, danh mục, bảng giá
+7. `web-v07-orders` — Đơn hàng
+8. `web-v08-delivery` — Giao hàng & app shipper
+9. `web-v09-payments` — Thanh toán & hoàn tiền
 
 ## Chạy thử
 
@@ -29,5 +32,5 @@ Link tới trang của bản sau (ví dụ nút "Xem tất cả", thông báo tr
 
 ## Nâng cấp
 
-Giải nén `web-v07-orders.zip`, chép đè toàn bộ nội dung thư mục `web-v07-orders` vào thư mục này (giữ `node_modules`),
+Giải nén `web-v10-customers.zip`, chép đè toàn bộ nội dung thư mục `web-v10-customers` vào thư mục này (giữ `node_modules`),
 rồi tắt `npm run dev` (Ctrl+C), chạy lại và tải lại trình duyệt.
