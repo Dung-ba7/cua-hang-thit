@@ -1,10 +1,10 @@
-# web-v11-promotions — Khuyến mãi
+# web-v13-notifications — Thông báo (bản đầy đủ)
 
-Phiên bản 11/13 của web quản trị FreshMeat (tách từ `web/`).
+Phiên bản 13/13 của web quản trị FreshMeat (tách từ `web/`).
 
 ## Bản này thêm
 
-Danh sách khuyến mãi và trình tạo khuyến mãi (/app/promotions, /app/promotions/new).
+Trung tâm thông báo (/app/notifications). Bản này tương đương web/ hiện tại.
 
 ## Đã có trong bản
 
@@ -19,6 +19,8 @@ Danh sách khuyến mãi và trình tạo khuyến mãi (/app/promotions, /app/p
 9. `web-v09-payments` — Thanh toán & hoàn tiền
 10. `web-v10-customers` — Khách hàng & phản ánh
 11. `web-v11-promotions` — Khuyến mãi
+12. `web-v12-reports` — Báo cáo
+13. `web-v13-notifications` — Thông báo (bản đầy đủ)
 
 ## Chạy thử
 
@@ -29,10 +31,4 @@ npm run dev      # http://localhost:5173
 
 Đăng nhập ở `/login` bằng nút **Đăng nhập nhanh** (Quản trị hệ thống / Chủ tiệm / Staff / Shipper).
 
-Link tới trang của bản sau (ví dụ nút "Xem tất cả", thông báo trên topbar, link trong bảng) sẽ ra trang
-"Không tìm thấy trang" cho tới khi chép đè bản có trang đó.
-
-## Nâng cấp
-
-Giải nén `web-v12-reports.zip`, chép đè toàn bộ nội dung thư mục `web-v12-reports` vào thư mục này (giữ `node_modules`),
-rồi tắt `npm run dev` (Ctrl+C), chạy lại và tải lại trình duyệt.
+Đây là bản cuối, tương đương `web/` hiện tại.

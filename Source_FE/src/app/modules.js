@@ -9,6 +9,7 @@ import payments from '@/modules/payments/routes'
 import customers from '@/modules/customers/routes'
 import promotions from '@/modules/promotions/routes'
 import reports from '@/modules/reports/routes'
+import system from '@/modules/system/routes'
 
-// Đăng ký module có trong bản web-v11-promotions. Thêm module mới: tạo modules/<id>/routes.jsx rồi thêm vào đây.
-export const MODULES = { auth, accounts, stores, catalog, inventory, orders, delivery, payments, customers, promotions, reports }
+// Đăng ký tất cả module. Thêm module mới: tạo modules/<id>/routes.jsx rồi thêm vào đây.
+export const MODULES = { auth, accounts, stores, catalog, inventory, orders, delivery, payments, customers, promotions, reports, system }
