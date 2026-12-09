@@ -1,14 +1,24 @@
-# web-v01-login — Đăng nhập
+# web-v11-promotions — Khuyến mãi
 
-Phiên bản 1/13 của web quản trị FreshMeat (tách từ `web/`).
+Phiên bản 11/13 của web quản trị FreshMeat (tách từ `web/`).
 
 ## Bản này thêm
 
-Khung ứng dụng (layout back-office, layout shipper, design system, dữ liệu mẫu) + trang Đăng nhập, Quên mật khẩu, nút Đăng nhập nhanh theo vai trò.
+Danh sách khuyến mãi và trình tạo khuyến mãi (/app/promotions, /app/promotions/new).
 
 ## Đã có trong bản
 
 1. `web-v01-login` — Đăng nhập
+2. `web-v02-dashboard` — Dashboard
+3. `web-v03-store-config` — Thông tin & cấu hình cửa hàng
+4. `web-v04-staff` — Nhân viên
+5. `web-v05-inventory` — Tồn kho & kiểu bảo quản
+6. `web-v06-catalog` — Sản phẩm, danh mục, bảng giá
+7. `web-v07-orders` — Đơn hàng
+8. `web-v08-delivery` — Giao hàng & app shipper
+9. `web-v09-payments` — Thanh toán & hoàn tiền
+10. `web-v10-customers` — Khách hàng & phản ánh
+11. `web-v11-promotions` — Khuyến mãi
 
 ## Chạy thử
 
@@ -24,5 +34,5 @@ Link tới trang của bản sau (ví dụ nút "Xem tất cả", thông báo tr
 
 ## Nâng cấp
 
-Giải nén `web-v02-dashboard.zip`, chép đè toàn bộ nội dung thư mục `web-v02-dashboard` vào thư mục này (giữ `node_modules`),
+Giải nén `web-v12-reports.zip`, chép đè toàn bộ nội dung thư mục `web-v12-reports` vào thư mục này (giữ `node_modules`),
 rồi tắt `npm run dev` (Ctrl+C), chạy lại và tải lại trình duyệt.

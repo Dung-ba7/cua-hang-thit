@@ -1,15 +1,14 @@
-import { createElement } from 'react'
-import Placeholder from '@/components/Placeholder'
 import auth from '@/modules/auth/routes'
+import accounts from '@/modules/accounts/routes'
+import stores from '@/modules/stores/routes'
+import catalog from '@/modules/catalog/routes'
+import inventory from '@/modules/inventory/routes'
+import orders from '@/modules/orders/routes'
+import delivery from '@/modules/delivery/routes'
+import payments from '@/modules/payments/routes'
+import customers from '@/modules/customers/routes'
+import promotions from '@/modules/promotions/routes'
+import reports from '@/modules/reports/routes'
 
-// Bản web-v01-login: trang chủ của vai trò chưa có ở bản này → hiện trang "Đang dựng giao diện".
-// File này được ghi đè ở các bản sau.
-const upcoming = {
-  app: [
-    { path: '', element: createElement(Placeholder, { title: 'Dashboard', module: 'reports — có từ bản web-v02-dashboard' }) },
-    { path: 'store', element: createElement(Placeholder, { title: 'Thông tin & cấu hình cửa hàng', module: 'stores — có từ bản web-v03-store-config' }) },
-  ],
-}
-
-// Đăng ký module có trong bản web-v01-login. Thêm module mới: tạo modules/<id>/routes.jsx rồi thêm vào đây.
-export const MODULES = { auth, upcoming }
+// Đăng ký module có trong bản web-v11-promotions. Thêm module mới: tạo modules/<id>/routes.jsx rồi thêm vào đây.
+export const MODULES = { auth, accounts, stores, catalog, inventory, orders, delivery, payments, customers, promotions, reports }

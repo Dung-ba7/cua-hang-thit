@@ -1,18 +1,56 @@
-// Bản web-v01-login: menu chỉ gồm các trang đã có ở bản này. File này được ghi đè ở các bản sau.
+// Bản web-v11-promotions: menu chỉ gồm các trang đã có ở bản này. File này được ghi đè ở các bản sau.
+import {
+  Banknote, Boxes, ClipboardList, LayoutDashboard, Layers, MessageSquareWarning, Package, Percent,
+  Smartphone, Store, Tags, Thermometer, Truck, Undo2, Users, UserCog, Wallet,
+} from 'lucide-react'
+
 // Sidebar theo vai trò.
 // Mỗi vai trò có menu riêng; một trang chỉ vào được khi nằm trong menu của vai trò đó.
 // `also`: các route con/liên quan được phép theo mục này (đường dẫn không nằm dưới `to`).
 
 const I = {
+  dashboard: { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  orders: { to: '/app/orders', label: 'Đơn hàng', icon: ClipboardList, badge: 6 },
+  inventory: { to: '/app/inventory', label: 'Tồn kho', icon: Boxes },
+  dispatch: { to: '/app/dispatch', label: 'Điều phối giao', icon: Truck },
+  cod: { to: '/app/cod', label: 'Tiền COD', icon: Banknote },
+  payments: { to: '/app/payments', label: 'Giao dịch', icon: Wallet },
+  refunds: { to: '/app/refunds', label: 'Hoàn tiền', icon: Undo2 },
+  products: { to: '/app/products', label: 'Sản phẩm', icon: Package },
+  categories: { to: '/app/categories', label: 'Danh mục', icon: Layers },
+  priceLists: { to: '/app/price-lists', label: 'Bảng giá', icon: Tags },
+  customers: { to: '/app/customers', label: 'Khách hàng', icon: Users },
+  feedback: { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning, badge: 3 },
+  promotions: { to: '/app/promotions', label: 'Khuyến mãi', icon: Percent },
+  storeConfig: { to: '/app/store', label: 'Thông tin & cấu hình', icon: Store },
+  storageTypes: { to: '/app/storage-types', label: 'Kiểu bảo quản', icon: Thermometer },
+  staff: { to: '/app/staff', label: 'Nhân viên', icon: UserCog },
+  shipperApp: { to: '/shipper', label: 'Ứng dụng giao hàng', icon: Smartphone, external: true },
 }
 
 export const NAV_BY_ROLE = {
   // Quản trị hệ thống: chỉ phần cấu hình
-  admin: [],
+  admin: [
+    { group: 'Cấu hình', items: [I.storeConfig, I.storageTypes, I.categories] },
+    { group: 'Tài khoản', items: [I.staff] },
+  ],
   // Chủ tiệm: kinh doanh; nhóm "Cửa hàng" chỉ xem (sửa do Quản trị hệ thống)
-  owner: [],
-  staff: [],
-  shipper: [],
+  owner: [
+    { group: 'Tổng quan', items: [I.dashboard] },
+    { group: 'Bán hàng', items: [I.orders, I.inventory] },
+    { group: 'Giao hàng', items: [I.dispatch, I.cod] },
+    { group: 'Tài chính', items: [I.payments, I.refunds] },
+    { group: 'Sản phẩm', items: [I.products, I.categories, I.priceLists] },
+    { group: 'Khách hàng', items: [I.customers, I.feedback, I.promotions] },
+    { group: 'Cửa hàng', items: [I.storeConfig, I.storageTypes, I.staff] },
+  ],
+  staff: [
+    { group: 'Tổng quan', items: [I.dashboard] },
+    { group: 'Bán hàng', items: [I.orders, I.inventory] },
+    { group: 'Sản phẩm', items: [I.products] },
+    { group: 'Khách hàng', items: [I.customers, I.feedback] },
+  ],
+  shipper: [{ group: 'Giao hàng', items: [I.shipperApp] }],
 }
 
 export const visibleNav = (role) => NAV_BY_ROLE[role] ?? []
