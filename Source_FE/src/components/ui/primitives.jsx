@@ -119,15 +119,16 @@ export function Field({ label, hint, error, required, children, className }) {
   )
 }
 
-const inputBase = 'w-full rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-subtle focus:border-primary focus:ring-2 focus:ring-primary/15 outline-none transition disabled:bg-canvas disabled:text-ink-subtle'
+const inputBase = 'rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-subtle focus:border-primary focus:ring-2 focus:ring-primary/15 outline-none transition disabled:bg-canvas disabled:text-ink-subtle'
+const hasWidth = (cls) => typeof cls === 'string' && /(^|\s)(?:[a-z0-9-]+:)*w-/.test(cls)
 
 export const Input = forwardRef(function Input({ className, icon: Icon, suffix, size = 'md', ...props }, ref) {
-  const h = size === 'lg' ? 'h-12 text-base' : size === 'sm' ? 'h-8' : 'h-10'
-  if (!Icon && !suffix) return <input ref={ref} className={clsx(inputBase, h, className)} {...props} />
+  const h = size === 'lg' ? 'h-12 text-base' : size === 'sm' ? 'h-8 text-[13px]' : 'h-10'
+  if (!Icon && !suffix) return <input ref={ref} className={clsx(!hasWidth(className) && 'w-full', inputBase, h, className)} {...props} />
   return (
     <div className={clsx('relative', className)}>
       {Icon && <Icon className="size-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />}
-      <input ref={ref} className={clsx(inputBase, h, Icon && 'pl-9', suffix && 'pr-12')} {...props} />
+      <input ref={ref} className={clsx('w-full', inputBase, h, Icon && 'pl-9', suffix && 'pr-12')} {...props} />
       {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-subtle">{suffix}</span>}
     </div>
   )
@@ -135,7 +136,7 @@ export const Input = forwardRef(function Input({ className, icon: Icon, suffix, 
 
 export function Select({ className, options = [], placeholder, size = 'md', ...props }) {
   return (
-    <select className={clsx(inputBase, size === 'sm' ? 'h-8' : 'h-10', 'pr-8', className)} {...props}>
+    <select className={clsx(!hasWidth(className) && 'w-full', inputBase, size === 'sm' ? 'h-8 px-2.5 text-[13px]' : 'h-10', 'whitespace-nowrap', className)} {...props}>
       {placeholder && <option value="">{placeholder}</option>}
       {options.map((o) => {
         const opt = typeof o === 'string' ? { value: o, label: o } : o
@@ -150,7 +151,7 @@ export function Select({ className, options = [], placeholder, size = 'md', ...p
 }
 
 export function Textarea({ className, rows = 3, ...props }) {
-  return <textarea rows={rows} className={clsx(inputBase, 'py-2 resize-y', className)} {...props} />
+  return <textarea rows={rows} className={clsx(!hasWidth(className) && 'w-full', inputBase, 'py-2 resize-y', className)} {...props} />
 }
 
 export function Checkbox({ label, className, ...props }) {
