@@ -27,7 +27,7 @@ export function PageHeader({ title, subtitle, breadcrumbs, actions, badge, class
         </nav>
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
+        <div className="min-w-60 flex-1">
           <div className="flex items-center gap-3 flex-wrap">
             <h1 className="text-2xl font-bold text-ink">{title}</h1>
             {badge}

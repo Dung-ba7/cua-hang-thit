@@ -8,22 +8,24 @@ import { Input } from './primitives'
  * columns: [{ key, header, render?(row), align?: 'right'|'center', className?, width? }]
  * onRowClick?(row), selectable + selected/onSelectedChange (mảng id)
  */
-export function Table({ columns, rows, rowKey = 'id', onRowClick, selectable, selected = [], onSelectedChange, empty, dense, className, rowClassName }) {
+export function Table({ columns, rows, rowKey = 'id', onRowClick, selectable, selected = [], onSelectedChange, empty, dense, compact, className, rowClassName }) {
   const allChecked = selectable && rows.length > 0 && rows.every((r) => selected.includes(r[rowKey]))
   const toggleAll = () => onSelectedChange?.(allChecked ? [] : rows.map((r) => r[rowKey]))
   const toggle = (id) => onSelectedChange?.(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
+  const cellPx = compact ? 'px-2 first:pl-3 last:pr-3' : 'px-4'
+  const checkCell = compact ? 'w-8 pl-3 pr-1' : 'w-10 px-4'
   return (
     <div className={clsx('overflow-x-auto scrollbar-thin', className)}>
-      <table className="w-full text-sm">
+      <table className={clsx('w-full', compact ? 'text-[13px]' : 'text-sm')}>
         <thead>
           <tr className="border-b border-line bg-surface-muted text-left text-xs font-medium text-ink-muted">
             {selectable && (
-              <th className="w-10 px-4 py-2.5">
+              <th className={clsx(checkCell, 'py-2.5')}>
                 <input type="checkbox" className="size-4 accent-primary" checked={allChecked} onChange={toggleAll} />
               </th>
             )}
             {columns.map((c) => (
-              <th key={c.key} style={{ width: c.width }} className={clsx('px-4 py-2.5 whitespace-nowrap', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center')}>
+              <th key={c.key} style={{ width: c.width }} className={clsx(cellPx, 'py-2.5 whitespace-nowrap', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', c.headerClassName)}>
                 {c.header}
               </th>
             ))}
@@ -42,12 +44,12 @@ export function Table({ columns, rows, rowKey = 'id', onRowClick, selectable, se
               className={clsx('border-b border-line last:border-0 transition-colors', onRowClick && 'cursor-pointer hover:bg-surface-muted', selected.includes(r[rowKey]) && 'bg-primary-soft/40', rowClassName?.(r))}
             >
               {selectable && (
-                <td className="px-4" onClick={(e) => e.stopPropagation()}>
+                <td className={checkCell} onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" className="size-4 accent-primary" checked={selected.includes(r[rowKey])} onChange={() => toggle(r[rowKey])} />
                 </td>
               )}
               {columns.map((c) => (
-                <td key={c.key} className={clsx('px-4', dense ? 'py-2' : 'py-3', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', c.className)}>
+                <td key={c.key} className={clsx(cellPx, dense ? 'py-2' : compact ? 'py-2.5' : 'py-3', c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', c.className)}>
                   {c.render ? c.render(r) : r[c.key]}
                 </td>
               ))}
@@ -81,8 +83,8 @@ export function Pagination({ page = 1, total = 1, count, onChange }) {
 /** Thanh lọc phía trên bảng: ô tìm kiếm + children (select, date...) + actions bên phải */
 export function FilterBar({ search, onSearch, placeholder = 'Tìm kiếm…', children, actions, className }) {
   return (
-    <div className={clsx('flex flex-wrap items-center gap-2 p-4 border-b border-line', className)}>
-      {onSearch && <Input icon={Search} value={search} onChange={(e) => onSearch(e.target.value)} placeholder={placeholder} className="w-72" size="sm" />}
+    <div className={clsx('flex flex-wrap items-center gap-2 px-4 py-3 border-b border-line', className)}>
+      {onSearch && <Input icon={Search} value={search} onChange={(e) => onSearch(e.target.value)} placeholder={placeholder} className="w-60" size="sm" />}
       {children}
       {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
     </div>
@@ -169,27 +171,33 @@ export function Timeline({ items, className }) {
  * Tabs có điều khiển hoặc tự quản lý.
  * tabs: [{ id, label, count?, content? }]
  */
-export function Tabs({ tabs, value, onChange, className, variant = 'line' }) {
+export function Tabs({ tabs, value, onChange, className, variant = 'line', compact }) {
   const [inner, setInner] = useState(tabs[0]?.id)
   const active = value ?? inner
   const set = (id) => (onChange ? onChange(id) : setInner(id))
   const current = tabs.find((t) => t.id === active)
   return (
     <div className={className}>
-      <div className={clsx('flex gap-1 overflow-x-auto scrollbar-thin', variant === 'line' ? 'border-b border-line' : 'bg-canvas p-1 rounded-lg w-fit')}>
+      <div className={clsx('flex overflow-x-auto overflow-y-hidden scrollbar-thin', compact ? 'gap-0.5' : 'gap-1', variant === 'line' ? 'border-b border-line' : 'bg-canvas p-1 rounded-lg w-fit')}>
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => set(t.id)}
             className={clsx(
-              'whitespace-nowrap text-sm font-medium transition-colors inline-flex items-center gap-1.5',
+              'relative shrink-0 whitespace-nowrap font-medium transition-colors inline-flex items-center',
+              compact ? 'text-[13px] gap-1' : 'text-sm gap-1.5',
               variant === 'line'
-                ? clsx('px-3 py-2.5 -mb-px border-b-2', active === t.id ? 'border-primary text-primary' : 'border-transparent text-ink-muted hover:text-ink')
+                ? clsx(
+                    compact ? 'px-2 py-2' : 'px-2.5 py-2.5',
+                    active === t.id
+                      ? 'text-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary'
+                      : 'text-ink-muted hover:text-ink',
+                  )
                 : clsx('px-3 py-1.5 rounded-md', active === t.id ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'),
             )}
           >
             {t.label}
-            {t.count != null && <span className={clsx('num text-[11px] rounded-full px-1.5', active === t.id ? 'bg-primary-soft text-primary' : 'bg-canvas text-ink-muted')}>{t.count}</span>}
+            {t.count != null && <span className={clsx('num rounded-full', compact ? 'text-[10px] px-1.5 py-px' : 'text-[11px] px-1.5', active === t.id ? 'bg-primary-soft text-primary' : 'bg-canvas text-ink-muted')}>{t.count}</span>}
           </button>
         ))}
       </div>
