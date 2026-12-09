@@ -23,6 +23,7 @@ const I = {
   feedback: { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning, badge: 3 },
   promotions: { to: '/app/promotions', label: 'Khuyến mãi', icon: Percent },
   rSales: { to: '/app/reports/sales', label: 'Doanh thu', icon: BarChart3 },
+  rDelivery: { to: '/app/reports/delivery', label: 'Giao hàng', icon: Truck },
   storeConfig: { to: '/app/store', label: 'Thông tin & cấu hình', icon: Store },
   storageTypes: { to: '/app/storage-types', label: 'Kiểu bảo quản', icon: Thermometer },
   staff: { to: '/app/staff', label: 'Nhân viên', icon: UserCog },
@@ -43,7 +44,7 @@ export const NAV_BY_ROLE = {
     { group: 'Tài chính', items: [I.payments, I.refunds] },
     { group: 'Sản phẩm', items: [I.products, I.categories, I.priceLists] },
     { group: 'Khách hàng', items: [I.customers, I.feedback, I.promotions] },
-    { group: 'Báo cáo', items: [I.rSales] },
+    { group: 'Báo cáo', items: [I.rSales, I.rDelivery] },
     { group: 'Cửa hàng', items: [I.storeConfig, I.storageTypes, I.staff] },
   ],
   staff: [
