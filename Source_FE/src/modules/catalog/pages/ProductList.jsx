@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { Download, Package, PackageX, PauseCircle, Plus, PlayCircle, TrendingUp, Upload } from 'lucide-react'
+import { Download, Package, PackageX, PauseCircle, Plus, PlayCircle, RotateCcw, TrendingUp, Upload } from 'lucide-react'
 import {
   Button, Can, Card, EmptyState, FilterBar, Money, PageHeader, Pagination, ProductThumb, Select, StatCard, StatusBadge,
   StorageTag, Table, Tabs, unitLabel, useToast, Weight,
@@ -52,6 +52,16 @@ export default function ProductList() {
     setPage(1)
   }
 
+  const hasFilter = cat !== 'all' || Boolean(status || storage || type || search.trim())
+  const clearFilters = () => {
+    setCat('all')
+    setStatus('')
+    setStorage('')
+    setType('')
+    setSearch('')
+    setPage(1)
+  }
+
   const counts = useMemo(() => {
     const c = { all: items.length }
     categories.forEach((x) => (c[x.id] = items.filter((p) => p.category === x.id).length))
@@ -71,58 +81,73 @@ export default function ProductList() {
       key: 'name',
       header: 'Sản phẩm',
       render: (p) => (
-        <div className="flex items-center gap-3 min-w-56">
-          <ProductThumb product={p} />
+        <div className="flex items-center gap-2 min-w-0 max-w-[175px] xl:max-w-[235px]">
+          <ProductThumb product={p} size="sm" />
           <div className="min-w-0">
-            <p className="font-medium text-ink truncate">{p.name}</p>
-            <p className="num text-xs text-ink-subtle">{p.sku}</p>
+            <p className="font-medium text-ink truncate" title={p.name}>{p.name}</p>
+            <p className="num text-[11px] text-ink-subtle truncate">{p.sku}</p>
           </div>
         </div>
       ),
     },
-    { key: 'category', header: 'Danh mục', render: (p) => <span className="text-ink-muted whitespace-nowrap">{categories.find((c) => c.id === p.category)?.name}</span> },
+    {
+      key: 'category',
+      header: 'Danh mục',
+      render: (p) => (
+        <span className="text-xs text-ink-muted whitespace-nowrap">
+          {categories.find((c) => c.id === p.category)?.name}
+        </span>
+      ),
+    },
     {
       key: 'type',
       header: 'Loại',
       render: (p) => (
         <div className="whitespace-nowrap">
           <TypeBadge type={p.type} />
-          <p className="text-xs text-ink-subtle mt-0.5">
-            {p.type === 'cut' && `${p.options.length} quy cách · ${number(p.price)} ₫/kg`}
+          <p className="text-[11px] text-ink-subtle mt-0.5">
+            {p.type === 'cut' && `${p.options.length} quy cách`}
             {p.type === 'pack' && (
               <>
                 Theo {UNIT_SHORT[p.unit]}
                 {p.packWeight ? <> · <Weight grams={p.packWeight} /></> : null}
               </>
             )}
-            {p.type === 'combo' && `${p.components.length} thành phần · ${p.serves} người`}
+            {p.type === 'combo' && `${p.components.length} món · ${p.serves} người`}
           </p>
         </div>
       ),
     },
-    { key: 'price', header: 'Giá bán', align: 'right', render: (p) => <ProductPrice product={p} strong /> },
     {
-      key: 'cost',
-      header: 'Giá vốn',
+      key: 'price',
+      header: 'Giá bán',
       align: 'right',
       render: (p) => (
-        <Can perm="cost.view" mode="mask">
-          <span className="whitespace-nowrap">
-            <Money value={p.cost} muted />
-            <span className="text-xs text-ink-subtle">{unitLabel(p.unit)}</span>
-          </span>
-        </Can>
+        <div className="whitespace-nowrap">
+          <ProductPrice product={p} strong />
+          {p.type === 'cut' && (
+            <p className="num text-[11px] text-ink-subtle mt-0.5">{number(p.price)} ₫/kg</p>
+          )}
+        </div>
       ),
     },
     {
-      key: 'margin',
-      header: 'Biên LN',
+      key: 'cost',
+      header: 'Giá vốn / LN',
       align: 'right',
       render: (p) => {
         const m = margin(p)
         return (
           <Can perm="cost.view" mode="mask">
-            <span className={clsx('num font-medium', m < 25 ? 'text-warning' : 'text-fresh')}>{number(m, 1)}%</span>
+            <div className="whitespace-nowrap">
+              <div>
+                <Money value={p.cost} muted />
+                <span className="text-[11px] text-ink-subtle">{unitLabel(p.unit)}</span>
+              </div>
+              <p className={clsx('num text-[11px] font-medium mt-0.5', m < 25 ? 'text-warning' : 'text-fresh')}>
+                Biên {number(m, 1)}%
+              </p>
+            </div>
           </Can>
         )
       },
@@ -147,8 +172,16 @@ export default function ProductList() {
             >
               {level === 'out' ? 'Hết hàng' : formatStock(p, q)}
             </Link>
-            {s?.deal > 0 && <p className="num text-[11px] text-warning">+ {formatStock(p, s.deal)} giá tốt</p>}
-            {s?.expired > 0 && <p className="num text-[11px] text-danger">{formatStock(p, s.expired)} hết hạn</p>}
+            {s?.deal > 0 && (
+              <p className="text-[11px] text-warning">
+                <span className="num">+{formatStock(p, s.deal)}</span> giá tốt
+              </p>
+            )}
+            {s?.expired > 0 && (
+              <p className="text-[11px] text-danger">
+                <span className="num">{formatStock(p, s.expired)}</span> hết hạn
+              </p>
+            )}
           </div>
         )
       },
@@ -192,8 +225,9 @@ export default function ProductList() {
       </div>
 
       <Card padded={false}>
-        <div className="px-4 pt-3">
+        <div className="px-3 pt-1.5">
           <Tabs
+            compact
             value={cat}
             onChange={resetPage(setCat)}
             tabs={[{ id: 'all', label: 'Tất cả', count: counts.all }, ...categories.map((c) => ({ id: c.id, label: `${c.icon} ${c.name}`, count: counts[c.id] }))]}
@@ -217,7 +251,7 @@ export default function ProductList() {
             )
           }
         >
-          <Select size="sm" className="w-40" value={status} onChange={(e) => resetPage(setStatus)(e.target.value)} placeholder="Mọi trạng thái" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+          <Select size="sm" className="w-36" value={status} onChange={(e) => resetPage(setStatus)(e.target.value)} placeholder="Mọi trạng thái" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
           <Select size="sm" className="w-44" value={type} onChange={(e) => resetPage(setType)(e.target.value)} placeholder="Mọi loại sản phẩm" options={Object.entries(PRODUCT_TYPES).map(([value, t]) => ({ value, label: t.label }))} />
           <Select
             size="sm"
@@ -227,8 +261,14 @@ export default function ProductList() {
             placeholder="Mọi kiểu bảo quản"
             options={storageTypes.map((t) => ({ value: t.id, label: t.active ? t.name : `${t.name} (ngừng dùng)` }))}
           />
+          {hasFilter && (
+            <Button size="sm" variant="ghost" icon={RotateCcw} onClick={clearFilters}>
+              Xóa lọc
+            </Button>
+          )}
         </FilterBar>
         <Table
+          compact
           columns={columns}
           rows={pageRows}
           selectable
@@ -242,17 +282,7 @@ export default function ProductList() {
               title="Không tìm thấy sản phẩm"
               description="Thử đổi danh mục, bộ lọc hoặc từ khóa tìm kiếm."
               action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setCat('all')
-                    setStatus('')
-                    setStorage('')
-                    setType('')
-                    setSearch('')
-                  }}
-                >
+                <Button variant="secondary" size="sm" onClick={clearFilters}>
                   Xóa bộ lọc
                 </Button>
               }
