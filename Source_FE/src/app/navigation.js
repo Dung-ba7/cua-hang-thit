@@ -1,7 +1,7 @@
-// Bản web-v10-customers: menu chỉ gồm các trang đã có ở bản này. File này được ghi đè ở các bản sau.
+// Bản web-v11-promotions: menu chỉ gồm các trang đã có ở bản này. File này được ghi đè ở các bản sau.
 import {
-  Banknote, Boxes, ClipboardList, LayoutDashboard, Layers, MessageSquareWarning, Package, Smartphone,
-  Store, Tags, Thermometer, Truck, Undo2, Users, UserCog, Wallet,
+  Banknote, Boxes, ClipboardList, LayoutDashboard, Layers, MessageSquareWarning, Package, Percent,
+  Smartphone, Store, Tags, Thermometer, Truck, Undo2, Users, UserCog, Wallet,
 } from 'lucide-react'
 
 // Sidebar theo vai trò.
@@ -21,6 +21,7 @@ const I = {
   priceLists: { to: '/app/price-lists', label: 'Bảng giá', icon: Tags },
   customers: { to: '/app/customers', label: 'Khách hàng', icon: Users },
   feedback: { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning, badge: 3 },
+  promotions: { to: '/app/promotions', label: 'Khuyến mãi', icon: Percent },
   storeConfig: { to: '/app/store', label: 'Thông tin & cấu hình', icon: Store },
   storageTypes: { to: '/app/storage-types', label: 'Kiểu bảo quản', icon: Thermometer },
   staff: { to: '/app/staff', label: 'Nhân viên', icon: UserCog },
@@ -40,7 +41,7 @@ export const NAV_BY_ROLE = {
     { group: 'Giao hàng', items: [I.dispatch, I.cod] },
     { group: 'Tài chính', items: [I.payments, I.refunds] },
     { group: 'Sản phẩm', items: [I.products, I.categories, I.priceLists] },
-    { group: 'Khách hàng', items: [I.customers, I.feedback] },
+    { group: 'Khách hàng', items: [I.customers, I.feedback, I.promotions] },
     { group: 'Cửa hàng', items: [I.storeConfig, I.storageTypes, I.staff] },
   ],
   staff: [
