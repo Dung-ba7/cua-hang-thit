@@ -18,16 +18,16 @@ export const STORE = { ...baseStore, staffCount: staff.filter((u) => u.status ==
 export const STORES = [STORE]
 
 const CFG = {
-  email: 'q3@freshmeat.vn',
+  email: 'hoalac@freshmeat.vn',
   taxCode: '0316 551 228-001',
-  lat: 10.7769,
-  lng: 106.6889,
+  lat: 21.0124,
+  lng: 105.5253,
   weekly: hours('06:00', '20:00', ['06:30', '18:00']),
   zoneMode: 'radius',
   zones: [
-    { id: 'z1', name: 'Vùng 1 — nội quận', type: 'radius', from: 0, to: 2, areas: 'P.6, P.7, P.9, P.Võ Thị Sáu', fee: 15000, minOrder: 150000, freeShip: 400000, eta: 30, active: true },
-    { id: 'z2', name: 'Vùng 2 — lân cận', type: 'radius', from: 2, to: 4, areas: 'Q.1, Q.10, Phú Nhuận', fee: 25000, minOrder: 250000, freeShip: 600000, eta: 45, active: true },
-    { id: 'z3', name: 'Vùng 3 — mở rộng', type: 'radius', from: 4, to: 6, areas: 'Q.5, Tân Bình, Bình Thạnh', fee: 35000, minOrder: 400000, freeShip: 1000000, eta: 60, active: false },
+    { id: 'z1', name: 'Vùng 1 — trung tâm Hòa Lạc', type: 'radius', from: 0, to: 2, areas: 'Khu CNC Hòa Lạc, Thạch Hòa, Tân Xã', fee: 15000, minOrder: 150000, freeShip: 400000, eta: 30, active: true },
+    { id: 'z2', name: 'Vùng 2 — lân cận', type: 'radius', from: 2, to: 4, areas: 'Bình Yên, Hạ Bằng, Đồng Trúc', fee: 25000, minOrder: 250000, freeShip: 600000, eta: 45, active: true },
+    { id: 'z3', name: 'Vùng 3 — mở rộng', type: 'radius', from: 4, to: 6, areas: 'Phú Cát, Tiến Xuân, Đông Xuân', fee: 35000, minOrder: 400000, freeShip: 1000000, eta: 60, active: false },
   ],
   cutoff: { sameDayUntil: '15:00', leadMinutes: 90, maxDaysAhead: 3, prepMinutes: 45 },
   deliverySlots: [
