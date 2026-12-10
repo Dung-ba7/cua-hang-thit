@@ -1,10 +1,10 @@
-// Danh sách sản phẩm. Trạng thái lọc nằm trên URL: dm (danh mục), loai (cut|pack|combo), q (tìm), sap (sắp xếp), con-hang=1.
+// Danh sách sản phẩm (/san-pham) — nối trực tiếp Backend GET /api/shop/products.
+// Trạng thái lọc nằm trên URL: dm (danh mục), loai (cut|pack|combo), q (tìm), sap (sắp xếp), con-hang=1.
 import { Link, useSearchParams } from 'react-router-dom'
-import { Flame, SearchX, ArrowRight, X } from 'lucide-react'
-import { Button, EmptyState, Select, clsx } from '@/components/ui'
+import { Flame, SearchX, ArrowRight, X, RotateCw, AlertTriangle } from 'lucide-react'
+import { Button, EmptyState, Notice, Select, clsx } from '@/components/ui'
 import { ProductCard } from '@/components/shop'
-import { useAvailability } from '@/lib/availability'
-import { categories, categoryOf, visibleProducts, productOf, fromPrice, PRODUCT_INFO, TYPE_LABEL } from '@/mocks/catalog'
+import { useShopCatalog, useShopProducts, TYPE_LABEL } from '@/lib/catalog'
 
 const SORTS = [
   { id: 'noi-bat', label: 'Nổi bật' },
@@ -12,14 +12,17 @@ const SORTS = [
   { id: 'gia-giam', label: 'Giá giảm dần' },
 ]
 
-/** Chữ thường, bỏ dấu tiếng Việt (kể cả đ → d) để tìm kiếm */
-const fold = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
-
 function Chip({ active, onClick, children }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active}
-      className={clsx('inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-        active ? 'border-primary bg-primary text-white' : 'border-line bg-white text-ink-muted hover:border-ink-subtle hover:text-ink')}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={clsx(
+        'inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+        active ? 'border-primary bg-primary text-white' : 'border-line bg-white text-ink-muted hover:border-ink-subtle hover:text-ink',
+      )}
+    >
       {children}
     </button>
   )
@@ -27,24 +30,60 @@ function Chip({ active, onClick, children }) {
 
 function SideItem({ active, onClick, children, count }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active}
-      className={clsx('flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
-        active ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-muted hover:bg-canvas hover:text-ink')}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={clsx(
+        'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+        active ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-muted hover:bg-canvas hover:text-ink',
+      )}
+    >
       <span className="truncate">{children}</span>
       {count != null && <span className="num text-xs text-ink-subtle">{count}</span>}
     </button>
   )
 }
 
+function ProductGridSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4" aria-busy="true" aria-label="Đang tải sản phẩm">
+      {Array.from({ length: 8 }, (_, idx) => (
+        <div key={idx} className="flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card">
+          <div className="aspect-[4/3] animate-pulse bg-canvas" />
+          <div className="space-y-2.5 p-3">
+            <div className="h-4 w-3/4 animate-pulse rounded bg-canvas" />
+            <div className="h-3 w-1/2 animate-pulse rounded bg-canvas" />
+            <div className="flex items-center justify-between pt-2">
+              <div className="h-5 w-20 animate-pulse rounded bg-canvas" />
+              <div className="h-8 w-16 animate-pulse rounded-lg bg-canvas" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function Products() {
-  const av = useAvailability()
+  const { categories } = useShopCatalog()
   const [params, setParams] = useSearchParams()
 
-  const dm = categoryOf(params.get('dm'))?.id ?? ''
+  const rawDm = params.get('dm') ?? ''
+  const cat = categories.find((c) => c.id === rawDm) ?? null
+  const dm = cat?.id ?? ''
   const loai = TYPE_LABEL[params.get('loai')] ? params.get('loai') : ''
   const q = (params.get('q') ?? '').trim()
   const sap = SORTS.some((s) => s.id === params.get('sap')) ? params.get('sap') : 'noi-bat'
   const inStock = params.get('con-hang') === '1'
+
+  const { items: list, categoryCounts, categoryDeals: catDeals, loading, error, reload } = useShopProducts({
+    dm,
+    loai,
+    q,
+    sap,
+    inStock,
+  })
 
   const setParam = (key, value) => {
     const next = new URLSearchParams(params)
@@ -54,27 +93,7 @@ export default function Products() {
   }
   const clearFilters = () => setParams({})
 
-  const fq = fold(q)
-  const matchQ = (p) => !fq || fold(`${p.name} ${PRODUCT_INFO[p.id]?.desc ?? ''}`).includes(fq)
-  const isOut = (p) => av.stockState(p) === 'out'
-
-  // Số lượng theo danh mục tính trên các bộ lọc khác (loại, tìm kiếm, còn hàng)
-  const baseList = visibleProducts.filter((p) => matchQ(p) && (!loai || p.type === loai) && (!inStock || !isOut(p)))
-  const list = baseList
-    .filter((p) => !dm || p.category === dm)
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => {
-      const out = isOut(a.p) - isOut(b.p)
-      if (out) return out
-      if (sap === 'gia-tang') return fromPrice(a.p) - fromPrice(b.p) || a.i - b.i
-      if (sap === 'gia-giam') return fromPrice(b.p) - fromPrice(a.p) || a.i - b.i
-      return a.i - b.i
-    })
-    .map((x) => x.p)
-
-  const cat = categoryOf(dm)
   const title = q ? `Kết quả cho "${q}"` : (cat?.name ?? 'Tất cả sản phẩm')
-  const catDeals = dm ? av.deals.filter((d) => productOf(d.productId)?.category === dm) : []
   const hasFilter = !!(dm || loai || q || inStock)
 
   return (
@@ -88,7 +107,9 @@ export default function Products() {
             <span className="mx-1.5">/</span>
             <span className="text-ink-muted">{cat.name}</span>
           </>
-        ) : <span className="text-ink-muted">Sản phẩm</span>}
+        ) : (
+          <span className="text-ink-muted">Sản phẩm</span>
+        )}
       </nav>
 
       <div className="lg:grid lg:grid-cols-[220px_1fr] lg:gap-8">
@@ -97,9 +118,11 @@ export default function Products() {
           <div className="sticky top-32 space-y-6">
             <div>
               <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-ink-subtle">Danh mục</p>
-              <SideItem active={!dm} onClick={() => setParam('dm', '')} count={baseList.length}>Tất cả</SideItem>
+              <SideItem active={!dm} onClick={() => setParam('dm', '')} count={categoryCounts?.all}>
+                Tất cả
+              </SideItem>
               {categories.map((c) => (
-                <SideItem key={c.id} active={dm === c.id} onClick={() => setParam('dm', c.id)} count={baseList.filter((p) => p.category === c.id).length}>
+                <SideItem key={c.id} active={dm === c.id} onClick={() => setParam('dm', c.id)} count={categoryCounts?.[c.id]}>
                   <span className="mr-1.5" aria-hidden>{c.icon}</span>{c.name}
                 </SideItem>
               ))}
@@ -112,7 +135,12 @@ export default function Products() {
               ))}
             </div>
             <label className="flex cursor-pointer items-center gap-2.5 px-3 text-sm text-ink">
-              <input type="checkbox" checked={inStock} onChange={(e) => setParam('con-hang', e.target.checked ? '1' : '')} className="size-4 accent-primary" />
+              <input
+                type="checkbox"
+                checked={inStock}
+                onChange={(e) => setParam('con-hang', e.target.checked ? '1' : '')}
+                className="size-4 accent-primary"
+              />
               Chỉ hiện hàng còn bán
             </label>
           </div>
@@ -124,7 +152,9 @@ export default function Products() {
             <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
               <Chip active={!dm} onClick={() => setParam('dm', '')}>Tất cả</Chip>
               {categories.map((c) => (
-                <Chip key={c.id} active={dm === c.id} onClick={() => setParam('dm', c.id)}><span aria-hidden>{c.icon}</span> {c.name}</Chip>
+                <Chip key={c.id} active={dm === c.id} onClick={() => setParam('dm', c.id)}>
+                  <span aria-hidden>{c.icon}</span> {c.name}
+                </Chip>
               ))}
             </div>
             <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
@@ -139,7 +169,7 @@ export default function Products() {
             <div className="min-w-0">
               <h1 className="truncate text-2xl font-bold text-ink">{title}</h1>
               <p className="mt-0.5 text-sm text-ink-muted">
-                {list.length} sản phẩm
+                {loading ? 'Đang tải danh sách…' : `${list.length} sản phẩm`}
                 {q && cat && <> trong {cat.name}</>}
                 {loai && <> · {TYPE_LABEL[loai]}</>}
                 {inStock && <> · còn hàng</>}
@@ -151,16 +181,23 @@ export default function Products() {
               )}
               <label className="flex items-center gap-2 text-sm text-ink-muted">
                 <span className="hidden sm:inline">Sắp xếp</span>
-                <Select value={sap} onChange={(e) => setParam('sap', e.target.value === 'noi-bat' ? '' : e.target.value)} className="h-10 w-auto" aria-label="Sắp xếp">
+                <Select
+                  value={sap}
+                  onChange={(e) => setParam('sap', e.target.value === 'noi-bat' ? '' : e.target.value)}
+                  className="h-10 w-auto"
+                  aria-label="Sắp xếp"
+                >
                   {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                 </Select>
               </label>
             </div>
           </div>
 
-          {catDeals.length > 0 && (
-            <Link to={`/gia-tot?dm=${dm}`}
-              className="mb-4 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm transition hover:border-warning/60">
+          {!error && cat && catDeals.length > 0 && (
+            <Link
+              to={`/gia-tot?dm=${dm}`}
+              className="mb-4 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm transition hover:border-warning/60"
+            >
               <Flame className="size-5 shrink-0 text-warning" />
               <span className="min-w-0 flex-1 text-ink">
                 <span className="font-semibold">{cat.name} đang có {catDeals.length} suất giá tốt</span>
@@ -170,7 +207,20 @@ export default function Products() {
             </Link>
           )}
 
-          {list.length > 0 ? (
+          {error ? (
+            <div className="space-y-4">
+              <Notice tone="danger" icon={AlertTriangle} title="Không tải được danh sách sản phẩm">
+                {error}
+              </Notice>
+              <div>
+                <Button variant="secondary" size="sm" onClick={reload}>
+                  <RotateCw className="size-4" /> Thử lại
+                </Button>
+              </div>
+            </div>
+          ) : loading ? (
+            <ProductGridSkeleton />
+          ) : list.length > 0 ? (
             <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
               {list.map((p) => <ProductCard key={p.id} product={p} />)}
             </div>

@@ -1,23 +1,80 @@
-// Chi tiết sản phẩm: chọn giá thường / giá tốt, quy cách + sơ chế (hàng cắt), số lượng theo tồn còn lại (trừ phần đã có trong giỏ).
+// Chi tiết sản phẩm (/san-pham/:id) — nối trực tiếp Backend GET /api/shop/products/:id.
+// Chọn giá thường / giá tốt cận hạn, quy cách + sơ chế (hàng cắt), số lượng theo tồn kho SQL Server còn lại (trừ phần đã có trong giỏ).
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { PackageX, ChevronRight, Clock3, Truck, RotateCcw, Users, PiggyBank, ShoppingBag, Zap, Flame } from 'lucide-react'
-import { Badge, Button, Card, ChoiceCard, EmptyState, Notice, Price, ProductImage, QtyStepper, SectionTitle, useToast, clsx } from '@/components/ui'
+import {
+  PackageX, ChevronRight, Clock3, Truck, RotateCcw, Users, PiggyBank,
+  ShoppingBag, Zap, Flame, AlertTriangle, RotateCw,
+} from 'lucide-react'
+import {
+  Badge, Button, Card, ChoiceCard, EmptyState, Notice, Price,
+  ProductImage, QtyStepper, SectionTitle, useToast, clsx,
+} from '@/components/ui'
 import { ProductCard, StorageTag } from '@/components/shop'
 import { useAvailability } from '@/lib/availability'
 import { addToCart, useCart } from '@/lib/cart'
 import { money, weight, number, dayMonth, expiryLabel, stockText } from '@/lib/format'
 import {
-  productOf, categoryOf, storageTypeOf, visibleProducts, PRODUCT_INFO, TYPE_LABEL, UNIT_NAMES,
-  dealPrice, fromPrice, unitPrice, lineLabel, comboRetail,
-} from '@/mocks/catalog'
-import { FREE_SHIP_FROM } from '@/mocks/shop'
+  useShopCatalog, useShopProductDetail, productOf, productInfoOf,
+  TYPE_LABEL, UNIT_NAMES, dealPrice, fromPrice, unitPrice, lineLabel, comboRetail,
+} from '@/lib/catalog'
+
+function ProductDetailSkeleton() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8" aria-busy="true" aria-label="Đang tải chi tiết sản phẩm">
+      <div className="mb-5 h-4 w-48 animate-pulse rounded bg-canvas" />
+      <div className="grid gap-6 md:grid-cols-2 lg:gap-10">
+        <div className="aspect-square animate-pulse rounded-2xl bg-canvas" />
+        <div className="space-y-5">
+          <div className="space-y-2.5">
+            <div className="flex gap-2">
+              <div className="h-6 w-24 animate-pulse rounded-full bg-canvas" />
+              <div className="h-6 w-24 animate-pulse rounded-full bg-canvas" />
+            </div>
+            <div className="h-8 w-2/3 animate-pulse rounded bg-canvas" />
+            <div className="h-4 w-1/3 animate-pulse rounded bg-canvas" />
+            <div className="h-12 w-full animate-pulse rounded bg-canvas" />
+          </div>
+          <div className="h-9 w-40 animate-pulse rounded bg-canvas" />
+          <div className="grid grid-cols-3 gap-2">
+            <div className="h-14 animate-pulse rounded-lg bg-canvas" />
+            <div className="h-14 animate-pulse rounded-lg bg-canvas" />
+            <div className="h-14 animate-pulse rounded-lg bg-canvas" />
+          </div>
+          <div className="grid gap-2 pt-4 sm:grid-cols-2">
+            <div className="h-12 animate-pulse rounded-lg bg-canvas" />
+            <div className="h-12 animate-pulse rounded-lg bg-canvas" />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function ProductDetail() {
   const { id } = useParams()
   const [params] = useSearchParams()
-  const p = productOf(id)
-  if (!p || p.status === 'paused') {
+  const { loading, notFound, error, product, category, storageType, store, related, reload } = useShopProductDetail(id)
+
+  if (loading) return <ProductDetailSkeleton />
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-10">
+        <Notice tone="danger" icon={AlertTriangle} title="Không tải được thông tin sản phẩm">
+          {error}
+        </Notice>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={reload}>
+            <RotateCw className="size-4" /> Thử lại
+          </Button>
+          <Button to="/san-pham" variant="ghost" size="sm">Quay lại danh sách sản phẩm</Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (notFound || !product || product.status === 'paused') {
     return (
       <div className="mx-auto max-w-6xl px-4 py-10">
         <EmptyState
@@ -29,8 +86,19 @@ export default function ProductDetail() {
       </div>
     )
   }
+
   const pct = Number(params.get('gia-tot')) || 0
-  return <Detail key={`${p.id}|${pct}`} product={p} initialPct={pct} />
+  return (
+    <Detail
+      key={`${product.id}|${pct}`}
+      product={product}
+      category={category}
+      storage={storageType}
+      storeInfo={store}
+      related={related}
+      initialPct={pct}
+    />
+  )
 }
 
 function OptionLabel({ title, children }) {
@@ -42,13 +110,18 @@ function OptionLabel({ title, children }) {
   )
 }
 
-function Detail({ product: p, initialPct }) {
+function Detail({ product: p, category: cat, storage, storeInfo, related, initialPct }) {
+  const catalog = useShopCatalog()
   const av = useAvailability()
   const cart = useCart()
   const toast = useToast()
   const navigate = useNavigate()
-  const info = PRODUCT_INFO[p.id] ?? {}
-  const cat = categoryOf(p.category)
+
+  const activeStore = storeInfo ?? catalog.store
+  const freeShipFrom = activeStore?.freeShipFrom ?? 500000
+  const returnWindowHours = activeStore?.returnWindowHours ?? 24
+
+  const info = productInfoOf(p)
   const unitName = UNIT_NAMES[p.unit]
 
   const deals = [...av.dealsOf(p.id)].sort((a, b) => b.pct - a.pct)
@@ -64,7 +137,7 @@ function Detail({ product: p, initialPct }) {
   const [qty, setQty] = useState(1)
 
   const deal = deals.find((d) => d.pct === variant) ?? null
-  const dealArg = deal ? { pct: deal.pct, expiry: deal.expiry } : undefined
+  const dealArg = deal ? { pct: deal.pct, expiry: deal.expiry, daysLeft: deal.daysLeft } : undefined
 
   // Quy cách hàng cắt: còn mua được bao nhiêu (theo giỏ) → tắt quy cách hết; tự chọn quy cách đầu tiên còn hàng
   const options = p.type === 'cut'
@@ -101,19 +174,22 @@ function Detail({ product: p, initialPct }) {
 
   const regularStock = p.type === 'combo'
     ? `Còn ${number(Math.max(0, av.comboSets(p)))} set`
-    : `Còn ${stockText(p, av.regular[p.id] ?? 0, unitName)}`
+    : `Còn ${stockText(p, av.regular[p.id] ?? p.sellableQty ?? 0, unitName)}`
   const saving = p.type === 'combo' ? comboRetail(p) - p.price : 0
-  const related = visibleProducts.filter((x) => x.category === p.category && x.id !== p.id).slice(0, 4)
-  const storage = storageTypeOf(p.storage)
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
       <nav className="mb-5 flex flex-wrap items-center gap-1 text-sm text-ink-subtle" aria-label="Đường dẫn">
         <Link to="/" className="hover:text-primary">Trang chủ</Link>
         <ChevronRight className="size-3.5" />
-        {cat && (
+        {cat ? (
           <>
             <Link to={`/san-pham?dm=${cat.id}`} className="hover:text-primary">{cat.name}</Link>
+            <ChevronRight className="size-3.5" />
+          </>
+        ) : (
+          <>
+            <Link to="/san-pham" className="hover:text-primary">Sản phẩm</Link>
             <ChevronRight className="size-3.5" />
           </>
         )}
@@ -134,6 +210,7 @@ function Detail({ product: p, initialPct }) {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {(info.tags ?? []).map((t) => <Badge key={t} tone="primary">{t}</Badge>)}
+              {p.subCategory && <Badge tone="info">{p.subCategory.name}</Badge>}
               <Badge>{TYPE_LABEL[p.type]}</Badge>
               <StorageTag storage={p.storage} />
             </div>
@@ -159,8 +236,12 @@ function Detail({ product: p, initialPct }) {
                   </span>
                 </ChoiceCard>
                 {deals.map((d) => (
-                  <ChoiceCard key={d.pct} checked={deal?.pct === d.pct} onClick={() => setVariant(d.pct)}
-                    className={clsx(deal?.pct !== d.pct && 'border-warning/40')}>
+                  <ChoiceCard
+                    key={d.pct}
+                    checked={deal?.pct === d.pct}
+                    onClick={() => setVariant(d.pct)}
+                    className={clsx(deal?.pct !== d.pct && 'border-warning/40')}
+                  >
                     <span className="flex items-center gap-1 font-semibold text-warning"><Flame className="size-3.5" /> Giá tốt −{d.pct}% · HSD {dayMonth(d.expiry)}</span>
                     <span className="block text-xs text-ink-muted">{p.type === 'cut' ? 'từ ' : ''}{money(dealPrice(fromPrice(p), d.pct))} · còn {stockText(p, d.qty, unitName)}</span>
                   </ChoiceCard>
@@ -220,10 +301,12 @@ function Detail({ product: p, initialPct }) {
                 <ul className="divide-y divide-line text-sm">
                   {p.components.map((c) => {
                     const cp = productOf(c.productId)
+                    const compName = c.name ?? cp?.name ?? c.productId
+                    const compUnit = UNIT_NAMES[c.unit ?? cp?.unit] ?? ''
                     return (
                       <li key={c.productId} className="flex justify-between gap-3 py-1.5">
-                        <span className="text-ink">{cp?.name ?? c.productId}</span>
-                        <span className="num text-ink-muted">{c.grams != null ? weight(c.grams) : `×${c.qty ?? 1} ${UNIT_NAMES[cp?.unit] ?? ''}`}</span>
+                        <span className="text-ink">{compName}</span>
+                        <span className="num text-ink-muted">{c.grams != null ? weight(c.grams) : `×${c.qty ?? 1} ${compUnit}`}</span>
                       </li>
                     )
                   })}
@@ -280,8 +363,14 @@ function Detail({ product: p, initialPct }) {
         </Card>
         <Card className="space-y-2 p-5 text-sm text-ink-muted">
           <p className="font-semibold text-ink">Giao hàng & đổi trả</p>
-          <p className="flex gap-2"><Truck className="mt-0.5 size-4 shrink-0 text-primary" /> Giao trong ngày 45–90 phút quanh Hòa Lạc, đóng túi kín kèm đá gel. Miễn phí giao cho đơn từ {money(FREE_SHIP_FROM)}.</p>
-          <p className="flex gap-2"><RotateCcw className="mt-0.5 size-4 shrink-0 text-primary" /> Đổi / hoàn tiền trong 24 giờ nếu thịt có mùi lạ, đổi màu hoặc sai quy cách.</p>
+          <p className="flex gap-2">
+            <Truck className="mt-0.5 size-4 shrink-0 text-primary" />
+            <span>Giao trong ngày 45–90 phút quanh Hòa Lạc, đóng túi kín kèm đá gel. Miễn phí giao cho đơn từ {money(freeShipFrom)}.</span>
+          </p>
+          <p className="flex gap-2">
+            <RotateCcw className="mt-0.5 size-4 shrink-0 text-primary" />
+            <span>Đổi / hoàn tiền trong {returnWindowHours} giờ nếu thịt có mùi lạ, đổi màu hoặc sai quy cách.</span>
+          </p>
           <Link to="/chinh-sach" className="inline-block font-medium text-primary hover:underline">Xem chính sách</Link>
         </Card>
       </div>

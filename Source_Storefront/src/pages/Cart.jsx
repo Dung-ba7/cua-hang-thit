@@ -7,7 +7,7 @@ import { useCart, setQty, removeLine, cartTotals, cartCount } from '@/lib/cart'
 import { useAvailability } from '@/lib/availability'
 import { daysLeft } from '@/lib/clock'
 import { money, expiryLabel } from '@/lib/format'
-import { productOf, lineLabel, unitPrice, lineAmount, lineBaseAmount } from '@/mocks/catalog'
+import { productOf, lineLabel, unitPrice, lineAmount, lineBaseAmount } from '@/lib/catalog'
 import { FREE_SHIP_FROM } from '@/mocks/shop'
 
 const productLink = (line) => `/san-pham/${line.productId}${line.deal ? `?gia-tot=${line.deal.pct}` : ''}`
@@ -24,7 +24,7 @@ function CartLine({ line, lines, av }) {
   const others = lines.filter((l) => l.key !== line.key)
   const max = av.maxQty(line, others)
   const over = line.qty > max
-  const left = line.deal ? daysLeft(line.deal.expiry) : null
+  const left = line.deal ? (line.deal.daysLeft ?? daysLeft(line.deal.expiry)) : null
   const base = line.deal ? unitPrice({ ...line, deal: undefined }) : undefined
 
   return (

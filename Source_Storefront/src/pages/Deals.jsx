@@ -4,7 +4,7 @@ import { Flame, Check, Clock3, CalendarClock } from 'lucide-react'
 import { Button, EmptyState, SectionTitle, clsx } from '@/components/ui'
 import { DealCard } from '@/components/shop'
 import { useAvailability } from '@/lib/availability'
-import { categories, productOf } from '@/mocks/catalog'
+import { useShopCatalog, productOf } from '@/lib/catalog'
 import { POLICIES } from '@/mocks/shop'
 
 const policy = POLICIES.find((x) => x.id === 'gia-tot')
@@ -28,6 +28,7 @@ function DealGrid({ deals }) {
 }
 
 export default function Deals() {
+  const { categories } = useShopCatalog()
   const av = useAvailability()
   const [params, setParams] = useSearchParams()
 

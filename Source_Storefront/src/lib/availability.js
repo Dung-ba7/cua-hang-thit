@@ -1,34 +1,39 @@
-// Lượng còn bán được = ảnh chụp tồn (@/mocks/stock) − lượng các đơn đặt trong trình duyệt này đã giữ (chưa hủy).
-// Quy tắc giống back-office: dòng giá thường và combo chỉ lấy tồn giá thường; dòng giá tốt chỉ lấy suất giá tốt cùng mức giảm.
-// Suất giá tốt đã quá hạn (hết ngày `expiry`) không bán.
+// Lượng còn bán được:
+// - Khi đã tải dữ liệu thật từ Backend (/api/shop/catalog): lấy trực tiếp từ SQL Server (dbo.vw_ProductAvailability & dbo.vw_DealOffers).
+//   Lưu ý: khi đặt đơn thật qua sp_Order_Place, SQL Server đã trừ trực tiếp StockBatches.RemainingQty theo FEFO nên không trừ lặp đơn local.
+// - Khi chưa kết nối Backend (fallback): dùng ảnh chụp tồn mẫu (@/mocks/stock) trừ các đơn local trong trình duyệt.
 import { useMemo } from 'react'
 import { useStore } from '@/lib/store'
 import { daysLeft } from '@/lib/clock'
 import { ordersStore } from '@/lib/orders'
+import { useShopCatalog, productOf, stockUsage, optionOf } from '@/lib/catalog'
 import { REGULAR, DEALS, LOW } from '@/mocks/stock'
-import { productOf, stockUsage, optionOf } from '@/mocks/catalog'
 
 const dealKey = (productId, pct) => `${productId}@${pct}`
+
+/** Chuẩn hóa mã sản phẩm về ID chính thức đang dùng trong catalogStore (tương thích cả '1' và 'p01') */
+const canonicalId = (pid) => productOf(pid)?.id ?? String(pid)
 
 /** Cộng lượng dùng của các dòng vào { regular: {pid: n}, deal: {'pid@pct': n} } */
 export function usageOf(lines, acc = { regular: {}, deal: {} }) {
   for (const l of lines) {
     for (const u of stockUsage(l)) {
-      if (l.deal) acc.deal[dealKey(u.productId, l.deal.pct)] = (acc.deal[dealKey(u.productId, l.deal.pct)] ?? 0) + u.amount
-      else acc.regular[u.productId] = (acc.regular[u.productId] ?? 0) + u.amount
+      const pid = canonicalId(u.productId)
+      if (l.deal) acc.deal[dealKey(pid, l.deal.pct)] = (acc.deal[dealKey(pid, l.deal.pct)] ?? 0) + u.amount
+      else acc.regular[pid] = (acc.regular[pid] ?? 0) + u.amount
     }
   }
   return acc
 }
 
-/** Tính tồn còn lại từ danh sách đơn */
+/** Tính tồn còn lại khi chạy chế độ dữ liệu mẫu fallback */
 export function computeAvailability(orders) {
   const used = usageOf(orders.filter((o) => o.local && o.status !== 'cancelled').flatMap((o) => o.lines))
   const regular = Object.fromEntries(Object.entries(REGULAR).map(([pid, n]) => [pid, Math.max(0, n - (used.regular[pid] ?? 0))]))
   const deals = DEALS.filter((d) => daysLeft(d.expiry) >= 0)
     .map((d) => ({ ...d, daysLeft: daysLeft(d.expiry), qty: Math.max(0, d.qty - (used.deal[dealKey(d.productId, d.pct)] ?? 0)) }))
     .filter((d) => d.qty > 0 && productOf(d.productId)?.status !== 'paused')
-  return { regular, deals }
+  return { regular, deals, low: LOW }
 }
 
 /**
@@ -42,27 +47,51 @@ export function computeAvailability(orders) {
  * av.shortages(lines)        [{ productId, deal?, need, have }] — dòng nào vượt tồn
  */
 export function useAvailability() {
+  const catalog = useShopCatalog()
   const { orders } = useStore(ordersStore)
+
   return useMemo(() => {
-    const { regular, deals } = computeAvailability(orders)
-    const dealOf = (pid, pct) => deals.find((d) => d.productId === pid && d.pct === pct)
-    const dealsOf = (pid) => deals.filter((d) => d.productId === pid)
-    const comboSets = (p) => Math.min(...p.components.map((c) => Math.floor((regular[c.productId] ?? 0) / (c.grams ?? c.qty ?? 1))))
+    const source = catalog.loaded ? catalog.availability : computeAvailability(orders)
+    const { regular, deals, low = LOW } = source
+
+    const regularOf = (pid, fallbackQty) => {
+      const cid = canonicalId(pid)
+      if (regular[cid] !== undefined) return regular[cid]
+      if (regular[pid] !== undefined) return regular[pid]
+      return typeof fallbackQty === 'number' ? fallbackQty : 0
+    }
+    const dealOf = (pid, pct) => {
+      const cid = canonicalId(pid)
+      return deals.find((d) => (d.productId === cid || d.productId === pid) && d.pct === pct)
+    }
+    const dealsOf = (pid) => {
+      const cid = canonicalId(pid)
+      return deals.filter((d) => d.productId === cid || d.productId === pid)
+    }
+    const comboSets = (p) => {
+      if (!catalog.loaded && typeof p?.sellableQty === 'number') return p.sellableQty
+      if (!p?.components?.length) return typeof p?.sellableQty === 'number' ? p.sellableQty : 0
+      return Math.min(...p.components.map((c) => Math.floor(regularOf(c.productId) / (c.grams ?? c.qty ?? 1))))
+    }
     const stockState = (p) => {
-      if (p.status === 'out') return 'out'
+      if (!p || p.status === 'out') return 'out'
+      if (!catalog.loaded && p.stockState) return p.stockState
       if (p.type === 'combo') {
         const n = comboSets(p)
-        return n <= 0 ? 'out' : n <= LOW.set ? 'low' : 'ok'
+        return n <= 0 ? 'out' : n <= low.set ? 'low' : 'ok'
       }
-      const n = regular[p.id] ?? 0
-      const min = p.type === 'cut' ? Math.min(...p.options.map((o) => o.grams)) : 1
+      const n = regularOf(p.id, p.sellableQty)
+      const min = p.type === 'cut' && p.options?.length ? Math.min(...p.options.map((o) => o.grams)) : 1
       if (n < min) return 'out'
-      return n < (p.type === 'cut' ? LOW.kg : LOW.count) ? 'low' : 'ok'
+      return n < (p.type === 'cut' ? low.kg : low.count) ? 'low' : 'ok'
     }
     const shortages = (lines) => {
       const used = usageOf(lines)
       const out = []
-      for (const [pid, need] of Object.entries(used.regular)) if (need > (regular[pid] ?? 0)) out.push({ productId: pid, need, have: regular[pid] ?? 0 })
+      for (const [pid, need] of Object.entries(used.regular)) {
+        const have = regularOf(pid)
+        if (need > have) out.push({ productId: pid, need, have })
+      }
       for (const [k, need] of Object.entries(used.deal)) {
         const [pid, pct] = k.split('@')
         const have = dealOf(pid, Number(pct))?.qty ?? 0
@@ -77,14 +106,20 @@ export function useAvailability() {
       const per = stockUsage({ ...line, qty: 1 })
       let max = 99
       for (const u of per) {
-        const have = line.deal ? (dealOf(u.productId, line.deal.pct)?.qty ?? 0) - (used.deal[dealKey(u.productId, line.deal.pct)] ?? 0) : (regular[u.productId] ?? 0) - (used.regular[u.productId] ?? 0)
+        const cid = canonicalId(u.productId)
+        const compProd = productOf(cid)
+        const have = line.deal
+          ? (dealOf(cid, line.deal.pct)?.qty ?? 0) - (used.deal[dealKey(cid, line.deal.pct)] ?? 0)
+          : regularOf(cid, compProd?.sellableQty ?? p.sellableQty) - (used.regular[cid] ?? 0)
         max = Math.min(max, Math.floor(Math.max(0, have) / (u.amount || 1)))
       }
       return p.status === 'out' && !line.deal ? 0 : max
     }
+
     return { regular, deals, dealOf, dealsOf, comboSets, stockState, shortages, maxQty }
-  }, [orders])
+  }, [catalog.loaded, catalog.availability, orders])
 }
 
 /** Quy cách còn mua được ít nhất 1 (hàng cắt) */
-export const optionAvailable = (av, product, optionId, deal) => av.maxQty({ productId: product.id, optionId, qty: 1, deal }, []) > 0 && !!optionOf(product, optionId)
+export const optionAvailable = (av, product, optionId, deal) =>
+  av.maxQty({ productId: product.id, optionId, qty: 1, deal }, []) > 0 && !!optionOf(product, optionId)

@@ -1,0 +1,17 @@
+{
+  "name": "swp391-freshmeat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FreshMeat workspace launcher (Source_BE + Source_FE + Source_Storefront)",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:be": "node scripts/dev.mjs --be",
+    "dev:fe": "node scripts/dev.mjs --fe",
+    "dev:storefront": "node scripts/dev.mjs --storefront",
+    "dev:shop": "node scripts/dev.mjs --storefront",
+    "dev:web": "node scripts/dev.mjs --web-only",
+    "check": "node scripts/dev.mjs --check",
+    "install:all": "node scripts/dev.mjs --install"
+  }
+}

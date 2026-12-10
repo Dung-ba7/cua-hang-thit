@@ -1,6 +1,6 @@
 // Giỏ hàng (lưu localStorage). Dòng giỏ cùng dạng dòng đơn: { key, productId, qty, optionId?, prep?, deal?: { pct, expiry } }.
 import { createStore, useStore } from '@/lib/store'
-import { lineAmount, lineBaseAmount, productOf } from '@/mocks/catalog'
+import { lineAmount, lineBaseAmount, productOf } from '@/lib/catalog'
 import { ZONES, FREE_SHIP_FROM, PROMO_CODES } from '@/mocks/shop'
 
 export const cartStore = createStore({ lines: [] }, { persist: 'fm.shop.cart' })

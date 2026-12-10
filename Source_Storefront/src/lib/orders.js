@@ -3,7 +3,7 @@ import { createStore, useStore } from '@/lib/store'
 import { nowIso, todayIso } from '@/lib/clock'
 import { normalizePhone } from '@/lib/format'
 import { seedOrders } from '@/mocks/customers'
-import { lineAmount } from '@/mocks/catalog'
+import { lineAmount } from '@/lib/catalog'
 
 export const ordersStore = createStore({ orders: seedOrders }, { persist: 'fm.shop.orders' })
 

@@ -5,7 +5,7 @@ import { Badge, Button, Price, ProductImage, useToast, clsx } from '@/components
 import { addToCart, useCart } from '@/lib/cart'
 import { useAvailability } from '@/lib/availability'
 import { expiryLabel, stockText } from '@/lib/format'
-import { PRODUCT_INFO, UNIT_NAMES, dealPrice, fromPrice, storageTypeOf, productOf, comboRetail } from '@/mocks/catalog'
+import { UNIT_NAMES, dealPrice, fromPrice, storageTypeOf, productOf, comboRetail, productInfoOf } from '@/lib/catalog'
 import { ORDER_STATUS, PAYMENT_STATUS } from '@/mocks/customers'
 
 const STORAGE_ICONS = { thermometer: Thermometer, snowflake: Snowflake, package: Package }
@@ -33,8 +33,8 @@ export function ProductCard({ product: p }) {
   const toast = useToast()
   const state = av.stockState(p)
   const canAdd = p.type !== 'cut' && av.maxQty({ productId: p.id, qty: 1 }, cart) > 0
-  const deals = av.dealsOf(p.id)
-  const tag = PRODUCT_INFO[p.id]?.tags?.[0]
+  const deals = p.deals ?? av.dealsOf(p.id)
+  const tag = p.tags?.[0] ?? productInfoOf(p).tags?.[0]
   const saving = p.type === 'combo' ? comboRetail(p) - p.price : 0
   const quickAdd = () => {
     if (!canAdd) return toast({ title: 'Giỏ đã có tối đa số lượng còn lại', description: p.name, tone: 'danger' })
