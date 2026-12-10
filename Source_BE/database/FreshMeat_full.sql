@@ -1990,15 +1990,15 @@ INSERT dbo.Roles (RoleCode, RoleName, Permissions) VALUES
 
 INSERT dbo.Stores (StoreCode, StoreName, Address, Phone, OpenTime, CloseTime, SameDayCutoff, MinLeadMinutes, MaxAdvanceDays,
                    SlotCapacity, ServiceRadiusKm, FreeShipFrom, ReturnWindowHours, BankName, BankAccount, BankHolder, NotificationConfig)
-VALUES ('Q3', N'FreshMeat Quận 3', N'125 Võ Văn Tần, P.6, Q.3, TP.HCM', '02839301122', '06:00', '20:00', '15:00', 90, 3,
+VALUES ('HL', N'FreshMeat Hòa Lạc', N'Km29 Đại lộ Thăng Long, Khu CNC Hòa Lạc, Thạch Thất, Hà Nội', '02439301122', '06:00', '20:00', '15:00', 90, 3,
         8, 4.0, 500000, 24, N'Vietcombank', '0071001234567', N'CONG TY TNHH FRESHMEAT',
         N'{"order_new":["app","zalo"],"delivery":["app"],"low_stock":["app"],"cod":["app"]}');
 DECLARE @store INT = SCOPE_IDENTITY();
 
 INSERT dbo.DeliveryZones (StoreId, ZoneCode, ZoneName, Fee, EtaText, IsActive) VALUES
- (@store, 'Z1', N'Vùng 1 — nội quận (P.6, P.7, P.9, P.Võ Thị Sáu)', 15000, N'30 phút', 1),
- (@store, 'Z2', N'Vùng 2 — lân cận (Q.1, Q.10, Phú Nhuận)',         25000, N'45 phút', 1),
- (@store, 'Z3', N'Vùng 3 — mở rộng (Q.5, Tân Bình, Bình Thạnh)',    35000, N'60 phút', 0);   -- đang tắt
+ (@store, 'Z1', N'Vùng 1 — trung tâm (Khu CNC Hòa Lạc, Thạch Hòa, Tân Xã)', 15000, N'30 phút', 1),
+ (@store, 'Z2', N'Vùng 2 — lân cận (Bình Yên, Hạ Bằng, Đồng Trúc)',        25000, N'45 phút', 1),
+ (@store, 'Z3', N'Vùng 3 — mở rộng (Phú Cát, Tiến Xuân, Đông Xuân)',      35000, N'60 phút', 0);   -- đang tắt
 
 /* ---------- Tài khoản nội bộ (mật khẩu FreshMeat@123, muối cố định theo SĐT cho dữ liệu mẫu) ---------- */
 INSERT dbo.StaffAccounts (StoreId, RoleCode, FullName, Phone, Email, PasswordHash, PasswordSalt, MustChangePassword, Status,
@@ -2163,22 +2163,22 @@ INSERT dbo.Customers (FullName, Phone, CustomerGroup, Note, IsRegistered, Joined
  (N'Ngô Thị Ba',             '0909111222',  'regular',   N'Hay gọi điện đặt, cần giao sớm',       0, DATEADD(DAY, -400, SYSDATETIME())),
  (N'Lê Quốc Huy',            '0933222444',  'new',       NULL,                                    1, DATEADD(DAY, -3, SYSDATETIME())),
  (N'Phạm Ngọc Ánh',          '0978889900',  'regular',   N'Không hành, không sơ chế',             1, DATEADD(DAY, -150, SYSDATETIME())),
- (N'Hồ Thanh Tùng',          '02839335566', 'regular',   N'Cần hóa đơn VAT',                      0, DATEADD(DAY, -500, SYSDATETIME())),
+ (N'Hồ Thanh Tùng',          '02439335566', 'regular',   N'Cần hóa đơn VAT',                      0, DATEADD(DAY, -500, SYSDATETIME())),
  (N'Đặng Thùy Linh',         '0938777123',  'new',       NULL,                                    1, DATEADD(DAY, -10, SYSDATETIME())),
  (N'Võ Thanh Sơn',           '0905456789',  'regular',   NULL,                                    1, DATEADD(DAY, -90, SYSDATETIME()));
 
 INSERT dbo.CustomerAddresses (CustomerId, Label, Receiver, Phone, Street, ZoneId, DistanceKm, IsDefault)
 SELECT c.CustomerId, v.Label, ISNULL(v.Receiver, c.FullName), ISNULL(v.Phone, c.Phone), v.Street, z.ZoneId, v.Km, v.Def
 FROM (VALUES
- ('0912345678', N'Nhà',     NULL,              NULL,         N'22 Trần Quốc Thảo, P.Võ Thị Sáu, Q.3', 'Z1', 0.8, 1),
- ('0912345678', N'Công ty', NULL,              NULL,         N'45 Lê Duẩn, P.Bến Nghé, Q.1',         'Z2', 2.6, 0),
- ('0987654321', N'Nhà',     NULL,              NULL,         N'7 Kỳ Đồng, P.9, Q.3',                 'Z1', 1.1, 1),
- ('0909111222', N'Khác',    N'Cô Ba',          NULL,         N'88 Lý Chính Thắng, P.8, Q.3',          'Z1', 1.7, 1),
- ('0933222444', N'Nhà',     NULL,              NULL,         N'15 Nguyễn Đình Chiểu, P.Đa Kao, Q.1',  'Z2', 2.9, 1),
- ('0978889900', N'Nhà',     NULL,              NULL,         N'102 Cách Mạng Tháng 8, P.7, Q.3',      'Z1', 1.4, 1),
- ('02839335566',N'Công ty', N'Anh Tùng', '0918002233', N'KCN Tân Bình, Q.Tân Phú',               'Z2', 3.8, 1),
- ('0938777123', N'Nhà',     NULL,              NULL,         N'5 Hồ Xuân Hương, P.6, Q.3',            'Z1', 0.5, 1),
- ('0905456789', N'Nhà',     NULL,              NULL,         N'210 Nam Kỳ Khởi Nghĩa, P.7, Q.3',      'Z1', 1.2, 1)
+ ('0912345678', N'Nhà',     NULL,              NULL,         N'Thôn 3, Thạch Hòa, Hòa Lạc',             'Z1', 0.8, 1),
+ ('0912345678', N'Công ty', NULL,              NULL,         N'Lô E, Khu CNC Hòa Lạc, Thạch Thất',      'Z2', 2.6, 0),
+ ('0987654321', N'Nhà',     NULL,              NULL,         N'Thôn 4, Tân Xã, Hòa Lạc',                'Z1', 1.1, 1),
+ ('0909111222', N'Khác',    N'Cô Ba',          NULL,         N'Chợ Hòa Lạc, Thạch Hòa, Hòa Lạc',        'Z1', 1.7, 1),
+ ('0933222444', N'Nhà',     NULL,              NULL,         N'Khu ĐH FPT, Khu CNC Hòa Lạc',            'Z2', 2.9, 1),
+ ('0978889900', N'Nhà',     NULL,              NULL,         N'Xóm Mới, Thạch Hòa, Hòa Lạc',            'Z1', 1.4, 1),
+ ('02439335566',N'Công ty', N'Anh Tùng', '0918002233', N'Khu CNC Hòa Lạc, Thạch Thất',                  'Z2', 3.8, 1),
+ ('0938777123', N'Nhà',     NULL,              NULL,         N'Thôn 2, Bình Yên, Hòa Lạc',              'Z1', 0.5, 1),
+ ('0905456789', N'Nhà',     NULL,              NULL,         N'Ngã tư Hòa Lạc, Quốc lộ 21A, Hòa Lạc',   'Z1', 1.2, 1)
 ) v (CPhone, Label, Receiver, Phone, Street, Zone, Km, Def)
 JOIN dbo.Customers c ON c.Phone = v.CPhone
 JOIN dbo.DeliveryZones z ON z.ZoneCode = v.Zone;
@@ -2193,7 +2193,7 @@ SELECT v.Name, v.PType, v.Code, v.VType, v.Val, v.MaxD, v.MinO, c.CategoryId, v.
 FROM (VALUES
  (N'Chào khách mới giảm 10%',       'coupon',      'CHAO10',     'percent',  10,    50000, 200000, NULL,  0, 'web,social',       'new',     -21,  25,  500, 1,    186, 'shipping', 2, 'running',   NULL),
  (N'Đơn từ 500K giảm 30K',          'order_value', NULL,         'fixed',    30000, NULL,  500000, NULL,  0, 'social,phone',     NULL,      -5,   25,  NULL, NULL, 97,  'shipping', 3, 'running',   NULL),
- (N'Freeship nội quận 3',           'coupon',      'FREESHIPQ3', 'freeship', 0,     20000, 300000, NULL,  0, 'web,social',       NULL,      -35,  56,  1000, 10,   612, 'all',      5, 'running',   NULL),
+ (N'Freeship khu vực Hòa Lạc',      'coupon',      'FREESHIPHL', 'freeship', 0,     20000, 300000, NULL,  0, 'web,social',       NULL,      -35,  56,  1000, 10,   612, 'all',      5, 'running',   NULL),
  (N'Lẩu cuối tuần giảm 50K',        'coupon',      'LAU50',      'fixed',    50000, NULL,  0,      NULL,  1, 'web,phone,social', NULL,      -2,   12,  200,  2,    41,  'shipping', 2, 'running',   NULL),
  (N'Flash sale bò Úc 20%',          'coupon',      'FLASH20',    'percent',  20,    100000, 0,     'bo',  0, 'web',              NULL,      -1,   1,   50,   1,    50,  'none',     1, 'running',   NULL),
  (N'Noel ấm áp — giảm 50K',         'coupon',      'NOEL50',     'fixed',    50000, NULL,  600000, 'bo',  0, 'web,social',       NULL,       14,  21,  300,  1,    0,   'shipping', 2, 'scheduled', NULL),
@@ -2223,16 +2223,16 @@ DECLARE @i1 dbo.OrderItemInput;
 INSERT @i1 SELECT 1, ProductId, OptionId, 2, N'Thái lát', NULL FROM @P WHERE Sku = 'HEO-BACHI' AND Grams = 500;
 INSERT @i1 SELECT 2, ProductId, NULL, 1, NULL, NULL FROM @P WHERE Sku = 'KH-MUOI';
 EXEC dbo.sp_Order_Place @Channel = 'web', @ReceiverName = N'Hoàng Thị Yến', @ReceiverPhone = '0907123456', @Fulfillment = 'delivery',
-     @AddressText = N'30 Bà Huyện Thanh Quan, P.6, Q.3', @ZoneId = @z1, @DistanceKm = 0.6, @SlotDate = @tmr, @SlotStart = '08:00', @SlotEnd = '09:00',
+     @AddressText = N'Thôn 1, Thạch Hòa, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 0.6, @SlotDate = @tmr, @SlotStart = '08:00', @SlotEnd = '09:00',
      @PaymentMethod = 'cod', @Quiet = 1, @Items = @i1, @OrderId = @o OUTPUT;
 
--- Đơn 2: khách quen, VietQR + mã FREESHIPQ3 → thanh toán → xác nhận → soạn → giao thành công
+-- Đơn 2: khách quen, VietQR + mã FREESHIPHL → thanh toán → xác nhận → soạn → giao thành công
 DECLARE @i2 dbo.OrderItemInput;
 INSERT @i2 SELECT 1, ProductId, OptionId, 1, N'Cắt steak', NULL FROM @P WHERE Sku = 'BO-THAN' AND Grams = 500;
 INSERT @i2 SELECT 2, ProductId, OptionId, 1, N'Nguyên miếng', NULL FROM @P WHERE Sku = 'BO-BAP' AND Grams = 500;
 EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 1, @ReceiverName = N'Nguyễn Hoàng Minh', @ReceiverPhone = '0912345678', @Fulfillment = 'delivery',
-     @AddressText = N'22 Trần Quốc Thảo, P.Võ Thị Sáu, Q.3', @ZoneId = @z1, @DistanceKm = 0.8, @SlotDate = @tmr, @SlotStart = '09:00', @SlotEnd = '10:00',
-     @PaymentMethod = 'vietqr', @CouponCode = 'FREESHIPQ3', @Quiet = 1, @Items = @i2, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
+     @AddressText = N'Thôn 3, Thạch Hòa, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 0.8, @SlotDate = @tmr, @SlotStart = '09:00', @SlotEnd = '10:00',
+     @PaymentMethod = 'vietqr', @CouponCode = 'FREESHIPHL', @Quiet = 1, @Items = @i2, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
 SELECT @t = Total FROM dbo.Orders WHERE OrderId = @o;
 SET @ref = 'FT' + RIGHT(@code, 9);
 EXEC dbo.sp_Payment_GatewayCallback @GatewayRef = @ref, @OrderCode = @code, @Amount = @t, @Success = 1;
@@ -2252,7 +2252,7 @@ DECLARE @i3 dbo.OrderItemInput;
 INSERT @i3 SELECT 1, ProductId, OptionId, 3, N'Nguyên miếng', NULL FROM @P WHERE Sku = 'BO-BAP' AND Grams = 1000;
 INSERT @i3 SELECT 2, ProductId, OptionId, 2, N'Thái lát', NULL FROM @P WHERE Sku = 'HEO-BACHI' AND Grams = 1000;
 EXEC dbo.sp_Order_Place @Channel = 'phone', @CustomerId = 3, @ReceiverName = N'Cô Ba', @ReceiverPhone = '0909111222', @Fulfillment = 'delivery',
-     @AddressText = N'88 Lý Chính Thắng, P.8, Q.3', @ZoneId = @z1, @DistanceKm = 1.7, @SlotDate = @tmr, @SlotStart = '06:00', @SlotEnd = '07:00',
+     @AddressText = N'Chợ Hòa Lạc, Thạch Hòa, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 1.7, @SlotDate = @tmr, @SlotStart = '06:00', @SlotEnd = '07:00',
      @PaymentMethod = 'vietqr', @CustomerNote = N'Giao trước 6h30, nấu đám giỗ', @CreatedBy = @hoa, @Quiet = 1, @Items = @i3, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
 SELECT @t = Total FROM dbo.Orders WHERE OrderId = @o;
 SET @ref = 'FT' + RIGHT(@code, 9);
@@ -2266,7 +2266,7 @@ DECLARE @i4 dbo.OrderItemInput;
 INSERT @i4 SELECT 1, ProductId, NULL, 1, NULL, NULL FROM @P WHERE Sku = 'SET-LAUBO2';
 INSERT @i4 SELECT 2, ProductId, NULL, 2, NULL, NULL FROM @P WHERE Sku = 'HEO-XAY';
 EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 2, @ReceiverName = N'Trần Thị Mai', @ReceiverPhone = '0987654321', @Fulfillment = 'delivery',
-     @AddressText = N'7 Kỳ Đồng, P.9, Q.3', @ZoneId = @z1, @DistanceKm = 1.1, @SlotDate = @tmr, @SlotStart = '10:00', @SlotEnd = '11:00',
+     @AddressText = N'Thôn 4, Tân Xã, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 1.1, @SlotDate = @tmr, @SlotStart = '10:00', @SlotEnd = '11:00',
      @PaymentMethod = 'cod', @CouponCode = 'LAU50', @Quiet = 1, @Items = @i4, @OrderId = @o OUTPUT;
 EXEC dbo.sp_Order_Confirm @o, @lan;
 EXEC dbo.sp_Order_StartPicking @o, @lan;
@@ -2292,7 +2292,7 @@ EXEC dbo.sp_Order_Cancel @o, @CustomerPhone = '0939888777', @Reason = N'Đổi �
 DECLARE @i6 dbo.OrderItemInput;
 INSERT @i6 SELECT 1, ProductId, OptionId, 1, N'Chặt khúc', NULL FROM @P WHERE Sku = 'HEO-SUON' AND Grams = 1000;
 EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 5, @ReceiverName = N'Phạm Ngọc Ánh', @ReceiverPhone = '0978889900', @Fulfillment = 'delivery',
-     @AddressText = N'102 Cách Mạng Tháng 8, P.7, Q.3', @ZoneId = @z1, @DistanceKm = 1.4, @SlotDate = @tmr, @SlotStart = '16:00', @SlotEnd = '17:00',
+     @AddressText = N'Xóm Mới, Thạch Hòa, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 1.4, @SlotDate = @tmr, @SlotStart = '16:00', @SlotEnd = '17:00',
      @PaymentMethod = 'vietqr', @Quiet = 1, @Items = @i6, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
 SELECT @t = Total FROM dbo.Orders WHERE OrderId = @o;
 SET @ref = 'FT' + RIGHT(@code, 9);
@@ -2320,7 +2320,7 @@ DECLARE @i8 dbo.OrderItemInput;
 INSERT @i8 SELECT 1, ProductId, NULL, 2, NULL, NULL FROM @P WHERE Sku = 'BO-DONG';
 INSERT @i8 SELECT 2, ProductId, OptionId, 1, N'Thái lát', NULL FROM @P WHERE Sku = 'GA-UC' AND Grams = 500;
 EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 4, @ReceiverName = N'Lê Quốc Huy', @ReceiverPhone = '0933222444', @Fulfillment = 'delivery',
-     @AddressText = N'15 Nguyễn Đình Chiểu, P.Đa Kao, Q.1', @ZoneId = @z2, @DistanceKm = 2.9, @SlotDate = @tmr, @SlotStart = '11:00', @SlotEnd = '12:00',
+     @AddressText = N'Khu ĐH FPT, Khu CNC Hòa Lạc', @ZoneId = @z2, @DistanceKm = 2.9, @SlotDate = @tmr, @SlotStart = '11:00', @SlotEnd = '12:00',
      @PaymentMethod = 'cod', @Quiet = 1, @Items = @i8, @OrderId = @o OUTPUT;
 EXEC dbo.sp_Order_Confirm @o, @hoa;
 EXEC dbo.sp_Order_StartPicking @o, @hoa;
@@ -2336,7 +2336,7 @@ DECLARE @i9 dbo.OrderItemInput;
 INSERT @i9 SELECT 1, ProductId, OptionId, 1, N'Chặt khúc', NULL FROM @P WHERE Sku = 'HEO-SUON' AND Grams = 1000;
 INSERT @i9 SELECT 2, ProductId, NULL, 1, NULL, NULL FROM @P WHERE Sku = 'SC-SUONRAM';
 EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 7, @ReceiverName = N'Đặng Thùy Linh', @ReceiverPhone = '0938777123', @Fulfillment = 'delivery',
-     @AddressText = N'5 Hồ Xuân Hương, P.6, Q.3', @ZoneId = @z1, @DistanceKm = 0.5, @SlotDate = @tmr, @SlotStart = '17:00', @SlotEnd = '18:00',
+     @AddressText = N'Thôn 2, Bình Yên, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 0.5, @SlotDate = @tmr, @SlotStart = '17:00', @SlotEnd = '18:00',
      @PaymentMethod = 'vietqr', @CouponCode = 'CHAO10', @Quiet = 1, @Items = @i9, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
 SELECT @t = Total FROM dbo.Orders WHERE OrderId = @o;
 SET @ref = 'FT' + RIGHT(@code, 9);
@@ -2346,7 +2346,7 @@ EXEC dbo.sp_Payment_GatewayCallback @GatewayRef = @ref, @OrderCode = @code, @Amo
 DECLARE @i10 dbo.OrderItemInput;
 INSERT @i10 SELECT 1, ProductId, NULL, 1, NULL, NULL FROM @P WHERE Sku = 'CB-NUONG4';
 EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 1, @ReceiverName = N'Nguyễn Hoàng Minh', @ReceiverPhone = '0912345678', @Fulfillment = 'delivery',
-     @AddressText = N'45 Lê Duẩn, P.Bến Nghé, Q.1', @ZoneId = @z2, @DistanceKm = 2.6, @SlotDate = @tmr, @SlotStart = '18:00', @SlotEnd = '19:00',
+     @AddressText = N'Lô E, Khu CNC Hòa Lạc, Thạch Thất', @ZoneId = @z2, @DistanceKm = 2.6, @SlotDate = @tmr, @SlotStart = '18:00', @SlotEnd = '19:00',
      @PaymentMethod = 'cod', @Quiet = 1, @Items = @i10, @OrderId = @o OUTPUT;
 EXEC dbo.sp_Order_Confirm @o, @hoa;
 
@@ -2358,7 +2358,7 @@ SELECT 1, '0912345678', @order2, p.ProductId, 'weight', 'zalo', 'normal', 'proce
 FROM dbo.Products p WHERE p.Sku = 'BO-THAN';
 INSERT dbo.Feedbacks (CustomerId, ContactPhone, FeedbackType, Channel, Priority, Status, Title, Content, ReceivedAt, Resolution, ResolutionNote, ResolvedAt, AssigneeId)
 VALUES (2, '0987654321', 'late', 'phone', 'low', 'resolved', N'Giao trễ khung giờ', N'Hẹn 10h nhưng 10h40 mới nhận.',
-        DATEADD(DAY, -2, SYSDATETIME()), N'Xin lỗi & tặng mã', N'Gửi mã FREESHIPQ3 cho đơn sau', DATEADD(DAY, -2, DATEADD(HOUR, 1, SYSDATETIME())), @lan),
+        DATEADD(DAY, -2, SYSDATETIME()), N'Xin lỗi & tặng mã', N'Gửi mã FREESHIPHL cho đơn sau', DATEADD(DAY, -2, DATEADD(HOUR, 1, SYSDATETIME())), @lan),
        (NULL, '0907123456', 'quality', 'web', 'high', 'new', N'Hỏi về nguồn gốc thịt heo', N'Thịt heo có giấy kiểm dịch không?',
         DATEADD(MINUTE, -20, SYSDATETIME()), NULL, NULL, NULL, NULL);
 
