@@ -6,12 +6,14 @@ import Logo from '@/components/Logo'
 import { useSession } from '@/lib/session'
 import { ROLES } from '@/lib/permissions'
 import { canAccess, canUseSurface } from '@/app/navigation'
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, findAccount } from '../mocks'
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '../mocks'
+
+const KIND_BY_CODE = { 51100: 'invalid', 51101: 'inactive', 51102: 'locked' }
 
 export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, isAuthed, home } = useSession()
+  const { login: signInApi, isAuthed, home } = useSession()
   const [id, setId] = useState('')
   const [pw, setPw] = useState('')
   const [show, setShow] = useState(false)
@@ -26,42 +28,37 @@ export default function Login() {
     e.preventDefault()
     setTouched(true)
     if (errs.id || errs.pw) return
-    setLoading(true)
-    setError(null)
-    setTimeout(() => {
-      setLoading(false)
-      const acc = findAccount(id)
-      if (!acc || pw.length < 6 || pw.toLowerCase() === 'sai') {
-        setError('invalid')
-        return
-      }
-      if (acc.status !== 'active' || !ROLES[acc.role]) {
-        setError('inactive')
-        return
-      }
-      finish(acc)
-    }, 650)
+    signIn(id.trim(), pw)
   }
 
-  const finish = (acc) => {
-    login(acc, { remember })
+  /** Gọi API đăng nhập; lỗi nghiệp vụ trả về mã 51100 (sai thông tin), 51101 (ngừng hoạt động), 51102 (tạm khóa) */
+  const signIn = async (login, password) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const user = await signInApi(login, password, { remember })
+      finish(user)
+    } catch (err) {
+      setError({ kind: KIND_BY_CODE[err.code] ?? 'other', message: err.message })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const finish = (user) => {
+    if (user.mustChangePassword) return navigate('/change-password', { replace: true })
     // Quay lại trang định vào trước khi bị yêu cầu đăng nhập (nếu vai trò được phép), ngược lại về trang chính
     const from = location.state?.from
     const surface = from?.split('/')[1]
-    const ok = from && canUseSurface(acc.role, surface) && (surface !== 'app' || canAccess(acc.role, from.split('?')[0]))
-    navigate(ok ? from : ROLES[acc.role].home, { replace: true })
+    const ok = from && canUseSurface(user.role, surface) && (surface !== 'app' || canAccess(user.role, from.split('?')[0]))
+    navigate(ok ? from : ROLES[user.role].home, { replace: true })
   }
 
-  /** Đăng nhập nhanh bằng tài khoản demo (bỏ qua nhập form) */
+  /** Đăng nhập nhanh bằng tài khoản mẫu có sẵn trong database */
   const quickLogin = (acc) => {
-    setId(acc.email)
+    setId(acc.phone)
     setPw(DEMO_PASSWORD)
-    setError(null)
-    setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      finish(acc)
-    }, 300)
+    signIn(acc.phone, DEMO_PASSWORD)
   }
 
   if (isAuthed && !loading && !location.state?.from) return <Navigate to={home} replace />
@@ -72,14 +69,24 @@ export default function Login() {
       <h1 className="text-2xl font-bold">Đăng nhập</h1>
       <p className="text-sm text-ink-muted mt-1">Dành cho quản trị, chủ tiệm, nhân viên và shipper của cửa hàng.</p>
 
-      {error === 'invalid' && (
+      {error?.kind === 'invalid' && (
         <Alert tone="danger" className="mt-6" title="Email/SĐT hoặc mật khẩu không đúng">
-          Kiểm tra lại thông tin đăng nhập.
+          Kiểm tra lại thông tin đăng nhập. Nhập sai 5 lần liên tiếp, tài khoản sẽ bị khóa 15 phút.
         </Alert>
       )}
-      {error === 'inactive' && (
+      {error?.kind === 'inactive' && (
         <Alert tone="warning" className="mt-6" title="Tài khoản đã ngừng hoạt động">
-          Liên hệ chủ tiệm để được kích hoạt lại.
+          Liên hệ Quản trị hệ thống để được kích hoạt lại.
+        </Alert>
+      )}
+      {error?.kind === 'locked' && (
+        <Alert tone="warning" className="mt-6" title="Tài khoản tạm khóa">
+          {error.message}
+        </Alert>
+      )}
+      {error?.kind === 'other' && (
+        <Alert tone="danger" className="mt-6" title="Không đăng nhập được">
+          {error.message}
         </Alert>
       )}
 
@@ -107,7 +114,7 @@ export default function Login() {
       <div className="mt-8">
         <div className="flex items-center gap-3 mb-3">
           <span className="h-px flex-1 bg-line" />
-          <span className="flex items-center gap-1 text-xs font-medium text-ink-muted"><Zap className="size-3.5" /> Đăng nhập nhanh (tài khoản demo)</span>
+          <span className="flex items-center gap-1 text-xs font-medium text-ink-muted"><Zap className="size-3.5" /> Đăng nhập nhanh (tài khoản mẫu)</span>
           <span className="h-px flex-1 bg-line" />
         </div>
         <ul className="space-y-2">
@@ -125,14 +132,14 @@ export default function Login() {
                     <span className="text-sm font-semibold truncate">{acc.name}</span>
                     <span className="text-[11px] rounded-full bg-canvas px-2 py-0.5 text-ink-muted shrink-0">{ROLES[acc.role].label}</span>
                   </span>
-                  <span className="block text-xs text-ink-subtle num truncate">{acc.email}</span>
+                  <span className="block text-xs text-ink-subtle num truncate">{acc.phone} · {acc.email}</span>
                 </span>
                 <ChevronRight className="size-4 text-ink-subtle shrink-0" />
               </button>
             </li>
           ))}
         </ul>
-        <p className="text-[11px] text-ink-subtle mt-2">Hoặc nhập email/SĐT ở trên với mật khẩu bất kỳ từ 6 ký tự (VD: <span className="num">{DEMO_PASSWORD}</span>).</p>
+        <p className="text-[11px] text-ink-subtle mt-2">Mật khẩu chung của tài khoản mẫu: <span className="num">{DEMO_PASSWORD}</span></p>
       </div>
 
     </div>
