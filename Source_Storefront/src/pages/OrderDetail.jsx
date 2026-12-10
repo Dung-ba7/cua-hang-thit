@@ -8,7 +8,7 @@ import { useOrders, findOrder, orderSubtotal, orderTotal, canCancel, cancelOrder
 import { useCustomer } from '@/lib/session'
 import { addToCart } from '@/lib/cart'
 import { money, date, dateTime, normalizePhone, isPhone } from '@/lib/format'
-import { productOf, lineLabel, lineAmount, store } from '@/mocks/catalog'
+import { productOf, lineLabel, lineAmount, store } from '@/lib/catalog'
 import { ORDER_STATUS, ORDER_STEPS } from '@/mocks/customers'
 import { PAY_METHODS } from '@/mocks/shop'
 

@@ -4,7 +4,7 @@ import { Flame, SearchX, ArrowRight, X } from 'lucide-react'
 import { Button, EmptyState, Select, clsx } from '@/components/ui'
 import { ProductCard } from '@/components/shop'
 import { useAvailability } from '@/lib/availability'
-import { categories, categoryOf, visibleProducts, productOf, fromPrice, PRODUCT_INFO, TYPE_LABEL } from '@/mocks/catalog'
+import { categories, categoryOf, visibleProducts, productOf, fromPrice, PRODUCT_INFO, TYPE_LABEL } from '@/lib/catalog'
 
 const SORTS = [
   { id: 'noi-bat', label: 'Nổi bật' },

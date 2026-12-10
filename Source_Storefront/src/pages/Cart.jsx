@@ -5,9 +5,8 @@ import { Badge, Button, Card, EmptyState, Notice, Price, ProductImage, QtySteppe
 import { StorageTag } from '@/components/shop'
 import { useCart, setQty, removeLine, cartTotals, cartCount } from '@/lib/cart'
 import { useAvailability } from '@/lib/availability'
-import { daysLeft } from '@/lib/clock'
 import { money, expiryLabel } from '@/lib/format'
-import { productOf, lineLabel, unitPrice, lineAmount, lineBaseAmount } from '@/mocks/catalog'
+import { productOf, lineLabel, unitPrice, lineAmount, lineBaseAmount } from '@/lib/catalog'
 import { FREE_SHIP_FROM } from '@/mocks/shop'
 
 const productLink = (line) => `/san-pham/${line.productId}${line.deal ? `?gia-tot=${line.deal.pct}` : ''}`
@@ -24,7 +23,8 @@ function CartLine({ line, lines, av }) {
   const others = lines.filter((l) => l.key !== line.key)
   const max = av.maxQty(line, others)
   const over = line.qty > max
-  const left = line.deal ? daysLeft(line.deal.expiry) : null
+  const offer = line.deal ? av.dealOf(line.productId, line.deal.pct) : null
+  const left = offer?.expiry === line.deal?.expiry ? offer?.daysLeft ?? -1 : -1
   const base = line.deal ? unitPrice({ ...line, deal: undefined }) : undefined
 
   return (
@@ -49,7 +49,7 @@ function CartLine({ line, lines, av }) {
           {line.deal && <Badge tone="deal"><Flame className="size-3" /> Giá tốt −{line.deal.pct}%</Badge>}
           {line.deal && (
             <span className={clsx('inline-flex items-center gap-1 text-xs font-medium', left <= 0 ? 'text-danger' : 'text-warning')}>
-              <Clock3 className="size-3.5" /> {left < 0 ? 'Đã quá hạn bán' : expiryLabel(line.deal.expiry, left)}
+              <Clock3 className="size-3.5" /> {left < 0 ? 'Ưu đãi cần chọn lại' : expiryLabel(line.deal.expiry, left)}
             </span>
           )}
           {!line.deal && p && <StorageTag storage={p.storage} />}
@@ -67,7 +67,8 @@ function CartLine({ line, lines, av }) {
 
         {over && (
           <p className="text-xs font-medium text-danger">
-            {max <= 0 ? 'Sản phẩm này hiện đã hết — vui lòng xóa khỏi giỏ.' : `Chỉ còn đủ cho ${max} — vui lòng giảm số lượng.`}
+            {!p ? 'Dòng giỏ cũ không còn trong danh mục hiện tại — vui lòng xóa và chọn lại sản phẩm.'
+              : max <= 0 ? 'Lựa chọn đã hết hoặc ưu đãi đã thay đổi — vui lòng chọn lại sản phẩm.' : `Chỉ còn đủ cho ${max} — vui lòng giảm số lượng.`}
           </p>
         )}
       </div>

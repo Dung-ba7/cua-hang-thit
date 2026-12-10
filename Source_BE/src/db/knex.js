@@ -18,7 +18,9 @@ export const knex = knexFactory({
       encrypt: db.encrypt,
       trustServerCertificate: true, // SQL Server cài trên máy dùng chứng chỉ tự ký
       useUTC: false, // database lưu giờ Việt Nam (SYSDATETIME), đọc ra giữ nguyên giờ
+      connectTimeout: 30000,
+      requestTimeout: 60000,
     },
   },
-  pool: { min: 0, max: 10 },
+  pool: { min: 0, max: 6, idleTimeoutMillis: 30000 },
 })

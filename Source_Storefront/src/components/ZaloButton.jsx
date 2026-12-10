@@ -1,5 +1,5 @@
 // Nút chat Zalo nổi ở góc phải dưới, có vòng sáng lan ra kiểu radar.
-import { store } from '@/mocks/catalog'
+import { store } from '@/lib/catalog'
 
 export default function ZaloButton() {
   return (

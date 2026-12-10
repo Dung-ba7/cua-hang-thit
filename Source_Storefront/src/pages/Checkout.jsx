@@ -9,7 +9,7 @@ import { placeOrder } from '@/lib/orders'
 import { useCustomer, saveAddress, defaultAddress } from '@/lib/session'
 import { nowDate, todayIso, addDays } from '@/lib/clock'
 import { money, dayMonth, isPhone, normalizePhone } from '@/lib/format'
-import { productOf, lineLabel, lineAmount, store } from '@/mocks/catalog'
+import { productOf, lineLabel, lineAmount, store } from '@/lib/catalog'
 import { ZONES, SLOTS, LEAD_MINUTES, FULL_SLOTS, PAY_METHODS, PROMO_CODES, FREE_SHIP_FROM } from '@/mocks/shop'
 
 const PAY_ICONS = { cod: Banknote, vietqr: QrCode }

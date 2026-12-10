@@ -7,7 +7,7 @@ import { StatusBadge } from '@/components/shop'
 import { useOrders, ordersOf, orderTotal } from '@/lib/orders'
 import { useCustomer, logout, updateProfile, saveAddress, deleteAddress, setDefaultAddress } from '@/lib/session'
 import { money, dateTime, dayMonth, normalizePhone, isPhone } from '@/lib/format'
-import { productOf } from '@/mocks/catalog'
+import { productOf } from '@/lib/catalog'
 import { ZONES } from '@/mocks/shop'
 
 const TABS = [
@@ -155,7 +155,7 @@ function AddressModal({ initial, me, onClose }) {
 
 function AddressesTab({ me }) {
   const toast = useToast()
-  const [editing, setEditing] = useState(null) // null | {} (thêm) | địa chỉ
+  const [editing, setEditing] = useState(null)
   const [removing, setRemoving] = useState(null)
   return (
     <div className="space-y-3">
