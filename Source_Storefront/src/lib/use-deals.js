@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { get } from './api'
+import { api } from './api'
 import { catalogStore } from './catalog'
 import { useStore } from './store'
 
@@ -9,7 +9,7 @@ function fetchDeals(dm, { force = false } = {}) {
   const key = dm ?? ''
   if (!force && inFlight.has(key)) return inFlight.get(key)
   const path = `/catalog/deals${key ? `?dm=${encodeURIComponent(key)}` : ''}`
-  const promise = get(path).finally(() => {
+  const promise = api.get(path).finally(() => {
     if (inFlight.get(key) === promise) inFlight.delete(key)
   })
   inFlight.set(key, promise)

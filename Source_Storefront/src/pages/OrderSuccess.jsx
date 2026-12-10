@@ -7,7 +7,8 @@ import { PaymentBadge, StatusBadge } from '@/components/shop'
 import { useOrders, orderTotal, orderSubtotal, markPaid } from '@/lib/orders'
 import { useCustomer } from '@/lib/session'
 import { money, dayMonth, normalizePhone } from '@/lib/format'
-import { lineLabel, lineAmount, productOf, store } from '@/lib/catalog'
+import { lineLabel, lineAmount, productOf } from '@/lib/catalog'
+import { store } from '@/mocks/catalog'
 import { BANK, PAY_METHODS } from '@/mocks/shop'
 
 const fmtPhone = (p) => normalizePhone(p).replace(/^(\d{4})(\d{3})(\d+)$/, '$1 $2 $3')

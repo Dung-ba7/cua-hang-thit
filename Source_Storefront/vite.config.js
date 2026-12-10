@@ -9,8 +9,9 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     server: {
+      host: true,
       port: 5174,
-      // Storefront gọi "/api/..." → chuyển tiếp sang Source_BE (mặc định http://localhost:4000)
+      strictPort: true,
       proxy: { '/api': { target: env.VITE_API_TARGET || 'http://localhost:4000', changeOrigin: true } },
     },
   }

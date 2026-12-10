@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5174",
+    "dev": "node ../scripts/dev.mjs --storefront",
+    "dev:only": "vite --port 5174",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview --port 5174"
