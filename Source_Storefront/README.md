@@ -1,6 +1,6 @@
 # FreshMeat — Storefront (khách hàng)
 
-Website bán hàng cho khách của FreshMeat Quận 3: xem sản phẩm, mua hàng "giá tốt" (cận hạn), giỏ hàng, đặt hàng, thanh toán, theo dõi đơn. Dữ liệu mẫu, chưa nối backend — giỏ hàng, đơn và tài khoản lưu trong `localStorage` của trình duyệt.
+Website bán hàng cho khách của FreshMeat Hòa Lạc: xem sản phẩm, mua hàng "giá tốt" (cận hạn), giỏ hàng, đặt hàng, thanh toán, theo dõi đơn. Dữ liệu mẫu, chưa nối backend — giỏ hàng, đơn và tài khoản lưu trong `localStorage` của trình duyệt.
 
 Back-office (quản trị, nhân viên, shipper) là project riêng ở `../web`. Hai project dùng chung bộ màu và cùng dữ liệu mẫu (sản phẩm, kiểu bảo quản, đơn của khách mẫu), "bây giờ" của demo đều là 09:30 ngày 03/12/2026.
 

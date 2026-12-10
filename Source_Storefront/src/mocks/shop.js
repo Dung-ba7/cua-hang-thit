@@ -1,13 +1,13 @@
 // Cấu hình bán hàng phía khách (chưa nối backend): khu vực giao, khung giờ, thanh toán, mã giảm giá, chính sách.
 
-/** Khu vực giao & phí. Ngoài danh sách = ngoài vùng phục vụ (bán kính ~5 km quanh Q.3). */
+/** Khu vực giao & phí. Ngoài danh sách = ngoài vùng phục vụ (bán kính ~5 km quanh Hòa Lạc). */
 export const ZONES = [
-  { id: 'q3', name: 'Quận 3', fee: 15000, eta: '45–60 phút' },
-  { id: 'q1', name: 'Quận 1', fee: 20000, eta: '60 phút' },
-  { id: 'q10', name: 'Quận 10', fee: 20000, eta: '60 phút' },
-  { id: 'pn', name: 'Phú Nhuận', fee: 20000, eta: '60 phút' },
-  { id: 'bt', name: 'Bình Thạnh', fee: 30000, eta: '60–90 phút' },
-  { id: 'tb', name: 'Tân Bình', fee: 30000, eta: '60–90 phút' },
+  { id: 'hl', name: 'Thạch Hòa', fee: 15000, eta: '45–60 phút' },
+  { id: 'tx', name: 'Tân Xã', fee: 20000, eta: '60 phút' },
+  { id: 'cnc', name: 'Khu CNC Hòa Lạc', fee: 20000, eta: '60 phút' },
+  { id: 'by', name: 'Bình Yên', fee: 20000, eta: '60 phút' },
+  { id: 'hb', name: 'Hạ Bằng', fee: 30000, eta: '60–90 phút' },
+  { id: 'pc', name: 'Phú Cát', fee: 30000, eta: '60–90 phút' },
 ]
 /** Miễn phí giao cho đơn từ mức này (trước giảm giá) */
 export const FREE_SHIP_FROM = 500000
@@ -43,7 +43,7 @@ export const PROMO_CODES = [
 ]
 
 export const POLICIES = [
-  { id: 'giao-hang', title: 'Giao hàng', items: ['Giao trong ngày theo khung giờ bạn chọn, khu vực Q.3 và lân cận (~5 km).', 'Phí giao 15.000–30.000 ₫ theo khu vực; miễn phí cho đơn từ 500.000 ₫.', 'Thịt được đóng túi kín, kèm đá gel giữ lạnh trong suốt quãng đường.'] },
+  { id: 'giao-hang', title: 'Giao hàng', items: ['Giao trong ngày theo khung giờ bạn chọn, khu vực Hòa Lạc và lân cận (~5 km).', 'Phí giao 15.000–30.000 ₫ theo khu vực; miễn phí cho đơn từ 500.000 ₫.', 'Thịt được đóng túi kín, kèm đá gel giữ lạnh trong suốt quãng đường.'] },
   { id: 'doi-tra', title: 'Đổi trả', items: ['Nhận đổi / hoàn tiền trong 24 giờ nếu thịt có mùi lạ, đổi màu hoặc sai quy cách.', 'Chụp ảnh sản phẩm và gửi qua Zalo hoặc hotline để được xử lý nhanh.', 'Hàng “giá tốt” (cận hạn) vẫn được đổi trả nếu đã quá hạn hoặc hư hỏng khi nhận.'] },
   { id: 'huy-don', title: 'Hủy đơn', items: ['Hủy miễn phí khi đơn chưa được cửa hàng xác nhận.', 'Đơn đã cắt / sơ chế theo yêu cầu: thu phí 30% giá trị dòng đã sơ chế.', 'Đơn đang giao không hủy được — xử lý như đổi trả.'] },
   { id: 'gia-tot', title: 'Hàng giá tốt', items: ['Là hàng sắp tới hạn sử dụng, vẫn đảm bảo chất lượng, được giảm 15–40%.', 'Hạn sử dụng ghi rõ trên từng sản phẩm — nên chế biến trong ngày.', 'Mã giảm giá không áp dụng cho hàng giá tốt.'] },
