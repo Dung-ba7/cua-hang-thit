@@ -280,7 +280,7 @@ function Detail({ product: p, initialPct }) {
         </Card>
         <Card className="space-y-2 p-5 text-sm text-ink-muted">
           <p className="font-semibold text-ink">Giao hàng & đổi trả</p>
-          <p className="flex gap-2"><Truck className="mt-0.5 size-4 shrink-0 text-primary" /> Giao trong ngày 45–90 phút quanh Hòa Lạc, đóng túi kín kèm đá gel. Miễn phí giao cho đơn từ {money(FREE_SHIP_FROM)}.</p>
+          <p className="flex gap-2"><Truck className="mt-0.5 size-4 shrink-0 text-primary" /> Giao trong ngày 45–90 phút quanh Q.3, đóng túi kín kèm đá gel. Miễn phí giao cho đơn từ {money(FREE_SHIP_FROM)}.</p>
           <p className="flex gap-2"><RotateCcw className="mt-0.5 size-4 shrink-0 text-primary" /> Đổi / hoàn tiền trong 24 giờ nếu thịt có mùi lạ, đổi màu hoặc sai quy cách.</p>
           <Link to="/chinh-sach" className="inline-block font-medium text-primary hover:underline">Xem chính sách</Link>
         </Card>
