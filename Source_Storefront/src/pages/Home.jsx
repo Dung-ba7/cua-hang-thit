@@ -1,12 +1,15 @@
 // Trang chủ cửa hàng: giới thiệu, danh mục, giá tốt hôm nay, bán chạy, set lẩu, cách đặt hàng, khu vực giao.
+// Lấy dữ liệu thật từ GET /api/storefront/home; tự fallback dữ liệu mẫu khi API chưa sẵn sàng.
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Sunrise, Scissors, Truck, RotateCcw, ArrowRight, Flame, ShoppingBag, CalendarClock, PackageCheck, MapPin, Clock3, Store } from 'lucide-react'
 import { Button, Card, SectionTitle } from '@/components/ui'
 import { ProductCard, DealCard } from '@/components/shop'
+import { api } from '@/lib/api'
 import { useAvailability } from '@/lib/availability'
 import { money } from '@/lib/format'
-import { categories, visibleProducts, PRODUCT_INFO, store } from '@/mocks/catalog'
-import { ZONES, FREE_SHIP_FROM } from '@/mocks/shop'
+import { categories as mockCategories, products as mockProducts, visibleProducts, PRODUCT_INFO, store as mockStore } from '@/mocks/catalog'
+import { ZONES as MOCK_ZONES, FREE_SHIP_FROM as MOCK_FREE_SHIP } from '@/mocks/shop'
 
 const TRUST = [
   { icon: Sunrise, title: 'Nhập mỗi sáng', text: 'Thịt về lúc 5 giờ sáng từ trang trại đối tác, không bán hàng tồn qua đêm.' },
@@ -21,20 +24,89 @@ const STEPS = [
   { icon: PackageCheck, title: 'Nhận thịt tươi tận nhà', text: 'Cửa hàng cắt, đóng gói giữ lạnh và giao đúng khung giờ đã hẹn.' },
 ]
 
+const CATEGORY_ICON_BY_CODE = Object.fromEntries(mockCategories.map((c) => [c.id, c.icon]))
+const MOCK_BY_SKU = Object.fromEntries(mockProducts.map((p) => [p.sku, p]))
+
+function enrichProduct(p) {
+  const mock = MOCK_BY_SKU[p.sku]
+  const id = mock?.id ?? String(p.dbId)
+  return {
+    ...p,
+    id,
+    image: p.imageUrl ?? mock?.image ?? '🥩',
+    tag: PRODUCT_INFO[id]?.tags?.[0],
+  }
+}
+
 export default function Home() {
   const av = useAvailability()
+  const [remote, setRemote] = useState(null)
 
-  const deals = [...av.deals].sort((a, b) => a.daysLeft - b.daysLeft || b.pct - a.pct)
+  useEffect(() => {
+    let active = true
+    api
+      .get('/storefront/home')
+      .then((data) => {
+        if (active) setRemote(data)
+      })
+      .catch(() => {
+        /* Giữ fallback dữ liệu mẫu nếu BE chưa chạy */
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
-  const isBest = (p) => PRODUCT_INFO[p.id]?.tags?.includes('Bán chạy')
-  const nonCombo = visibleProducts.filter((p) => p.type !== 'combo')
-  const best = [
-    ...nonCombo.filter(isBest),
-    ...nonCombo
-      .filter((p) => !isBest(p) && p.status === 'selling')
-      .sort((a, b) => (av.stockState(a) === 'out') - (av.stockState(b) === 'out')),
-  ].slice(0, 8)
-  const combos = visibleProducts.filter((p) => p.type === 'combo')
+  const fallback = useMemo(() => {
+    const deals = [...av.deals].sort((a, b) => a.daysLeft - b.daysLeft || b.pct - a.pct)
+    const isBest = (p) => PRODUCT_INFO[p.id]?.tags?.includes('Bán chạy')
+    const nonCombo = visibleProducts.filter((p) => p.type !== 'combo')
+    const best = [
+      ...nonCombo.filter(isBest),
+      ...nonCombo
+        .filter((p) => !isBest(p) && p.status === 'selling')
+        .sort((a, b) => (av.stockState(a) === 'out') - (av.stockState(b) === 'out')),
+    ].slice(0, 8)
+    const combos = visibleProducts.filter((p) => p.type === 'combo')
+    const categories = mockCategories.map((c) => ({
+      ...c,
+      productCount: visibleProducts.filter((p) => p.category === c.id).length,
+    }))
+    return {
+      store: mockStore,
+      freeShipFrom: MOCK_FREE_SHIP,
+      categories,
+      deals,
+      best,
+      combos,
+      zones: MOCK_ZONES,
+    }
+  }, [av])
+
+  const data = useMemo(() => {
+    if (!remote) return fallback
+    return {
+      store: remote.store ?? mockStore,
+      freeShipFrom: remote.freeShipFrom ?? MOCK_FREE_SHIP,
+      categories: (remote.categories ?? []).map((c) => ({
+        ...c,
+        icon: CATEGORY_ICON_BY_CODE[c.id] ?? '🥩',
+      })),
+      deals: (remote.deals ?? []).map((d) => {
+        const product = d.product ? enrichProduct(d.product) : undefined
+        return {
+          ...d,
+          productId: product?.id ?? String(d.productId),
+          product,
+        }
+      }),
+      best: (remote.best ?? []).map(enrichProduct),
+      combos: (remote.combos ?? []).map(enrichProduct),
+      zones: remote.zones ?? MOCK_ZONES,
+    }
+  }, [remote, fallback])
+
+  const { store, freeShipFrom, categories, deals, best, combos, zones } = data
 
   return (
     <div>
@@ -57,7 +129,7 @@ export default function Home() {
                 <Flame className="size-4" /> Giá tốt hôm nay
               </Button>
             </div>
-            <p className="mt-4 text-sm text-ink-subtle">Miễn phí giao cho đơn từ {money(FREE_SHIP_FROM)} · Mở cửa {store.hours}</p>
+            <p className="mt-4 text-sm text-ink-subtle">Miễn phí giao cho đơn từ {money(freeShipFrom)} · Mở cửa {store.hours}</p>
           </div>
           <div className="relative mx-auto aspect-square w-full max-w-sm" aria-hidden>
             <div className="absolute inset-4 rounded-full bg-gradient-to-br from-rose-100 via-orange-50 to-amber-100" />
@@ -92,17 +164,14 @@ export default function Home() {
         <section>
           <SectionTitle title="Danh mục" subtitle="Chọn nhanh theo loại thịt" />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-            {categories.map((c) => {
-              const count = visibleProducts.filter((p) => p.category === c.id).length
-              return (
-                <Link key={c.id} to={`/san-pham?dm=${c.id}`}
-                  className="flex flex-col items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-4 text-center shadow-card transition hover:border-primary/40 hover:shadow-pop">
-                  <span className="text-4xl" aria-hidden>{c.icon}</span>
-                  <span className="text-sm font-semibold text-ink">{c.name}</span>
-                  <span className="text-xs text-ink-subtle">{count} sản phẩm</span>
-                </Link>
-              )
-            })}
+            {categories.map((c) => (
+              <Link key={c.id} to={`/san-pham?dm=${c.id}`}
+                className="flex flex-col items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-4 text-center shadow-card transition hover:border-primary/40 hover:shadow-pop">
+                <span className="text-4xl" aria-hidden>{c.icon}</span>
+                <span className="text-sm font-semibold text-ink">{c.name}</span>
+                <span className="text-xs text-ink-subtle">{c.productCount} sản phẩm</span>
+              </Link>
+            ))}
           </div>
         </section>
 
@@ -173,7 +242,7 @@ export default function Home() {
           <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
             <Card className="overflow-hidden">
               <ul className="divide-y divide-line">
-                {ZONES.map((z) => (
+                {zones.map((z) => (
                   <li key={z.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                     <span className="inline-flex items-center gap-2 font-medium text-ink"><MapPin className="size-4 text-primary" /> {z.name}</span>
                     <span className="flex items-center gap-4 text-ink-muted">
@@ -184,7 +253,7 @@ export default function Home() {
                 ))}
               </ul>
               <p className="border-t border-line bg-fresh-soft px-4 py-3 text-sm font-medium text-fresh">
-                Miễn phí giao cho đơn từ {money(FREE_SHIP_FROM)}.
+                Miễn phí giao cho đơn từ {money(freeShipFrom)}.
               </p>
             </Card>
             <Card className="space-y-3 p-5 text-sm">

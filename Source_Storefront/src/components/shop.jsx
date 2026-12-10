@@ -31,11 +31,14 @@ export function ProductCard({ product: p }) {
   const av = useAvailability()
   const cart = useCart()
   const toast = useToast()
-  const state = av.stockState(p)
-  const canAdd = p.type !== 'cut' && av.maxQty({ productId: p.id, qty: 1 }, cart) > 0
-  const deals = av.dealsOf(p.id)
-  const tag = PRODUCT_INFO[p.id]?.tags?.[0]
-  const saving = p.type === 'combo' ? comboRetail(p) - p.price : 0
+  const state = p.stockState ?? av.stockState(p)
+  const inCartRegular = cart.filter((l) => l.productId === p.id && !l.deal).reduce((s, l) => s + l.qty, 0)
+  const canAdd = p.type !== 'cut' && (p.sellableQty != null ? state !== 'out' && inCartRegular < p.sellableQty : av.maxQty({ productId: p.id, qty: 1 }, cart) > 0)
+  const deals = p.deals ?? av.dealsOf(p.id)
+  const tag = p.tag ?? PRODUCT_INFO[p.id]?.tags?.[0]
+  const basePrice = p.fromPrice ?? fromPrice(p)
+  const retail = p.comboRetail ?? (p.type === 'combo' ? comboRetail(p) : undefined)
+  const saving = p.type === 'combo' && retail ? retail - p.price : 0
   const quickAdd = () => {
     if (!canAdd) return toast({ title: 'Giỏ đã có tối đa số lượng còn lại', description: p.name, tone: 'danger' })
     addToCart({ productId: p.id, qty: 1 })
@@ -63,7 +66,7 @@ export function ProductCard({ product: p }) {
           {p.type === 'combo' && `${p.serves} người${saving > 0 ? ` · tiết kiệm ${Math.round(saving / 1000)}k` : ''}`}
         </p>
         <div className="mt-auto flex items-end justify-between gap-2 pt-1">
-          <Price amount={fromPrice(p)} base={p.type === 'combo' ? comboRetail(p) : undefined} prefix={p.type === 'cut' ? 'từ' : undefined} />
+          <Price amount={basePrice} base={p.type === 'combo' ? retail : undefined} prefix={p.type === 'cut' ? 'từ' : undefined} />
           {p.type === 'cut' ? (
             state === 'out' ? <Button size="sm" variant="soft" disabled>Tạm hết</Button> : <Button size="sm" variant="soft" to={`/san-pham/${p.id}`}>Chọn</Button>
           ) : (
@@ -79,13 +82,15 @@ export function ProductCard({ product: p }) {
 
 /** Thẻ hàng giá tốt (cận hạn) — một suất = sản phẩm × mức giảm */
 export function DealCard({ deal: d }) {
-  const p = productOf(d.productId)
+  const p = d.product ?? productOf(d.productId)
   const toast = useToast()
   const av = useAvailability()
   const cart = useCart()
   if (!p) return null
-  const canAdd = av.maxQty({ productId: p.id, qty: 1, deal: { pct: d.pct, expiry: d.expiry } }, cart) > 0
-  const base = fromPrice(p)
+  const inCartDeal = cart.filter((l) => l.productId === p.id && l.deal?.pct === d.pct).reduce((s, l) => s + l.qty, 0)
+  const canAdd = d.product ? p.type !== 'cut' && inCartDeal < d.qty : av.maxQty({ productId: p.id, qty: 1, deal: { pct: d.pct, expiry: d.expiry } }, cart) > 0
+  const base = d.basePrice ?? fromPrice(p)
+  const discounted = d.dealPrice ?? dealPrice(base, d.pct)
   const add = () => {
     if (!canAdd) return toast({ title: 'Giỏ đã có tối đa số lượng còn lại', description: `${p.name} −${d.pct}%`, tone: 'danger' })
     addToCart({ productId: p.id, qty: 1, deal: { pct: d.pct, expiry: d.expiry } })
@@ -104,7 +109,7 @@ export function DealCard({ deal: d }) {
         </p>
         <p className="text-xs text-ink-subtle">Còn {stockText(p, d.qty, UNIT_NAMES[p.unit])}</p>
         <div className="mt-auto flex items-end justify-between gap-2 pt-1">
-          <Price amount={dealPrice(base, d.pct)} base={base} prefix={p.type === 'cut' ? 'từ' : undefined} />
+          <Price amount={discounted} base={base} prefix={p.type === 'cut' ? 'từ' : undefined} />
           {p.type === 'cut' ? (
             <Button size="sm" variant="soft" to={`/san-pham/${p.id}?gia-tot=${d.pct}`}>Chọn</Button>
           ) : (
