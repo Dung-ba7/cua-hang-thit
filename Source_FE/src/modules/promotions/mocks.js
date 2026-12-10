@@ -44,7 +44,7 @@ export const promotions = [
     stack: 'shipping', priority: 3, status: 'running', createdBy: 'Trần Văn Phúc',
   },
   {
-    id: 'KM-004', name: 'Freeship nội quận 3', code: 'FREESHIPQ3', type: 'shipping', valueType: 'shipping_free', value: 100, maxDiscount: 20000,
+    id: 'KM-004', name: 'Freeship khu vực Hòa Lạc', code: 'FREESHIPHL', type: 'shipping', valueType: 'shipping_free', value: 100, maxDiscount: 20000,
     minOrder: 300000, products: [], categories: [], channels: ['web', 'social'], groups: [],
     start: '2026-11-01T00:00', end: '2027-01-31T23:59', usageLimit: 1000, perCustomer: 10, used: 612, usedToday: 18, discountTotal: 9180000,
     stack: 'all', priority: 5, status: 'running', createdBy: 'Trần Văn Phúc',

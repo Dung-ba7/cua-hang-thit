@@ -11,7 +11,7 @@ import { ZONES, FREE_SHIP_FROM } from '@/mocks/shop'
 const TRUST = [
   { icon: Sunrise, title: 'Nhập mỗi sáng', text: 'Thịt về lúc 5 giờ sáng từ trang trại đối tác, không bán hàng tồn qua đêm.' },
   { icon: Scissors, title: 'Cắt / sơ chế theo yêu cầu', text: 'Thái lát, chặt khúc, xay… chọn ngay khi đặt, miễn phí.' },
-  { icon: Truck, title: 'Giao 45–90 phút', text: 'Đóng túi kín kèm đá gel, giao trong ngày quanh Quận 3.' },
+  { icon: Truck, title: 'Giao 45–90 phút', text: 'Đóng túi kín kèm đá gel, giao trong ngày quanh Hòa Lạc.' },
   { icon: RotateCcw, title: 'Đổi trả trong 24 giờ', text: 'Không ưng ý về chất lượng — đổi mới hoặc hoàn tiền.' },
 ]
 
@@ -49,7 +49,7 @@ export default function Home() {
               Thịt tươi mỗi sáng — <span className="text-primary">cắt theo ý bạn</span>, giao trong ngày
             </h1>
             <p className="mt-4 max-w-xl text-ink-muted sm:text-lg">
-              Heo, bò, gà nhập từ trang trại mỗi sáng. Chọn trọng lượng, cách cắt, giờ giao — cửa hàng chuẩn bị và giao tận nhà quanh Quận 3.
+              Heo, bò, gà nhập từ trang trại mỗi sáng. Chọn trọng lượng, cách cắt, giờ giao — cửa hàng chuẩn bị và giao tận nhà quanh Hòa Lạc.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Button to="/san-pham" size="lg">Mua thịt ngay <ArrowRight className="size-4" /></Button>

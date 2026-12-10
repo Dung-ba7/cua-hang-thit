@@ -3,12 +3,12 @@
 // Trọng lượng tính bằng gram, tiền bằng VND. "Hôm nay" của demo = 03/12/2026 (xem @/lib/clock).
 
 export const store = {
-  name: 'FreshMeat Quận 3',
-  address: '125 Võ Văn Tần, P.6, Q.3, TP.HCM',
-  phone: '028 3930 1122',
+  name: 'FreshMeat Hòa Lạc',
+  address: 'Km29 Đại lộ Thăng Long, Khu CNC Hòa Lạc, Thạch Thất, Hà Nội',
+  phone: '024 3930 1122',
   hotline: '0903 000 111',
   hours: '06:00 – 20:00',
-  zalo: 'zalo.me/freshmeatq3',
+  zalo: 'zalo.me/freshmeathoalac',
 }
 
 export const categories = [
