@@ -1,7 +1,7 @@
 import { ShieldCheck } from 'lucide-react'
 import { Card } from '@/components/ui'
 import { POLICIES } from '@/mocks/shop'
-import { store } from '@/mocks/catalog'
+import { store } from '@/lib/catalog'
 
 export default function Policy() {
   return (

@@ -1,39 +1,25 @@
-// Gọi API backend cho Storefront (mặc định "/api/...", Vite proxy sang Source_BE cổng 4000).
-const BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/+$/, '')
+const BASE = (import.meta.env?.VITE_API_URL ?? '/api').replace(/\/+$/, '')
 
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.message ?? 'Lỗi không xác định')
+    super(body?.message ?? 'Không tải được dữ liệu, vui lòng thử lại')
     this.status = status
     this.code = body?.code ?? status
   }
 }
 
-async function request(method, path, body) {
-  let res
+export async function get(path, { signal } = {}) {
+  let response
   try {
-    res = await fetch(`${BASE}${path}`, {
-      method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    })
-  } catch {
-    throw new ApiError(0, { code: 0, message: 'Không kết nối được máy chủ API.' })
+    response = await fetch(`${BASE}${path}`, { signal, cache: 'no-store' })
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new ApiError(0, { message: 'Không kết nối được cửa hàng. Vui lòng thử lại.' })
   }
-
-  const text = await res.text()
-  let data = null
-  try {
-    data = text ? JSON.parse(text) : null
-  } catch {
-    data = { message: text }
-  }
-
-  if (!res.ok) throw new ApiError(res.status, data)
-  return data
+  let body
+  try { body = await response.json() } catch { throw new ApiError(response.status) }
+  if (!response.ok) throw new ApiError(response.status, body)
+  return body
 }
 
-export const api = {
-  get: (path) => request('GET', path),
-  post: (path, body = {}) => request('POST', path, body),
-}
+export const api = { get }

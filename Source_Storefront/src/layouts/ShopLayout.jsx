@@ -6,7 +6,7 @@ import ZaloButton from '@/components/ZaloButton'
 import { clsx } from '@/components/ui'
 import { useCart, cartCount } from '@/lib/cart'
 import { useCustomer } from '@/lib/session'
-import { categories, store } from '@/mocks/catalog'
+import { categories, store } from '@/lib/catalog'
 import { POLICIES } from '@/mocks/shop'
 
 function SearchBox({ className }) {

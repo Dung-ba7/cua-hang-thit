@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { CheckCircle2, Info, Minus, Plus, X, AlertTriangle } from 'lucide-react'
-import { CATEGORY_STYLE } from '@/mocks/catalog'
+import { CATEGORY_STYLE } from '@/lib/catalog'
 import { money } from '@/lib/format'
 
 export { clsx }
@@ -122,9 +122,12 @@ export function Price({ amount, base, prefix, className, size = 'md' }) {
 
 /** Ảnh minh họa sản phẩm (nền gradient theo danh mục + emoji) */
 export function ProductImage({ product, className, emojiClass = 'text-6xl' }) {
+  const [failedUrl, setFailedUrl] = useState(null)
   return (
     <div className={clsx('grid place-items-center bg-gradient-to-br', CATEGORY_STYLE[product?.category] ?? 'from-stone-100 to-stone-50', className)}>
-      <span className={clsx('drop-shadow-sm select-none', emojiClass)} aria-hidden>{product?.image ?? '🥩'}</span>
+      {product?.imageUrl && product.imageUrl !== failedUrl
+        ? <img src={product.imageUrl} alt={product.name} onError={() => setFailedUrl(product.imageUrl)} className="size-full object-cover" />
+        : <span className={clsx('drop-shadow-sm select-none', emojiClass)} aria-hidden>{product?.image ?? '🥩'}</span>}
     </div>
   )
 }

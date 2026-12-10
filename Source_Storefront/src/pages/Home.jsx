@@ -8,7 +8,8 @@ import { ProductCard, DealCard } from '@/components/shop'
 import { api } from '@/lib/api'
 import { useAvailability } from '@/lib/availability'
 import { money } from '@/lib/format'
-import { categories as mockCategories, products as mockProducts, visibleProducts, PRODUCT_INFO, store as mockStore } from '@/mocks/catalog'
+import { categories as liveCategories, visibleProducts, PRODUCT_INFO, store as liveStore } from '@/lib/catalog'
+import { categories as mockCategories, products as mockProducts } from '@/mocks/catalog'
 import { ZONES as MOCK_ZONES, FREE_SHIP_FROM as MOCK_FREE_SHIP } from '@/mocks/shop'
 
 const TRUST = [
@@ -29,12 +30,12 @@ const MOCK_BY_SKU = Object.fromEntries(mockProducts.map((p) => [p.sku, p]))
 
 function enrichProduct(p) {
   const mock = MOCK_BY_SKU[p.sku]
-  const id = mock?.id ?? String(p.dbId)
+  const id = p.dbId != null ? String(p.dbId) : mock?.id
   return {
     ...p,
     id,
     image: p.imageUrl ?? mock?.image ?? '🥩',
-    tag: PRODUCT_INFO[id]?.tags?.[0],
+    tag: PRODUCT_INFO[id]?.tags?.[0] ?? PRODUCT_INFO[mock?.id]?.tags?.[0],
   }
 }
 
@@ -68,12 +69,12 @@ export default function Home() {
         .sort((a, b) => (av.stockState(a) === 'out') - (av.stockState(b) === 'out')),
     ].slice(0, 8)
     const combos = visibleProducts.filter((p) => p.type === 'combo')
-    const categories = mockCategories.map((c) => ({
+    const categories = (liveCategories.length ? liveCategories : mockCategories).map((c) => ({
       ...c,
       productCount: visibleProducts.filter((p) => p.category === c.id).length,
     }))
     return {
-      store: mockStore,
+      store: liveStore,
       freeShipFrom: MOCK_FREE_SHIP,
       categories,
       deals,
@@ -86,7 +87,7 @@ export default function Home() {
   const data = useMemo(() => {
     if (!remote) return fallback
     return {
-      store: remote.store ?? mockStore,
+      store: remote.store ?? liveStore,
       freeShipFrom: remote.freeShipFrom ?? MOCK_FREE_SHIP,
       categories: (remote.categories ?? []).map((c) => ({
         ...c,

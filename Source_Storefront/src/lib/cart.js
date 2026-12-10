@@ -1,13 +1,13 @@
 // Giỏ hàng (lưu localStorage). Dòng giỏ cùng dạng dòng đơn: { key, productId, qty, optionId?, prep?, deal?: { pct, expiry } }.
 import { createStore, useStore } from '@/lib/store'
-import { lineAmount, lineBaseAmount, productOf } from '@/mocks/catalog'
+import { lineAmount, lineBaseAmount, productOf } from '@/lib/catalog'
 import { ZONES, FREE_SHIP_FROM, PROMO_CODES } from '@/mocks/shop'
 
 export const cartStore = createStore({ lines: [] }, { persist: 'fm.shop.cart' })
 export const useCart = () => useStore(cartStore).lines
 export const cartCount = (lines) => lines.reduce((s, l) => s + l.qty, 0)
 
-const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal ? l.deal.pct : ''].join('|')
+const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal?.pct ?? '', l.deal?.expiry ?? ''].join('|')
 
 /** Thêm dòng (gộp nếu trùng sản phẩm + quy cách + sơ chế + mức giá tốt) */
 export function addToCart(line) {
