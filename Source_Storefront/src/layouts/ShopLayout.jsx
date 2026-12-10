@@ -97,7 +97,7 @@ export default function ShopLayout() {
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <Logo />
-            <p className="text-sm text-ink-muted">Thịt tươi nhập mỗi sáng, cắt theo yêu cầu và giao trong ngày quanh Hòa Lạc.</p>
+            <p className="text-sm text-ink-muted">Thịt tươi nhập mỗi sáng, cắt theo yêu cầu và giao trong ngày quanh Quận 3.</p>
           </div>
           <div className="space-y-2 text-sm">
             <p className="font-semibold">Cửa hàng</p>
