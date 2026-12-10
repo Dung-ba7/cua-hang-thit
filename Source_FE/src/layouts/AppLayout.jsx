@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { Fragment, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, Building2, ChevronDown, ExternalLink, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
+import { Bell, Building2, ChevronDown, ExternalLink, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
 import { canAccess, visibleNav } from '@/app/navigation'
 import { useSession } from '@/lib/session'
 import { Avatar } from '@/components/ui'
@@ -176,8 +176,9 @@ export default function AppLayout() {
                   <div className="absolute right-0 mt-2 w-56 z-40 bg-surface border border-line rounded-lg shadow-pop py-1 text-sm">
                     <div className="px-4 py-2 border-b border-line">
                       <p className="font-medium truncate">{user.name}</p>
-                      <p className="text-xs text-ink-muted truncate">{user.email}</p>
+                      <p className="text-xs text-ink-muted truncate">{user.email || user.phone}</p>
                     </div>
+                    <Link to="/change-password" onClick={() => setUserOpen(false)} className="w-full flex items-center gap-2 px-4 py-2 hover:bg-surface-muted"><KeyRound className="size-4" /> Đổi mật khẩu</Link>
                     <button onClick={() => { logout(); navigate('/login', { replace: true }) }} className="w-full flex items-center gap-2 px-4 py-2 hover:bg-surface-muted text-danger"><LogOut className="size-4" /> Đăng xuất</button>
                   </div>
                 </>
