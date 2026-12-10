@@ -3,7 +3,7 @@ import { createStore, useStore } from '@/lib/store'
 import { nowIso, todayIso } from '@/lib/clock'
 import { normalizePhone } from '@/lib/format'
 import { seedOrders } from '@/mocks/customers'
-import { lineAmount, unitPrice, lineLabel } from '@/lib/catalog'
+import { lineAmount } from '@/lib/catalog'
 
 export const ordersStore = createStore({ orders: seedOrders }, { persist: 'fm.shop.orders' })
 
@@ -45,8 +45,7 @@ export function placeOrder(draft) {
   ordersStore.set((s) => {
     id = nextId(s.orders)
     const payment = draft.payMethod === 'cod' ? 'cod_pending' : 'unpaid'
-    const lines = draft.lines.map((line) => ({ ...line, unitPriceSnapshot: unitPrice(line), labelSnapshot: lineLabel(line) }))
-    const order = { ...draft, lines, id, createdAt: at, status: 'new', payment, local: true, history: [{ at, title: 'Đặt hàng thành công' }] }
+    const order = { ...draft, id, createdAt: at, status: 'new', payment, local: true, history: [{ at, title: 'Đặt hàng thành công' }] }
     return { ...s, orders: [order, ...s.orders] }
   })
   return id

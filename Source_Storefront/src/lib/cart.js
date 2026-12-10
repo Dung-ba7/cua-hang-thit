@@ -7,7 +7,7 @@ export const cartStore = createStore({ lines: [] }, { persist: 'fm.shop.cart' })
 export const useCart = () => useStore(cartStore).lines
 export const cartCount = (lines) => lines.reduce((s, l) => s + l.qty, 0)
 
-const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal?.pct ?? '', l.deal?.expiry ?? ''].join('|')
+const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal ? l.deal.pct : ''].join('|')
 
 /** Thêm dòng (gộp nếu trùng sản phẩm + quy cách + sơ chế + mức giá tốt) */
 export function addToCart(line) {

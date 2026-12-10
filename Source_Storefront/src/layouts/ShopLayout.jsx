@@ -5,8 +5,9 @@ import Logo from '@/components/Logo'
 import ZaloButton from '@/components/ZaloButton'
 import { clsx } from '@/components/ui'
 import { useCart, cartCount } from '@/lib/cart'
+import { useShopCatalog } from '@/lib/catalog'
 import { useCustomer } from '@/lib/session'
-import { categories, store } from '@/lib/catalog'
+import { moneyShort } from '@/lib/format'
 import { POLICIES } from '@/mocks/shop'
 
 function SearchBox({ className }) {
@@ -36,10 +37,12 @@ function SearchBox({ className }) {
 }
 
 export default function ShopLayout() {
+  const { store, categories } = useShopCatalog()
   const lines = useCart()
   const me = useCustomer()
   const { pathname } = useLocation()
   const count = cartCount(lines)
+  const freeFromText = moneyShort(store.freeShipFrom ?? 500000)
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
@@ -49,7 +52,7 @@ export default function ShopLayout() {
       {/* Dải thông tin */}
       <div className="bg-ink text-xs text-white/85">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-1.5">
-          <span className="inline-flex items-center gap-1.5"><Truck className="size-3.5" /> Giao trong ngày · miễn phí đơn từ 500k</span>
+          <span className="inline-flex items-center gap-1.5"><Truck className="size-3.5" /> Giao trong ngày · miễn phí đơn từ {freeFromText}</span>
           <span className="hidden items-center gap-4 sm:flex">
             <span className="inline-flex items-center gap-1.5"><Clock3 className="size-3.5" /> {store.hours}</span>
             <a href={`tel:${store.hotline.replace(/\s/g, '')}`} className="inline-flex items-center gap-1.5 hover:text-white"><Phone className="size-3.5" /> {store.hotline}</a>
@@ -116,7 +119,7 @@ export default function ShopLayout() {
             <a href={`https://${store.zalo}`} target="_blank" rel="noopener noreferrer" className="block text-ink-muted hover:text-primary">Zalo: {store.zalo}</a>
           </div>
         </div>
-        <p className="border-t border-line py-4 text-center text-xs text-ink-subtle">© 2026 {store.name} · Bản demo — dữ liệu mẫu, chưa nối backend</p>
+        <p className="border-t border-line py-4 text-center text-xs text-ink-subtle">© 2026 {store.name} · Thịt tươi cắt theo yêu cầu mỗi ngày</p>
       </footer>
 
       <ZaloButton />

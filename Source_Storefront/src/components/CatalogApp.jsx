@@ -17,9 +17,10 @@ export default function CatalogApp() {
     return () => { window.removeEventListener('focus', refresh); window.clearInterval(timer) }
   }, [pathname])
 
-  if (!state.asOf && state.status === 'error') return <EmptyState icon={PackageSearch} title="Không tải được sản phẩm"
-    description={state.error.message} action={<Button onClick={() => refreshCatalog().catch(() => {})}>Thử lại</Button>} />
-  if (!state.asOf) return <p role="status" className="p-12 text-center text-ink-muted">Đang tải sản phẩm và hàng giá tốt…</p>
+  // catalogStore của lib/catalog hiện tại dùng shape { loaded, error } (không còn asOf/status như bản cũ)
+  if (!state.loaded && state.error) return <EmptyState icon={PackageSearch} title="Không tải được sản phẩm"
+    description={String(state.error)} action={<Button onClick={() => refreshCatalog().catch(() => {})}>Thử lại</Button>} />
+  if (!state.loaded) return <p role="status" className="p-12 text-center text-ink-muted">Đang tải sản phẩm và hàng giá tốt…</p>
   return <>
     {state.error && <div role="alert" className="flex flex-wrap items-center justify-center gap-3 bg-warning-soft p-3 text-sm text-ink">
       <span>Chưa cập nhật được giá và tồn mới. Vui lòng thử lại trước khi mua.</span>
