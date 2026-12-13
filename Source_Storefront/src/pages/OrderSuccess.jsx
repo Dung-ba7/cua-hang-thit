@@ -1,11 +1,12 @@
 // Đặt hàng thành công: tóm tắt đơn + hướng dẫn thanh toán (VietQR mô phỏng / COD).
+import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { CheckCircle2, Copy, PackageSearch, ShoppingBag, Banknote, QrCode, Info, User } from 'lucide-react'
 import { Button, Card, EmptyState, Notice, useToast } from '@/components/ui'
 import { MaterialIcon } from '@/components/MaterialIcon'
 import { PaymentBadge, StatusBadge } from '@/components/shop'
-import { useOrders, orderTotal, orderSubtotal, markPaid } from '@/lib/orders'
+import { useOrders, orderTotal, orderSubtotal, markPaid, fetchOrderByCode } from '@/lib/orders'
 import { useCustomer } from '@/lib/session'
 import { money, dayMonth, normalizePhone } from '@/lib/format'
 import { lineLabel, lineAmount, productOf } from '@/lib/catalog'
@@ -58,6 +59,10 @@ export default function OrderSuccess() {
   const me = useCustomer()
   const toast = useToast()
   const order = orders.find((o) => o.id === id)
+
+  useEffect(() => {
+    if (id) fetchOrderByCode(id)
+  }, [id])
 
   if (!order) {
     return (

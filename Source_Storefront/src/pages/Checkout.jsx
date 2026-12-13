@@ -1,40 +1,35 @@
-// Thanh toán: người nhận, hình thức nhận, khung giờ, phương thức thanh toán, mã giảm giá, ghi chú → tạo đơn.
-import { useState } from 'react'
+// Thanh toán: người nhận, hình thức nhận, khung giờ, phương thức thanh toán, mã giảm giá, ghi chú → tạo đơn thật xuống SQL Server.
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { Truck, Store, MapPin, Banknote, QrCode, Flame, X, TicketPercent, Plus, ChevronRight } from 'lucide-react'
 import { Badge, Button, Card, ChoiceCard, Field, Input, Notice, Select, Textarea, clsx } from '@/components/ui'
 import { MaterialIcon } from '@/components/MaterialIcon'
-import { useCart, clearCart, cartTotals, checkPromo } from '@/lib/cart'
-import { useAvailability } from '@/lib/availability'
-import { placeOrder } from '@/lib/orders'
+import { api } from '@/lib/api'
+import { useCart, clearCart } from '@/lib/cart'
+import { toQuoteLines, useCartQuote } from '@/lib/useCartQuote'
+import { placeStorefrontOrder } from '@/lib/orders'
 import { useCustomer, saveAddress, defaultAddress } from '@/lib/session'
-import { nowDate, todayIso, addDays } from '@/lib/clock'
 import { money, dayMonth, isPhone, normalizePhone } from '@/lib/format'
 import { productOf, lineLabel, lineAmount } from '@/lib/catalog'
-import { store } from '@/mocks/catalog'
-import { ZONES, SLOTS, LEAD_MINUTES, FULL_SLOTS, PAY_METHODS, PROMO_CODES, FREE_SHIP_FROM } from '@/mocks/shop'
+import { store as fallbackStore } from '@/mocks/catalog'
+import { ZONES as FALLBACK_ZONES, SLOTS, LEAD_MINUTES, PAY_METHODS, PROMO_CODES as FALLBACK_PROMOS, FREE_SHIP_FROM } from '@/mocks/shop'
 
 const PAY_ICONS = { cod: Banknote, vietqr: QrCode }
-const zoneOf = (id) => ZONES.find((z) => z.id === id)
 
-/** 'ok' | 'past' (đã qua / quá sát giờ) | 'full' (đã kín) */
-function slotState(day, slot) {
-  if (FULL_SLOTS.includes(`${day}_${slot.id}`)) return 'full'
-  if (day === todayIso()) {
-    const now = nowDate()
-    const [h, m] = slot.start.split(':').map(Number)
-    const start = new Date(now)
-    start.setHours(h, m, 0, 0)
-    if (start.getTime() <= now.getTime() + LEAD_MINUTES * 60000) return 'past'
-  }
-  return 'ok'
+function localTodayIso() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
-const firstFree = (day) => SLOTS.find((s) => slotState(day, s) === 'ok')
-
-function initialSchedule() {
-  const today = todayIso()
-  const day = firstFree(today) ? today : addDays(today, 1)
-  return { day, slotId: firstFree(day)?.id ?? null }
+function addIsoDays(iso, n) {
+  const d = new Date(`${iso}T12:00:00`)
+  d.setDate(d.getDate() + n)
+  const p = (x) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+function hhmmToMinutes(hhmm) {
+  const [h, m] = String(hhmm ?? '00:00').split(':').map(Number)
+  return h * 60 + (m || 0)
 }
 
 function Section({ id, step, title, children, className }) {
@@ -53,10 +48,13 @@ const ErrorText = ({ children }) => (children ? <p className="mt-2 text-xs text-
 
 export default function Checkout() {
   const lines = useCart()
-  const av = useAvailability()
+  const { quote, loading: quoteLoading, error: quoteError } = useCartQuote(lines)
   const me = useCustomer()
 
+  const [meta, setMeta] = useState(null)
   const [placedId, setPlacedId] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
   const [name, setName] = useState(() => me?.name || defaultAddress(me)?.receiver || '')
   const [phone, setPhone] = useState(() => me?.phone || defaultAddress(me)?.phone || '')
   const [fulfillment, setFulfillment] = useState('delivery')
@@ -64,7 +62,7 @@ export default function Checkout() {
   const [street, setStreet] = useState('')
   const [zoneId, setZoneId] = useState('')
   const [saveNew, setSaveNew] = useState(true)
-  const [schedule, setSchedule] = useState(initialSchedule)
+  const [schedule, setSchedule] = useState(() => ({ day: localTodayIso(), slotId: null }))
   const [payMethod, setPayMethod] = useState('cod')
   const [promoInput, setPromoInput] = useState('')
   const [promoCode, setPromoCode] = useState(null)
@@ -73,21 +71,125 @@ export default function Checkout() {
   const [consent, setConsent] = useState(false)
   const [tried, setTried] = useState(false)
 
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get('/storefront/orders/checkout-meta')
+      .then((data) => {
+        if (!cancelled) setMeta(data)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const today = meta?.today ?? localTodayIso()
+  const tomorrow = meta?.tomorrow ?? addIsoDays(today, 1)
+  const nowMinutes = useMemo(() => {
+    if (meta?.nowTime) return hhmmToMinutes(meta.nowTime)
+    const d = new Date()
+    return d.getHours() * 60 + d.getMinutes()
+  }, [meta?.nowTime])
+  const cutoffMinutes = hhmmToMinutes(meta?.store?.sameDayCutoff ?? '15:00')
+  const leadMinutes = meta?.store?.minLeadMinutes ?? LEAD_MINUTES
+  const fullSlots = meta?.fullSlots ?? []
+  const zones = meta?.zones?.length ? meta.zones : FALLBACK_ZONES
+  const promos = meta?.promos ?? FALLBACK_PROMOS
+  const freeShipFrom = meta?.store?.freeShipFrom ?? quote?.totals?.freeShipFrom ?? FREE_SHIP_FROM
+  const storeInfo = meta?.store ? { ...fallbackStore, ...meta.store } : fallbackStore
+
+  const slotState = (day, s) => {
+    if (fullSlots.includes(`${day}_${s.id}`)) return 'full'
+    if (day === today) {
+      if (nowMinutes > cutoffMinutes) return 'past'
+      if (hhmmToMinutes(s.start) < nowMinutes + leadMinutes) return 'past'
+    }
+    return 'ok'
+  }
+  const firstFree = (day) => SLOTS.find((s) => slotState(day, s) === 'ok')
+  const todayOpen = Boolean(firstFree(today))
+
+  // Khi meta từ server về, tự chọn ngày và khung giờ hợp lệ đầu tiên
+  useEffect(() => {
+    setSchedule((prev) => {
+      const validDay = prev.day === today && !todayOpen ? tomorrow : (prev.day === today || prev.day === tomorrow ? prev.day : (todayOpen ? today : tomorrow))
+      const curSlot = SLOTS.find((x) => x.id === prev.slotId)
+      const validSlot = curSlot && slotState(validDay, curSlot) === 'ok' ? curSlot.id : (firstFree(validDay)?.id ?? null)
+      if (prev.day === validDay && prev.slotId === validSlot) return prev
+      return { day: validDay, slotId: validSlot }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today, tomorrow, todayOpen, meta])
+
   if (placedId) return <Navigate to={`/dat-hang-thanh-cong/${placedId}`} replace />
   if (!lines.length) return <Navigate to="/gio-hang" replace />
+
+  const zoneOf = (id) => {
+    if (!id) return undefined
+    const direct = zones.find((z) => String(z.id) === String(id) || String(z.zoneId) === String(id))
+    if (direct) return direct
+    const legacyCode = { hl: 'Z1', tx: 'Z1', cnc: 'Z1', by: 'Z2', hb: 'Z2', pc: 'Z2' }[String(id).toLowerCase()]
+    return legacyCode ? zones.find((z) => z.id === legacyCode) : undefined
+  }
 
   const addresses = me?.addresses ?? []
   const savedAddr = me && addrChoice !== 'new' ? addresses.find((a) => a.id === addrChoice) : null
   const delivery = fulfillment === 'delivery'
   const effZoneId = delivery ? (savedAddr ? savedAddr.zoneId : zoneId) : undefined
   const zone = zoneOf(effZoneId)
-  const today = todayIso()
-  const tomorrow = addDays(today, 1)
-  const todayOpen = !!firstFree(today)
   const slot = SLOTS.find((s) => s.id === schedule.slotId)
   const hasDeal = lines.some((l) => l.deal)
-  const shortages = av.shortages(lines)
-  const t = cartTotals(lines, { fulfillment, zoneId: effZoneId, promoCode })
+  const quoteByKey = new Map((quote?.lines ?? []).map((ql) => [ql.key, ql]))
+  const shortages = quote ? quote.shortages : []
+
+  // Tính tiền đơn khớp quy tắc sp_Order_Place (mã giảm giá chỉ tính trên dòng hàng giá thường)
+  const subtotal = quote ? quote.totals.subtotal : lines.reduce((s, l) => s + lineAmount(l), 0)
+  const saving = quote ? quote.totals.saving : 0
+  const regularLines = lines.filter((l) => !l.deal)
+  const regularSub = regularLines.reduce((s, l) => s + (quoteByKey.get(l.key)?.lineAmount ?? lineAmount(l)), 0)
+
+  const checkLivePromo = (rawCode) => {
+    const c = promos.find((p) => p.code === String(rawCode ?? '').trim().toUpperCase())
+    if (!c) return { error: 'Mã không tồn tại, chưa bắt đầu hoặc đã hết hạn' }
+    if (regularSub <= 0) return { error: 'Mã khuyến mãi không áp dụng cho giỏ chỉ có hàng giá tốt' }
+    if (regularSub < (c.min ?? 0)) {
+      return { error: `Đơn hàng giá thường cần từ ${(c.min ?? 0).toLocaleString('vi-VN')} ₫ (không tính hàng giá tốt)` }
+    }
+    if (c.combo && !regularLines.some((l) => productOf(l.productId)?.type === 'combo')) {
+      return { error: 'Mã chỉ áp dụng khi đơn có set lẩu / combo' }
+    }
+    if (c.categoryCode) {
+      const catSub = regularLines
+        .filter((l) => productOf(l.productId)?.category === c.categoryCode)
+        .reduce((s, l) => s + (quoteByKey.get(l.key)?.lineAmount ?? lineAmount(l)), 0)
+      if (catSub <= 0) return { error: `Mã chỉ áp dụng cho danh mục ${c.categoryName || c.categoryCode}` }
+    }
+    return { promo: c }
+  }
+
+  const promoResult = promoCode ? checkLivePromo(promoCode) : {}
+  const activePromo = promoResult.promo
+  const baseFee = !delivery ? 0 : (zone?.fee ?? 0)
+  const isFreeShip = subtotal >= freeShipFrom || activePromo?.type === 'freeship'
+  const fee = isFreeShip ? 0 : baseFee
+  const shipWaived = baseFee > 0 && fee === 0 ? baseFee : 0
+
+  let discount = 0
+  if (activePromo) {
+    const basis = activePromo.categoryCode
+      ? regularLines
+          .filter((l) => productOf(l.productId)?.category === activePromo.categoryCode)
+          .reduce((s, l) => s + (quoteByKey.get(l.key)?.lineAmount ?? lineAmount(l)), 0)
+      : regularSub
+    if (activePromo.type === 'percent') {
+      const raw = Math.round((basis * activePromo.value) / 100)
+      discount = activePromo.max ? Math.min(activePromo.max, raw) : raw
+    } else if (activePromo.type === 'fixed') {
+      discount = Math.min(basis, activePromo.value)
+    }
+  }
+  const total = Math.max(0, subtotal + fee - discount)
 
   // ===== Kiểm tra =====
   const errors = {}
@@ -95,12 +197,12 @@ export default function Checkout() {
   if (!isPhone(phone)) errors.phone = 'Số điện thoại gồm 10 số, bắt đầu bằng 0'
   if (delivery && !savedAddr) {
     if (!street.trim()) errors.street = 'Vui lòng nhập số nhà, tên đường'
-    if (!zoneId) errors.zone = 'Vui lòng chọn khu vực giao'
+    if (!zone) errors.zone = 'Vui lòng chọn khu vực giao'
   }
   if (!slot) errors.slot = 'Vui lòng chọn khung giờ'
   else if (slotState(schedule.day, slot) !== 'ok') errors.slot = 'Khung giờ này không còn nhận đơn, vui lòng chọn khung khác'
   if (hasDeal && !consent) errors.consent = 'Vui lòng xác nhận để tiếp tục'
-  if (shortages.length) errors.stock = 'Một số sản phẩm không đủ hàng'
+  if (shortages.length || quoteError) errors.stock = quoteError || 'Một số sản phẩm không đủ hàng'
   const err = (k) => (tried ? errors[k] : undefined)
 
   const pickDay = (day) => {
@@ -112,7 +214,7 @@ export default function Checkout() {
     if (a.phone) setPhone(a.phone)
   }
   const applyPromo = (code) => {
-    const r = checkPromo(code, lines)
+    const r = checkLivePromo(code)
     if (r.error) {
       setPromoErr(r.error)
       return
@@ -122,36 +224,48 @@ export default function Checkout() {
     setPromoInput('')
   }
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     setTried(true)
+    setSubmitError('')
     const first = ['name', 'phone', 'street', 'zone', 'slot', 'consent', 'stock'].find((k) => errors[k])
     if (first) {
       const target = { name: 'nguoi-nhan', phone: 'nguoi-nhan', street: 'hinh-thuc', zone: 'hinh-thuc', slot: 'thoi-gian', consent: 'xac-nhan', stock: 'tom-tat' }[first]
       document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
     }
+
     const streetVal = savedAddr ? savedAddr.street : street.trim()
-    const address = delivery ? `${streetVal}, ${zone.name}` : undefined
-    if (me && delivery && !savedAddr && saveNew) {
-      saveAddress({ label: 'Khác', receiver: name.trim(), phone: normalizePhone(phone), street: streetVal, zoneId })
+    const address = delivery ? `${streetVal}, ${zone.name}` : null
+    const [slotStart, slotEnd] = slot.label.split('–').map((s) => s.trim())
+
+    // Nếu khách chọn nhận tại cửa hàng + trả khi nhận: trên kênh web dùng vietqr nếu chọn vietqr, hoặc cod cho đơn giao
+    setSubmitting(true)
+    try {
+      if (me && delivery && !savedAddr && saveNew) {
+        saveAddress({ label: 'Khác', receiver: name.trim(), phone: normalizePhone(phone), street: streetVal, zoneId: zone.id })
+      }
+      const created = await placeStorefrontOrder({
+        receiverName: name.trim(),
+        receiverPhone: normalizePhone(phone),
+        fulfillment,
+        addressText: address,
+        zoneId: delivery ? (zone.zoneId ?? zone.id) : null,
+        slotDate: schedule.day,
+        slotStart,
+        slotEnd,
+        payMethod: !delivery && payMethod === 'cod' ? 'vietqr' : payMethod,
+        couponCode: activePromo?.code ?? null,
+        customerNote: note.trim() || null,
+        items: toQuoteLines(lines),
+      })
+      clearCart()
+      setPlacedId(created.id)
+    } catch (apiErr) {
+      setSubmitError(apiErr?.message || 'Không đặt được đơn hàng, vui lòng thử lại.')
+    } finally {
+      setSubmitting(false)
     }
-    const id = placeOrder({
-      customer: { name: name.trim(), phone: normalizePhone(phone) },
-      fulfillment,
-      address,
-      zoneId: effZoneId,
-      date: schedule.day,
-      slot: slot.label,
-      payMethod,
-      lines: lines.map(({ key: _key, ...l }) => l),
-      fee: t.fee,
-      discount: t.discount,
-      promo: t.promo?.code,
-      note: note.trim() || undefined,
-    })
-    setPlacedId(id)
-    clearCart()
   }
 
   return (
@@ -162,6 +276,12 @@ export default function Checkout() {
         <span className="font-medium text-ink">Đặt hàng</span>
       </div>
       <h1 className="mb-5 text-2xl font-bold sm:text-3xl">Đặt hàng</h1>
+
+      {submitError && (
+        <Notice tone="danger" title="Không thể đặt đơn" className="mb-5">
+          {submitError}
+        </Notice>
+      )}
 
       <form onSubmit={submit} noValidate className="grid items-start gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-4">
@@ -189,14 +309,14 @@ export default function Checkout() {
                 <Truck className="mt-0.5 size-5 shrink-0" />
                 <span>
                   <span className="block font-semibold">Giao tận nơi</span>
-                  <span className="block text-xs text-ink-muted">15.000–30.000 ₫ · miễn phí đơn từ {money(FREE_SHIP_FROM)}</span>
+                  <span className="block text-xs text-ink-muted">15.000–25.000 ₫ · miễn phí đơn từ {money(freeShipFrom)}</span>
                 </span>
               </ChoiceCard>
-              <ChoiceCard checked={!delivery} onClick={() => setFulfillment('pickup')} className="flex items-start gap-3 p-3">
+              <ChoiceCard checked={!delivery} onClick={() => { setFulfillment('pickup'); setPayMethod('vietqr') }} className="flex items-start gap-3 p-3">
                 <Store className="mt-0.5 size-5 shrink-0" />
                 <span>
                   <span className="block font-semibold">Nhận tại cửa hàng</span>
-                  <span className="block text-xs text-ink-muted">Miễn phí · {store.hours}</span>
+                  <span className="block text-xs text-ink-muted">Miễn phí · {storeInfo.openTime ?? '06:00'} – {storeInfo.closeTime ?? '20:00'}</span>
                 </span>
               </ChoiceCard>
             </div>
@@ -205,9 +325,9 @@ export default function Checkout() {
               <div className="mt-4 flex items-start gap-2.5 rounded-lg bg-cream p-3 text-sm">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
                 <div>
-                  <p className="font-semibold">{store.name}</p>
-                  <p className="text-ink-muted">{store.address}</p>
-                  <p className="text-xs text-ink-subtle">Mở cửa {store.hours} · Hotline {store.hotline}</p>
+                  <p className="font-semibold">{storeInfo.name}</p>
+                  <p className="text-ink-muted">{storeInfo.address}</p>
+                  <p className="text-xs text-ink-subtle">Mở cửa {storeInfo.openTime ?? '06:00'} – {storeInfo.closeTime ?? '20:00'} · ĐT {storeInfo.phone}</p>
                 </div>
               </div>
             )}
@@ -237,10 +357,10 @@ export default function Checkout() {
                     <Field label="Địa chỉ" required error={err('street')}>
                       <Input value={street} onChange={(e) => setStreet(e.target.value)} placeholder="Số nhà/thôn, đường, xã" autoComplete="street-address" invalid={!!err('street')} />
                     </Field>
-                    <Field label="Khu vực" required error={err('zone')} hint={zone ? `Phí ${money(zone.fee)} · ${zone.eta}` : 'Giao trong bán kính ~5 km quanh Hòa Lạc'}>
+                    <Field label="Khu vực" required error={err('zone')} hint={zone ? `Phí ${money(zone.fee)} · ${zone.eta}` : 'Giao quanh khu vực Hòa Lạc'}>
                       <Select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className={clsx(err('zone') && 'border-danger')}>
                         <option value="">Chọn khu vực…</option>
-                        {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name} — {money(z.fee)}</option>)}
+                        {zones.map((z) => <option key={z.id} value={z.id}>{z.name} — {money(z.fee)}</option>)}
                       </Select>
                     </Field>
                     {me && (
@@ -281,41 +401,43 @@ export default function Checkout() {
                 )
               })}
             </div>
-            <p className="mt-2 text-xs text-ink-subtle">Đơn trong ngày cần đặt trước giờ bắt đầu ít nhất {LEAD_MINUTES} phút để cửa hàng cắt và đóng gói.</p>
+            <p className="mt-2 text-xs text-ink-subtle">Đơn trong ngày cần đặt trước giờ bắt đầu ít nhất {leadMinutes} phút (chốt đơn trong ngày lúc {storeInfo.sameDayCutoff ?? '15:00'}).</p>
             <ErrorText>{err('slot')}</ErrorText>
           </Section>
 
           {/* (d) Thanh toán */}
           <Section step={4} title="Thanh toán">
             <div className="space-y-2" role="radiogroup">
-              {Object.entries(PAY_METHODS).map(([id, m]) => {
-                const Icon = PAY_ICONS[id] ?? Banknote
-                const on = payMethod === id
-                return (
-                  <ChoiceCard key={id} checked={on} onClick={() => setPayMethod(id)} className="flex w-full items-center gap-3 p-3">
-                    <span className={clsx('grid size-5 shrink-0 place-items-center rounded-full border-2', on ? 'border-primary' : 'border-line')}>
-                      {on && <span className="size-2.5 rounded-full bg-primary" />}
-                    </span>
-                    <Icon className="size-5 shrink-0" />
-                    <span className="min-w-0">
-                      <span className="block font-semibold">{m.label}</span>
-                      <span className="block text-xs text-ink-muted">{m.hint}</span>
-                    </span>
-                  </ChoiceCard>
-                )
-              })}
+              {Object.entries(PAY_METHODS)
+                .filter(([id]) => delivery || id === 'vietqr')
+                .map(([id, m]) => {
+                  const Icon = PAY_ICONS[id] ?? Banknote
+                  const on = (delivery ? payMethod : 'vietqr') === id
+                  return (
+                    <ChoiceCard key={id} checked={on} onClick={() => setPayMethod(id)} className="flex w-full items-center gap-3 p-3">
+                      <span className={clsx('grid size-5 shrink-0 place-items-center rounded-full border-2', on ? 'border-primary' : 'border-line')}>
+                        {on && <span className="size-2.5 rounded-full bg-primary" />}
+                      </span>
+                      <Icon className="size-5 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block font-semibold">{m.label}</span>
+                        <span className="block text-xs text-ink-muted">{m.hint}</span>
+                      </span>
+                    </ChoiceCard>
+                  )
+                })}
             </div>
           </Section>
 
           {/* (e) Mã giảm giá */}
           <Section step={5} title="Mã giảm giá">
-            {promoCode && t.promo ? (
+            {promoCode && activePromo ? (
               <div className="flex items-center justify-between gap-3 rounded-lg border border-fresh/30 bg-fresh-soft p-3">
                 <div className="flex min-w-0 items-start gap-2">
                   <TicketPercent className="mt-0.5 size-4 shrink-0 text-fresh" />
                   <div className="min-w-0">
-                    <p className="font-mono font-bold text-fresh">{t.promo.code}</p>
-                    <p className="text-xs text-ink-muted">{t.promo.desc}</p>
+                    <p className="font-mono font-bold text-fresh">{activePromo.code}</p>
+                    <p className="text-xs text-ink-muted">{activePromo.desc}</p>
                   </div>
                 </div>
                 <Button size="sm" variant="ghost" onClick={() => setPromoCode(null)}><X className="size-4" /> Bỏ mã</Button>
@@ -343,33 +465,46 @@ export default function Checkout() {
                   <Button variant="secondary" className="h-11" disabled={!promoInput.trim()} onClick={() => applyPromo(promoInput)}>Áp dụng</Button>
                 </div>
                 {promoErr && <p className="mt-1.5 text-xs text-danger">{promoErr}</p>}
-                {promoCode && t.promoError && <p className="mt-1.5 text-xs text-danger">Mã {promoCode} không còn áp dụng: {t.promoError}</p>}
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {PROMO_CODES.map((c) => (
-                    <button key={c.code} type="button" onClick={() => applyPromo(c.code)} title={c.desc}
-                      className="rounded-lg border border-dashed border-primary/40 bg-primary-soft/50 px-2.5 py-1.5 text-left text-xs hover:border-primary">
-                      <span className="font-mono font-bold text-primary">{c.code}</span>
-                      <span className="block text-ink-muted">{c.desc}</span>
-                    </button>
-                  ))}
-                </div>
+                {promoCode && promoResult.error && <p className="mt-1.5 text-xs text-danger">Mã {promoCode} không còn áp dụng: {promoResult.error}</p>}
+                {promos.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {promos.map((c) => (
+                      <button
+                        key={c.code}
+                        type="button"
+                        onClick={() => applyPromo(c.code)}
+                        title={c.desc}
+                        className="rounded-lg border border-dashed border-primary/40 bg-primary-soft/50 px-2.5 py-1.5 text-left text-xs hover:border-primary"
+                      >
+                        <span className="font-mono font-bold text-primary">{c.code}</span>
+                        <span className="block text-ink-muted">{c.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <p className="mt-2 text-xs text-ink-subtle">Mã giảm giá không áp dụng cho hàng giá tốt.</p>
               </>
             )}
           </Section>
 
           {/* (f) Ghi chú */}
-          <Section step={6} title="Ghi chú">
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ví dụ: thái mỏng hơn, gọi trước khi giao, để ở bảo vệ…" maxLength={300} />
+          <Section step={6} title="Ghi chú cho cửa hàng">
+            <Textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Ví dụ: giao ở cổng sau, chia 2 túi, gọi trước 5 phút…"
+              maxLength={300}
+            />
           </Section>
 
+          {/* (g) Xác nhận hàng giá tốt */}
           {hasDeal && (
-            <Card id="xac-nhan" className={clsx('scroll-mt-40 border-warning/40 bg-warning-soft p-4', err('consent') && 'border-danger')}>
-              <label className="flex items-start gap-2.5 text-sm">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
-                <span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-warning"><Flame className="size-4" /> Đơn có hàng giá tốt</span>
-                  <span className="block text-ink">Tôi đã biết hàng giá tốt có hạn sử dụng ngắn và sẽ chế biến sớm. <span className="text-primary">*</span></span>
+            <Card id="xac-nhan" className={clsx('scroll-mt-40 border-warning/40 bg-warning-soft/50 p-4 sm:p-5', err('consent') && 'border-danger')}>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 size-4 shrink-0 accent-primary" />
+                <span className="text-sm">
+                  <span className="flex items-center gap-1.5 font-semibold text-ink"><Flame className="size-4 text-warning" /> Xác nhận mua hàng giá tốt (cận hạn)</span>
+                  <span className="mt-0.5 block text-ink-muted">Tôi đã xem hạn sử dụng của từng sản phẩm giá tốt trong đơn và đồng ý nhận hàng để chế biến sớm.</span>
                 </span>
               </label>
               <ErrorText>{err('consent')}</ErrorText>
@@ -377,79 +512,75 @@ export default function Checkout() {
           )}
         </div>
 
-        {/* Tóm tắt */}
-        <Card id="tom-tat" className="scroll-mt-40 space-y-4 p-4 sm:p-5 lg:sticky lg:top-40">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold">Đơn hàng ({lines.length})</h2>
+        {/* Cột phải: Tóm tắt đơn */}
+        <Card id="tom-tat" className="space-y-4 p-4 sm:p-5 lg:sticky lg:top-40">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-bold">Đơn hàng ({lines.reduce((s, l) => s + l.qty, 0)})</h2>
             <Link to="/gio-hang" className="text-sm font-medium text-primary hover:underline">Sửa giỏ</Link>
           </div>
-          <ul className="max-h-64 space-y-2.5 overflow-y-auto pr-1 text-sm">
-            {lines.map((l) => (
-              <li key={l.key} className="flex items-start justify-between gap-3">
-                <span className="min-w-0">
-                  <MaterialIcon name={productOf(l.productId)?.image ?? 'restaurant'} className="mr-0.5 size-4 align-[-0.2em]" />
-                  {lineLabel(l)} <span className="num text-ink-muted">×{l.qty}</span>
-                  {l.deal && <Badge tone="deal" className="ml-1.5">−{l.deal.pct}%</Badge>}
-                </span>
-                <span className="num shrink-0 font-medium">{money(lineAmount(l))}</span>
-              </li>
-            ))}
-          </ul>
-
           {shortages.length > 0 && (
             <Notice tone="danger" title="Không đủ hàng">
-              Vui lòng quay lại <Link to="/gio-hang" className="font-semibold text-danger underline">giỏ hàng</Link> để điều chỉnh số lượng.
+              Một số sản phẩm vừa hết hoặc vượt tồn. Vui lòng <Link to="/gio-hang" className="font-semibold underline">quay lại giỏ hàng</Link> để điều chỉnh.
             </Notice>
           )}
 
+          <ul className="max-h-72 divide-y divide-line overflow-y-auto pr-1 text-sm">
+            {lines.map((l) => {
+              const ql = quoteByKey.get(l.key)
+              return (
+                <li key={l.key} className="flex items-start justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-ink">
+                      <MaterialIcon name={productOf(l.productId)?.image ?? 'restaurant'} className="mr-1 size-4 align-[-0.2em] text-ink-muted" />
+                      {lineLabel(l)}
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      SL: <span className="num font-semibold">{l.qty}</span>
+                      {l.deal && <span className="ml-1.5 text-warning">· Giá tốt −{l.deal.pct}%</span>}
+                    </p>
+                  </div>
+                  <span className="num shrink-0 font-semibold">{money(ql ? ql.lineAmount : lineAmount(l))}</span>
+                </li>
+              )
+            })}
+          </ul>
+
           <dl className="space-y-2 border-t border-line pt-3 text-sm">
-            <div className="flex justify-between gap-3">
+            <div className="flex justify-between">
               <dt className="text-ink-muted">Tạm tính</dt>
-              <dd className="num">{money(t.subtotal)}</dd>
+              <dd className="num font-semibold">{money(subtotal)}</dd>
             </div>
-            {t.saving > 0 && (
-              <div className="-mt-1 flex items-center gap-1 text-xs text-fresh">
-                Tạm tính đã gồm giảm giá tốt {money(t.saving)}
+            {saving > 0 && (
+              <div className="flex justify-between text-xs text-fresh">
+                <dt>Tiết kiệm giá tốt</dt>
+                <dd className="num">−{money(saving)}</dd>
               </div>
             )}
-            <div className="flex justify-between gap-3">
-              <dt className="text-ink-muted">Phí giao</dt>
-              <dd className="text-right">
-                {!delivery ? (
-                  <span className="text-fresh">Miễn phí</span>
-                ) : !zone ? (
-                  <span className="text-ink-subtle">Chọn khu vực</span>
-                ) : t.fee === 0 ? (
-                  <>
-                    <span className="text-fresh">Miễn phí</span>
-                    {t.shipWaived > 0 && <span className="num ml-1.5 text-xs text-ink-subtle line-through">{money(t.shipWaived)}</span>}
-                  </>
-                ) : (
-                  <span className="num">{money(t.fee)}</span>
-                )}
+            <div className="flex justify-between">
+              <dt className="text-ink-muted">Phí giao hàng</dt>
+              <dd className="num font-semibold">
+                {!delivery ? 'Miễn phí' : !zone ? 'Chọn khu vực' : fee === 0 ? (
+                  <span>{shipWaived > 0 && <span className="mr-1.5 text-xs font-normal text-ink-subtle line-through">{money(shipWaived)}</span>}<span className="text-fresh">Miễn phí</span></span>
+                ) : money(fee)}
               </dd>
             </div>
-            {t.discount > 0 && (
-              <div className="flex justify-between gap-3 text-fresh">
-                <dt>Giảm giá mã {t.promo?.code}</dt>
-                <dd className="num">−{money(t.discount)}</dd>
+            {discount > 0 && (
+              <div className="flex justify-between text-fresh">
+                <dt>Mã giảm giá ({activePromo?.code})</dt>
+                <dd className="num font-semibold">−{money(discount)}</dd>
               </div>
             )}
-            <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
-              <dt className="font-semibold">Tổng cộng</dt>
-              <dd className="num text-xl font-bold text-primary">{money(t.total)}</dd>
+            <div className="flex items-baseline justify-between border-t border-line pt-3">
+              <dt className="text-base font-bold">Tổng thanh toán</dt>
+              <dd className="num text-xl font-extrabold text-primary">{money(total)}</dd>
             </div>
           </dl>
-          {delivery && t.freeShipGap > 0 && (
-            <p className="text-xs text-ink-subtle">Mua thêm {money(t.freeShipGap)} để được miễn phí giao.</p>
-          )}
 
-          <Button type="submit" block size="lg" disabled={shortages.length > 0}>Đặt hàng</Button>
-          {tried && Object.keys(errors).length > 0 && (
-            <p className="text-center text-xs text-danger">Vui lòng kiểm tra lại các thông tin được đánh dấu.</p>
-          )}
+          <Button type="submit" block size="lg" loading={submitting} disabled={submitting || quoteLoading || shortages.length > 0}>
+            {submitting ? 'Đang tạo đơn…' : 'Đặt hàng'}
+          </Button>
           <p className="text-center text-xs text-ink-subtle">
-            Bằng việc đặt hàng, bạn đồng ý với <Link to="/chinh-sach" className="underline hover:text-primary">chính sách giao hàng & đổi trả</Link>.
+            Bằng việc đặt hàng, bạn đồng ý với <Link to="/chinh-sach" className="underline hover:text-primary">chính sách bán hàng</Link> của FreshMeat.
           </p>
         </Card>
       </form>

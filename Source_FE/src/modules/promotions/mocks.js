@@ -1,11 +1,10 @@
 // Mock riêng module Khuyến mãi — dẫn xuất từ @/mocks/data.
-import { productOf, products, categories, CHANNELS, lineAmount } from '@/mocks/data'
+import { products, categories, CHANNELS, lineAmount } from '@/mocks/data'
 
 export const PROMO_TYPES = {
   coupon: { label: 'Mã giảm giá', tone: 'primary', icon: 'local_activity', desc: 'Khách nhập mã khi thanh toán' },
   order_value: { label: 'Theo giá trị đơn', tone: 'fresh', icon: 'receipt_long', desc: 'Giảm khi đơn đạt mức tối thiểu' },
   shipping: { label: 'Phí giao hàng', tone: 'cold', icon: 'moped', desc: 'Miễn hoặc giảm phí ship' },
-  wholesale: { label: 'Giá sỉ nhóm khách', tone: 'neutral', icon: 'storefront', desc: 'Bảng giá riêng cho khách sỉ / nhóm khách' },
 }
 
 export const PROMO_STATUS = {
@@ -18,7 +17,6 @@ export const PROMO_STATUS = {
 
 export const CUSTOMER_GROUPS = {
   regular: 'Khách thường xuyên',
-  wholesale: 'Khách sỉ',
   new: 'Khách mới',
 }
 
@@ -85,10 +83,8 @@ export const promotions = [
 /** Mô tả giá trị ưu đãi ngắn gọn */
 export const valueText = (p) => {
   if (p.valueType === 'percent') return `−${p.value}%`
-  if (p.valueType === 'amount') return `−${new Intl.NumberFormat('vi-VN').format(p.value)} ₫`
-  if (p.valueType === 'shipping_free') return 'Miễn phí ship'
-  if (p.valueType === 'shipping_percent') return `−${p.value}% phí ship`
-  if (p.valueType === 'shipping_amount') return `−${new Intl.NumberFormat('vi-VN').format(p.value)} ₫ phí ship`
+  if (p.valueType === 'fixed' || p.valueType === 'amount') return `−${new Intl.NumberFormat('vi-VN').format(p.value)} ₫`
+  if (p.valueType === 'freeship' || p.valueType === 'shipping_free') return 'Miễn phí ship'
   return '—'
 }
 
@@ -96,9 +92,9 @@ export const valueText = (p) => {
 export const conditionText = (p) => {
   const parts = []
   if (p.minOrder) parts.push(`Đơn từ ${new Intl.NumberFormat('vi-VN').format(p.minOrder)} ₫`)
-  if (p.products?.length) parts.push(p.products.map((id) => productOf(id)?.name).join(', '))
-  if (p.categories?.length) parts.push('Danh mục: ' + p.categories.map((id) => categories.find((c) => c.id === id)?.name).join(', '))
-  if (p.groups?.length) parts.push(p.groups.map((g) => CUSTOMER_GROUPS[g]).join(', '))
+  if (p.applyCategoryName) parts.push(`Danh mục: ${p.applyCategoryName}`)
+  if (p.requiresCombo) parts.push('Có Set/Combo')
+  if (p.customerGroup && CUSTOMER_GROUPS[p.customerGroup]) parts.push(CUSTOMER_GROUPS[p.customerGroup])
   return parts.length ? parts.join(' · ') : 'Mọi đơn hàng'
 }
 

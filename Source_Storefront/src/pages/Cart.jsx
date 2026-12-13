@@ -1,10 +1,12 @@
 // Giỏ hàng: dòng hàng (giá thường / giá tốt), kiểm tra tồn, tạm tính & tiến độ miễn phí giao.
+// Giá và tồn kho do BE tính (POST /api/storefront/cart/quote — xem lib/useCartQuote.js). Trong lúc chờ BE trả kết quả mới
+// (vừa đổi số lượng) màn hình tạm tính bằng dữ liệu catalog để phản hồi ngay; nút đặt hàng chỉ mở khi BE xác nhận đủ hàng.
 import { Link } from 'react-router-dom'
 import { ShoppingBag, Trash2, Flame, Clock3, Truck, ArrowRight, Tag } from 'lucide-react'
 import { Badge, Button, Card, EmptyState, Notice, Price, ProductImage, QtyStepper, SectionTitle, clsx } from '@/components/ui'
 import { StorageTag } from '@/components/shop'
 import { useCart, setQty, removeLine, cartTotals, cartCount } from '@/lib/cart'
-import { useAvailability } from '@/lib/availability'
+import { useCartQuote } from '@/lib/useCartQuote'
 import { daysLeft } from '@/lib/clock'
 import { money, expiryLabel } from '@/lib/format'
 import { productOf, lineLabel, unitPrice, lineAmount, lineBaseAmount } from '@/lib/catalog'
@@ -14,18 +16,24 @@ const productLink = (line) => `/san-pham/${line.productId}${line.deal ? `?gia-to
 
 /** Tên ngắn của dòng thiếu hàng để nêu trong thông báo */
 const shortageName = (s) => {
-  const name = productOf(s.productId)?.name ?? s.productId
-  if (s.deal == null) return name
-  return s.have <= 0 ? `${name} (giá tốt −${s.deal}% — đã hết suất)` : `${name} (giá tốt −${s.deal}%)`
+  const name = s.productName ?? s.sku
+  if (!s.dealPct) return name
+  return s.status === 'ok' ? name : s.maxQty <= 0 ? `${name} (giá tốt −${s.dealPct}% — đã hết suất)` : `${name} (giá tốt −${s.dealPct}%)`
 }
 
-function CartLine({ line, lines, av }) {
+/** ql = dòng kết quả BE (nếu có); fresh = kết quả BE khớp giỏ hiện tại */
+function CartLine({ line, ql, fresh }) {
   const p = productOf(line.productId)
-  const others = lines.filter((l) => l.key !== line.key)
-  const max = av.maxQty(line, others)
-  const over = line.qty > max
-  const left = line.deal ? (line.deal.daysLeft ?? daysLeft(line.deal.expiry)) : null
-  const base = line.deal ? unitPrice({ ...line, deal: undefined }) : undefined
+  const max = ql ? ql.maxQty : 99
+  const bad = fresh && ql && ql.status !== 'ok'
+  const unit = fresh && ql ? ql.unitPrice : unitPrice(line)
+  const amount = fresh && ql ? ql.lineAmount : lineAmount(line)
+  const baseAmount = fresh && ql ? ql.lineBaseAmount : lineBaseAmount(line)
+  const base = line.deal ? (fresh && ql ? ql.basePrice : unitPrice({ ...line, deal: undefined })) : undefined
+  // hạn của suất giá tốt: ưu tiên số liệu DB (BE); chưa có BE thì tạm tính theo đồng hồ catalog/mock
+  const left = ql ? ql.dealDaysLeft : line.deal ? (line.deal.daysLeft ?? daysLeft(line.deal.expiry)) : null
+  const expiry = ql?.dealExpiry ?? line.deal?.expiry
+  const label = p ? lineLabel(line) : [ql?.productName, ql?.optionLabel, line.prep].filter(Boolean).join(' · ') || line.productId
 
   return (
     <li className="flex gap-3 py-4 sm:gap-4">
@@ -34,11 +42,11 @@ function CartLine({ line, lines, av }) {
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-start justify-between gap-2">
-          <Link to={productLink(line)} className="font-semibold leading-snug text-ink hover:text-primary">{lineLabel(line)}</Link>
+          <Link to={productLink(line)} className="font-semibold leading-snug text-ink hover:text-primary">{label}</Link>
           <button
             type="button"
             onClick={() => removeLine(line.key)}
-            aria-label={`Xóa ${p?.name ?? 'sản phẩm'} khỏi giỏ`}
+            aria-label={`Xóa ${p?.name ?? ql?.productName ?? 'sản phẩm'} khỏi giỏ`}
             className="-mr-1 shrink-0 rounded-md p-1.5 text-ink-subtle hover:bg-danger-soft hover:text-danger"
           >
             <Trash2 className="size-4" />
@@ -47,29 +55,25 @@ function CartLine({ line, lines, av }) {
 
         <div className="flex flex-wrap items-center gap-1.5">
           {line.deal && <Badge tone="deal"><Flame className="size-3" /> Giá tốt −{line.deal.pct}%</Badge>}
-          {line.deal && (
+          {line.deal && left != null && (
             <span className={clsx('inline-flex items-center gap-1 text-xs font-medium', left <= 0 ? 'text-danger' : 'text-warning')}>
-              <Clock3 className="size-3.5" /> {left < 0 ? 'Đã quá hạn bán' : expiryLabel(line.deal.expiry, left)}
+              <Clock3 className="size-3.5" /> {left < 0 ? 'Đã quá hạn bán' : expiryLabel(expiry, left)}
             </span>
           )}
           {!line.deal && p && <StorageTag storage={p.storage} />}
         </div>
 
-        <Price amount={unitPrice(line)} base={base} size="sm" />
+        <Price amount={unit} base={base} size="sm" />
 
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
           <QtyStepper size="sm" value={line.qty} max={max} onChange={(q) => setQty(line.key, q)} />
           <div className="text-right">
-            <p className="num font-bold text-ink">{money(lineAmount(line))}</p>
-            {line.deal && <p className="num text-xs text-ink-subtle line-through">{money(lineBaseAmount(line))}</p>}
+            <p className="num font-bold text-ink">{money(amount)}</p>
+            {line.deal && <p className="num text-xs text-ink-subtle line-through">{money(baseAmount)}</p>}
           </div>
         </div>
 
-        {over && (
-          <p className="text-xs font-medium text-danger">
-            {max <= 0 ? 'Sản phẩm này hiện đã hết — vui lòng xóa khỏi giỏ.' : `Chỉ còn đủ cho ${max} — vui lòng giảm số lượng.`}
-          </p>
-        )}
+        {bad && <p className="text-xs font-medium text-danger">{ql.message}</p>}
       </div>
     </li>
   )
@@ -77,7 +81,7 @@ function CartLine({ line, lines, av }) {
 
 export default function Cart() {
   const lines = useCart()
-  const av = useAvailability()
+  const { quote, loading, error } = useCartQuote(lines)
 
   if (!lines.length) {
     return (
@@ -100,11 +104,17 @@ export default function Cart() {
     )
   }
 
-  const shortages = av.shortages(lines)
+  const fresh = !!quote && !loading && !error
+  const byKey = new Map((quote?.lines ?? []).map((l) => [l.key, l]))
+  const shortages = fresh ? quote.shortages : []
   const names = [...new Set(shortages.map(shortageName))]
-  const t = cartTotals(lines)
-  const gap = Math.max(0, FREE_SHIP_FROM - t.subtotal)
-  const progress = Math.min(100, Math.round((t.subtotal / FREE_SHIP_FROM) * 100))
+  const local = cartTotals(lines)
+  const subtotal = fresh ? quote.totals.subtotal : local.subtotal
+  const saving = fresh ? quote.totals.saving : local.saving
+  const freeShipFrom = quote?.totals.freeShipFrom || FREE_SHIP_FROM
+  const gap = Math.max(0, freeShipFrom - subtotal)
+  const progress = Math.min(100, Math.round((subtotal / freeShipFrom) * 100))
+  const canCheckout = fresh && quote.canCheckout
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
@@ -112,6 +122,11 @@ export default function Cart() {
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
+          {error && (
+            <Notice tone="danger" title="Chưa kiểm tra được tồn kho">
+              {error}. Giá hiển thị chỉ là tạm tính — bạn chưa thể đặt hàng cho tới khi kiểm tra lại được.
+            </Notice>
+          )}
           {shortages.length > 0 && (
             <Notice tone="danger" title="Một số sản phẩm không đủ hàng">
               {names.join(', ')}. Vui lòng giảm số lượng hoặc xóa khỏi giỏ để tiếp tục đặt hàng.
@@ -119,7 +134,7 @@ export default function Cart() {
           )}
           <Card className="px-4 sm:px-5">
             <ul className="divide-y divide-line">
-              {lines.map((l) => <CartLine key={l.key} line={l} lines={lines} av={av} />)}
+              {lines.map((l) => <CartLine key={l.key} line={l} ql={byKey.get(l.key)} fresh={fresh} />)}
             </ul>
           </Card>
           <Link to="/san-pham" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
@@ -132,11 +147,11 @@ export default function Cart() {
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-ink-muted">Tạm tính</dt>
-              <dd className="num font-semibold">{money(t.subtotal)}</dd>
+              <dd className="num font-semibold">{money(subtotal)}</dd>
             </div>
-            {t.saving > 0 && (
+            {saving > 0 && (
               <div className="-mt-1 flex items-center gap-1 text-xs text-fresh">
-                <Tag className="size-3.5 shrink-0" /> Tạm tính đã gồm giảm giá tốt {money(t.saving)}
+                <Tag className="size-3.5 shrink-0" /> Tạm tính đã gồm giảm giá tốt {money(saving)}
               </div>
             )}
           </dl>
@@ -161,10 +176,10 @@ export default function Cart() {
             Phí giao tính ở bước đặt hàng theo khu vực (miễn phí khi nhận tại cửa hàng). Mã giảm giá nhập ở bước tiếp theo.
           </p>
 
-          {shortages.length > 0 ? (
-            <Button block size="lg" disabled>Tiến hành đặt hàng</Button>
-          ) : (
+          {canCheckout ? (
             <Button block size="lg" to="/thanh-toan">Tiến hành đặt hàng <ArrowRight className="size-4" /></Button>
+          ) : (
+            <Button block size="lg" disabled>{loading ? 'Đang kiểm tra tồn kho…' : 'Tiến hành đặt hàng'}</Button>
           )}
         </Card>
       </div>

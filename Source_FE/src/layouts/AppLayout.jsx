@@ -85,7 +85,7 @@ export default function AppLayout() {
     e.preventDefault()
     if (!q.trim()) return
     const v = q.trim().toUpperCase()
-    if (v.startsWith('DH-')) navigate(`/app/orders/${v}`)
+    if (v.startsWith('DH-') || /^DH\d/.test(v)) navigate(`/app/orders/${v}`)
     else navigate(`/app/customers?q=${encodeURIComponent(q.trim())}`)
   }
 

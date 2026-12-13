@@ -1,15 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BadgePercent, Copy, Pause, Play, Plus, Receipt, Square, Ticket, TrendingDown, AlertTriangle } from 'lucide-react'
+import { AlertTriangle, BadgePercent, Copy, Pause, Play, Plus, Receipt, RefreshCw, Square, Ticket, TrendingDown } from 'lucide-react'
 import {
-  PageHeader, Card, FilterBar, Table, Tabs, Select, Badge, StatusBadge, Button, IconButton, StatCard, Progress, Drawer,
-  KeyValue, EmptyState, MaterialIcon, Money, ReasonModal, Timeline, useToast,
+  Alert, Badge, Button, Card, Drawer, EmptyState, FilterBar, IconButton, KeyValue, MaterialIcon, Money, PageHeader,
+  Progress, ReasonModal, Select, StatCard, StatusBadge, Table, Tabs, Timeline, useToast,
 } from '@/components/ui'
+import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { date, dateTime, number } from '@/lib/format'
-import { productOf } from '@/mocks/data'
-import { PROMO_TYPES, PROMO_STATUS, PROMO_CHANNELS, CUSTOMER_GROUPS, STACK_RULES, valueText, conditionText } from '../mocks'
-import { usePromotions, nextPromoId } from '../components/store'
+import { CUSTOMER_GROUPS, PROMO_CHANNELS, PROMO_STATUS, PROMO_TYPES, STACK_RULES, conditionText, valueText } from '../mocks'
 import PromoTicket from '../components/PromoTicket'
 
 const period = (p) => (
@@ -41,14 +40,54 @@ function Usage({ p }) {
 export default function PromotionsList() {
   const navigate = useNavigate()
   const toast = useToast()
-  const { can, user } = useSession()
-  const [list, setList] = usePromotions()
+  const { can } = useSession()
+  const [list, setList] = useState([])
+  const [summary, setSummary] = useState({ running: 0, scheduled: 0, usedToday: 0, discountMonth: 0, promoOrderRate: 0 })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const [busyId, setBusyId] = useState(null)
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   const [tab, setTab] = useState('all')
   const [openId, setOpenId] = useState(null)
   const [endId, setEndId] = useState(null)
   const canEdit = can('promo.edit')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await api.get('/promotions')
+      setList(res.items ?? [])
+      setSummary(res.summary ?? { running: 0, scheduled: 0, usedToday: 0, discountMonth: 0, promoOrderRate: 0 })
+    } catch (err) {
+      setError(err.message || 'Không tải được danh sách khuyến mãi')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get('/promotions')
+      .then((res) => {
+        if (!cancelled) {
+          setList(res.items ?? [])
+          setSummary(res.summary ?? { running: 0, scheduled: 0, usedToday: 0, discountMonth: 0, promoOrderRate: 0 })
+          setError(null)
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || 'Không tải được danh sách khuyến mãi')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const filtered = useMemo(
     () =>
@@ -62,20 +101,42 @@ export default function PromotionsList() {
   )
 
   const count = (s) => list.filter((p) => p.status === s).length
-  const running = count('running')
-  const usedToday = list.reduce((s, p) => s + (p.usedToday ?? 0), 0)
-  const discountMonth = list.filter((p) => p.status !== 'ended').reduce((s, p) => s + p.discountTotal, 0)
 
-  const update = (id, patch) => setList((l) => l.map((p) => (p.id === id ? { ...p, ...patch } : p)))
-  const togglePause = (p) => {
-    const next = p.status === 'paused' ? 'running' : 'paused'
-    update(p.id, { status: next })
-    toast(next === 'paused' ? `Đã tạm dừng “${p.name}”` : `Đã chạy lại “${p.name}”`)
+  const replaceRow = (updated) => {
+    setList((l) => l.map((p) => (p.promoId === updated.promoId ? updated : p)))
   }
-  const duplicate = (p) => {
-    const id = nextPromoId()
-    setList((l) => [{ ...p, id, name: `${p.name} (bản sao)`, code: p.code ? `${p.code}2` : null, status: 'draft', used: 0, usedToday: 0, discountTotal: 0, createdBy: user.name }, ...l])
-    toast(`Đã nhân bản thành ${id} (nháp)`)
+
+  const changeStatus = async (p, action, reason) => {
+    setBusyId(p.promoId)
+    try {
+      const updated = await api.patch(`/promotions/${p.promoId}/status`, { action, reason })
+      replaceRow(updated)
+      const msg = {
+        pause: `Đã tạm dừng “${p.name}”`,
+        resume: `Đã chạy lại “${p.name}”`,
+        activate: `Đã kích hoạt “${p.name}”`,
+        end: `Đã kết thúc “${p.name}” — ${reason}`,
+      }[action]
+      toast(msg)
+      await load()
+    } catch (err) {
+      toast(err.message || 'Không cập nhật được trạng thái', 'danger')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const duplicate = async (p) => {
+    setBusyId(p.promoId)
+    try {
+      const created = await api.post(`/promotions/${p.promoId}/duplicate`)
+      setList((l) => [created, ...l])
+      toast(`Đã nhân bản thành ${created.id} (nháp)`)
+    } catch (err) {
+      toast(err.message || 'Không nhân bản được chương trình', 'danger')
+    } finally {
+      setBusyId(null)
+    }
   }
 
   const open = list.find((p) => p.id === openId)
@@ -99,7 +160,15 @@ export default function PromotionsList() {
         </div>
       ),
     },
-    { key: 'type', header: 'Loại', render: (p) => <Badge tone={PROMO_TYPES[p.type].tone} dot={false}><MaterialIcon name={PROMO_TYPES[p.type].icon} className="size-3.5" /> {PROMO_TYPES[p.type].label}</Badge> },
+    {
+      key: 'type',
+      header: 'Loại',
+      render: (p) => (
+        <Badge tone={PROMO_TYPES[p.type]?.tone ?? 'neutral'} dot={false}>
+          {PROMO_TYPES[p.type]?.icon && <MaterialIcon name={PROMO_TYPES[p.type].icon} className="size-3.5" />} {PROMO_TYPES[p.type]?.label ?? p.type}
+        </Badge>
+      ),
+    },
     { key: 'value', header: 'Giá trị', align: 'right', render: (p) => <span className="num font-semibold whitespace-nowrap">{valueText(p)}</span> },
     { key: 'cond', header: 'Điều kiện', render: (p) => <span className="text-xs text-ink-muted line-clamp-2 max-w-64 block">{conditionText(p)}</span> },
     { key: 'period', header: 'Thời gian', render: period },
@@ -116,11 +185,11 @@ export default function PromotionsList() {
               size="sm"
               icon={p.status === 'paused' ? Play : Pause}
               label={canEdit ? (p.status === 'paused' ? 'Chạy lại' : 'Tạm dừng') : 'Không có quyền sửa khuyến mãi'}
-              disabled={!canEdit}
-              onClick={() => togglePause(p)}
+              disabled={!canEdit || busyId === p.promoId}
+              onClick={() => changeStatus(p, p.status === 'paused' ? 'resume' : 'pause')}
             />
           )}
-          <IconButton size="sm" icon={Copy} label="Nhân bản" onClick={() => duplicate(p)} />
+          <IconButton size="sm" icon={Copy} label="Nhân bản" disabled={!canEdit || busyId === p.promoId} onClick={() => duplicate(p)} />
         </div>
       ),
     },
@@ -135,20 +204,29 @@ export default function PromotionsList() {
     <>
       <PageHeader
         title="Khuyến mãi"
-        subtitle="Mã giảm giá, ưu đãi theo đơn, phí ship và giá sỉ"
+        subtitle="Mã giảm giá, ưu đãi theo đơn và phí giao hàng"
         breadcrumbs={[{ label: 'Khách hàng' }, { label: 'Khuyến mãi' }]}
         actions={
-          <Button icon={Plus} onClick={() => navigate('/app/promotions/new')} disabled={!canEdit} title={canEdit ? undefined : 'Cần quyền giảm giá / cấu hình cửa hàng'}>
-            Tạo khuyến mãi
-          </Button>
+          <>
+            <Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>Làm mới</Button>
+            <Button icon={Plus} onClick={() => navigate('/app/promotions/new')} disabled={!canEdit} title={canEdit ? undefined : 'Cần quyền giảm giá / cấu hình cửa hàng'}>
+              Tạo khuyến mãi
+            </Button>
+          </>
         }
       />
 
+      {error && (
+        <Alert tone="danger" className="mb-6" title="Không tải được khuyến mãi" action={<Button size="sm" variant="secondary" onClick={load}>Thử lại</Button>}>
+          {error}
+        </Alert>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Đang chạy" value={running} icon={BadgePercent} tone="fresh" hint={`${count('scheduled')} lên lịch`} />
-        <StatCard label="Lượt dùng hôm nay" value={number(usedToday)} icon={Ticket} tone="info" delta={12} hint="so với hôm qua" />
-        <StatCard label="Tổng giảm tháng này" value={<Money value={discountMonth} />} icon={TrendingDown} tone="warning" hint="đã trừ vào doanh thu" />
-        <StatCard label="Đơn có khuyến mãi" value="38,4%" icon={Receipt} tone="primary" delta={3.1} hint="tỷ lệ đơn" />
+        <StatCard label="Đang chạy" value={summary.running} icon={BadgePercent} tone="fresh" hint={`${summary.scheduled} lên lịch`} />
+        <StatCard label="Lượt dùng hôm nay" value={number(summary.usedToday)} icon={Ticket} tone="info" hint="đơn áp dụng hôm nay" />
+        <StatCard label="Tổng giảm tháng này" value={<Money value={summary.discountMonth} />} icon={TrendingDown} tone="warning" hint="đã trừ vào doanh thu" />
+        <StatCard label="Đơn có khuyến mãi" value={`${number(summary.promoOrderRate, 1)}%`} icon={Receipt} tone="primary" hint="tỷ lệ đơn" />
       </div>
 
       <Card padded={false}>
@@ -171,9 +249,9 @@ export default function PromotionsList() {
           empty={
             <EmptyState
               icon={BadgePercent}
-              title="Không có chương trình phù hợp"
+              title={loading ? 'Đang tải danh sách khuyến mãi…' : 'Không có chương trình phù hợp'}
               description="Thử đổi bộ lọc hoặc tạo chương trình khuyến mãi mới."
-              action={<Button size="sm" icon={Plus} onClick={() => navigate('/app/promotions/new')}>Tạo khuyến mãi</Button>}
+              action={!loading && canEdit && <Button size="sm" icon={Plus} onClick={() => navigate('/app/promotions/new')}>Tạo khuyến mãi</Button>}
             />
           }
         />
@@ -188,20 +266,20 @@ export default function PromotionsList() {
           open && (
             <>
               {['running', 'scheduled', 'paused'].includes(open.status) && (
-                <Button variant="danger" icon={Square} disabled={!canEdit} onClick={() => setEndId(open.id)}>
+                <Button variant="danger" icon={Square} disabled={!canEdit || busyId === open.promoId} onClick={() => setEndId(open.id)}>
                   Kết thúc sớm
                 </Button>
               )}
-              <Button variant="secondary" icon={Copy} onClick={() => duplicate(open)}>
+              <Button variant="secondary" icon={Copy} disabled={!canEdit || busyId === open.promoId} onClick={() => duplicate(open)}>
                 Nhân bản
               </Button>
               {['running', 'paused'].includes(open.status) && (
-                <Button icon={open.status === 'paused' ? Play : Pause} disabled={!canEdit} onClick={() => togglePause(open)}>
+                <Button icon={open.status === 'paused' ? Play : Pause} disabled={!canEdit || busyId === open.promoId} onClick={() => changeStatus(open, open.status === 'paused' ? 'resume' : 'pause')}>
                   {open.status === 'paused' ? 'Chạy lại' : 'Tạm dừng'}
                 </Button>
               )}
               {open.status === 'draft' && (
-                <Button icon={Play} disabled={!canEdit} onClick={() => { update(open.id, { status: 'scheduled' }); toast('Đã kích hoạt — chương trình sẽ chạy theo lịch') }}>
+                <Button icon={Play} disabled={!canEdit || busyId === open.promoId} onClick={() => changeStatus(open, 'activate')}>
                   Kích hoạt
                 </Button>
               )}
@@ -220,10 +298,10 @@ export default function PromotionsList() {
         description={endTarget && `“${endTarget.name}” sẽ ngừng áp dụng ngay cho mọi kênh. Đơn đã áp dụng giữ nguyên ưu đãi.`}
         reasons={['Hết ngân sách', 'Sai cấu hình', 'Hết hàng áp dụng']}
         confirmLabel="Kết thúc"
-        onConfirm={({ reason }) => {
-          update(endTarget.id, { status: 'ended', end: '2026-12-03T09:00' })
-          toast(`Đã kết thúc “${endTarget.name}” — ${reason}`)
+        onConfirm={async ({ reason, note }) => {
+          const target = endTarget
           setEndId(null)
+          await changeStatus(target, 'end', note ? `${reason}: ${note}` : reason)
         }}
       />
     </>
@@ -253,50 +331,31 @@ function PromoDetail({ p }) {
       <KeyValue
         cols={2}
         items={[
-          ['Loại', PROMO_TYPES[p.type].label],
+          ['Loại', PROMO_TYPES[p.type]?.label ?? p.type],
           ['Giá trị', <span className="num font-semibold" key="v">{valueText(p)}</span>],
           ['Đơn tối thiểu', p.minOrder ? <Money value={p.minOrder} key="m" /> : 'Không yêu cầu'],
           ['Giảm tối đa', p.maxDiscount ? <Money value={p.maxDiscount} key="x" /> : 'Không giới hạn'],
+          ['Danh mục áp dụng', p.applyCategoryName || 'Tất cả danh mục'],
+          ['Yêu cầu combo', p.requiresCombo ? 'Có Set/Combo' : 'Không yêu cầu'],
           ['Bắt đầu', <span className="num" key="s">{dateTime(p.start)}</span>],
           ['Kết thúc', <span className="num" key="e">{dateTime(p.end)}</span>],
           ['Giới hạn tổng', p.usageLimit ? <span className="num" key="u">{number(p.usageLimit)} lượt</span> : 'Không giới hạn'],
           ['Mỗi khách', p.perCustomer ? <span className="num" key="pc">{p.perCustomer} lượt</span> : 'Không giới hạn'],
-          ['Kênh', p.channels.map((c) => PROMO_CHANNELS[c]).join(', ')],
-          ['Nhóm khách', p.groups.length ? p.groups.map((g) => CUSTOMER_GROUPS[g]).join(', ') : 'Tất cả khách'],
-          ['Kết hợp ưu đãi', STACK_RULES[p.stack]],
+          ['Kênh', p.channels.map((c) => PROMO_CHANNELS[c] ?? c).join(', ')],
+          ['Nhóm khách', p.customerGroup ? CUSTOMER_GROUPS[p.customerGroup] : 'Tất cả khách'],
+          ['Kết hợp ưu đãi', STACK_RULES[p.stack] ?? p.stack],
           ['Độ ưu tiên', <span className="num" key="pr">{p.priority}</span>],
         ]}
       />
-
-      {p.wholesalePrices && (
-        <div>
-          <p className="text-xs font-medium text-ink-muted mb-2">Bảng giá sỉ</p>
-          <ul className="divide-y divide-line border border-line rounded-lg">
-            {p.wholesalePrices.map((w) => {
-              const pr = productOf(w.productId)
-              return (
-                <li key={w.productId} className="flex items-center justify-between px-3 py-2 text-sm">
-                  <span>{pr?.name}</span>
-                  <span className="text-right">
-                    <span className="num text-xs text-ink-subtle line-through mr-2">{number(pr?.price)} ₫</span>
-                    <Money value={w.price} strong />
-                    <span className="text-xs text-ink-subtle">/kg</span>
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
 
       <div>
         <p className="text-xs font-medium text-ink-muted mb-2">Nhật ký</p>
         <Timeline
           items={[
-            p.status === 'paused' && { title: 'Tạm dừng', time: '08:15 03/12', tone: 'warning', description: 'Trần Văn Phúc · Hết hàng sườn non' },
-            p.status === 'ended' && { title: 'Kết thúc', time: dateTime(p.end), tone: 'neutral', icon: AlertTriangle },
+            p.status === 'paused' && { title: 'Tạm dừng', time: dateTime(p.start), tone: 'warning', description: p.createdBy },
+            p.status === 'ended' && { title: 'Kết thúc', time: dateTime(p.end), tone: 'neutral', icon: AlertTriangle, description: p.endedReason || undefined },
             p.status !== 'draft' && { title: 'Kích hoạt', time: dateTime(p.start), tone: 'fresh', description: p.createdBy },
-            { title: 'Tạo chương trình', time: date(p.start), tone: 'info', description: p.createdBy },
+            { title: 'Tạo chương trình', time: dateTime(p.createdAt || p.start), tone: 'info', description: p.createdBy },
           ].filter(Boolean)}
         />
       </div>

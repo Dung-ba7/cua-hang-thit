@@ -8,7 +8,7 @@ export const store = {
   address: 'Km29 Đại lộ Thăng Long, Khu CNC Hòa Lạc, Thạch Thất, Hà Nội',
   phone: '024 3930 1122',
   hotline: '0903 000 111',
-  hours: '06:00 – 20:00',
+  hours: '05:00 – 20:00',
   zalo: 'zalo.me/freshmeathoalac',
 }
 

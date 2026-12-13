@@ -5,7 +5,7 @@ import { LogOut, Package, MapPin, UserRound, ChevronRight, Plus, Pencil, Trash2,
 import { Badge, Button, Card, ChoiceCard, EmptyState, Field, Input, Modal, Select, useToast, clsx } from '@/components/ui'
 import { MaterialIcon } from '@/components/MaterialIcon'
 import { StatusBadge } from '@/components/shop'
-import { useOrders, ordersOf, orderTotal } from '@/lib/orders'
+import { useOrders, ordersOf, orderTotal, useSyncCustomerOrders } from '@/lib/orders'
 import { useCustomer, logout, updateProfile, saveAddress, deleteAddress, setDefaultAddress } from '@/lib/session'
 import { money, dateTime, dayMonth, normalizePhone, isPhone } from '@/lib/format'
 import { productOf } from '@/lib/catalog'
@@ -22,6 +22,7 @@ const zoneName = (id) => ZONES.find((z) => z.id === id)?.name ?? '—'
 
 // ===== Đơn hàng =====
 function OrdersTab({ me }) {
+  useSyncCustomerOrders(me.phone)
   const orders = ordersOf(useOrders(), me.phone)
   if (!orders.length) {
     return (

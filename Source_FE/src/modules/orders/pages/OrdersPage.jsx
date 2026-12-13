@@ -1,11 +1,11 @@
 import clsx from 'clsx'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckCheck, ClipboardList, Columns3, MapPin, Plus, Printer, Rows3, Store as StoreIcon, Truck } from 'lucide-react'
+import { CheckCheck, ClipboardList, Columns3, MapPin, Plus, Printer, RefreshCw, Rows3, Store as StoreIcon, Truck } from 'lucide-react'
 import { Badge, Button, Card, EmptyState, FilterBar, PageHeader, Select, StatCard, StatusBadge, Table, useToast } from '@/components/ui'
 import { CHANNELS, ORDER_STATUS, productOf } from '@/mocks/data'
 import { time } from '@/lib/format'
-import { updateOrder, useOrders } from '../store'
+import { confirmOrderApi, reloadOrders, useOrders, useOrdersMeta } from '../store'
 import { FLOW, FULFILLMENT, activeLines, orderCustomer, orderTotal } from '../mocks'
 import { ChannelTag, OrderBadges, OrderTotal, PrintModal, SlotTag } from '../components/OrderBits'
 import CreateOrderModal from '../components/CreateOrderModal'
@@ -14,8 +14,13 @@ const COL_TONE = { new: 'border-t-info', confirmed: 'border-t-info', preparing: 
 
 export default function OrdersPage() {
   const orders = useOrders()
+  const { loading } = useOrdersMeta()
   const navigate = useNavigate()
   const toast = useToast()
+
+  useEffect(() => {
+    reloadOrders().catch(() => {})
+  }, [])
   const [view, setView] = useState('kanban')
   const [q, setQ] = useState('')
   const [channel, setChannel] = useState('')
@@ -58,10 +63,14 @@ export default function OrdersPage() {
   const selectedOrders = orders.filter((o) => selected.includes(o.id))
   const confirmable = selectedOrders.filter((o) => o.status === 'new')
 
-  const bulkConfirm = () => {
-    confirmable.forEach((o) => updateOrder(o.id, { status: 'confirmed' }, { title: 'Xác nhận đơn', description: 'Xác nhận hàng loạt', tone: 'info' }))
-    toast(`Đã xác nhận ${confirmable.length} đơn`)
-    setSelected([])
+  const bulkConfirm = async () => {
+    try {
+      await Promise.all(confirmable.map((o) => confirmOrderApi(o.id)))
+      toast(`Đã xác nhận ${confirmable.length} đơn`)
+      setSelected([])
+    } catch (err) {
+      toast(err?.message || 'Không xác nhận được đơn', 'danger')
+    }
   }
   const bulkPrint = () => {
     setPrintQueue(selectedOrders.map((o) => o.id))
@@ -123,9 +132,14 @@ export default function OrdersPage() {
         subtitle="Đơn khách đặt trên website và đơn qua điện thoại, Zalo / Facebook do nhân viên ghi nhận"
         breadcrumbs={[{ label: 'Bán hàng' }, { label: 'Đơn hàng' }]}
         actions={
-          <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-            Ghi nhận đơn đặt
-          </Button>
+          <>
+            <Button variant="secondary" icon={RefreshCw} loading={loading} onClick={() => reloadOrders().catch(() => {})}>
+              Làm mới
+            </Button>
+            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
+              Ghi nhận đơn đặt
+            </Button>
+          </>
         }
       />
 
