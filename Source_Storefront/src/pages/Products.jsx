@@ -78,7 +78,7 @@ export default function Products() {
   const sap = SORTS.some((s) => s.id === params.get('sap')) ? params.get('sap') : 'noi-bat'
   const inStock = params.get('con-hang') === '1'
 
-  const { items: list, categoryCounts, typeCounts, categoryTypes, filters, categoryDeals: catDeals, loading, error, reload } = useShopProducts({
+  const { items: list, categoryCounts, categoryTypes, filters, categoryDeals: catDeals, loading, error, reload } = useShopProducts({
     dm: rawDm,
     loai,
     q,
@@ -119,12 +119,6 @@ export default function Products() {
     next.delete('loai')
     setParams(next)
   }
-  const selectCustomCut = () => {
-    const next = new URLSearchParams(params)
-    next.delete('dm')
-    next.set('loai', 'cut')
-    setParams(next)
-  }
   const clearFilters = () => setParams({})
 
   const title = q ? `Kết quả cho "${q}"` : (cat?.name ?? TYPE_LABEL[loai] ?? 'Tất cả sản phẩm')
@@ -155,9 +149,6 @@ export default function Products() {
               <SideItem active={!dm && !loai} onClick={selectAll} count={categoryCounts?.all}>
                 Tất cả
               </SideItem>
-              <SideItem active={!dm && loai === 'cut'} onClick={selectCustomCut} count={typeCounts?.cut}>
-                Cắt theo đơn
-              </SideItem>
               {categories.map((c) => (
                 <SideItem key={c.id} active={dm === c.id} onClick={() => selectCategory(c.id)} count={categoryCounts?.[c.id]}>
                   {c.name}
@@ -181,7 +172,6 @@ export default function Products() {
           <div className="-mx-4 mb-4 space-y-2 lg:hidden">
             <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
               <Chip active={!dm && !loai} onClick={selectAll}>Tất cả</Chip>
-              <Chip active={!dm && loai === 'cut'} onClick={selectCustomCut}>Cắt theo đơn</Chip>
               {categories.map((c) => (
                 <Chip key={c.id} active={dm === c.id} onClick={() => selectCategory(c.id)}>
                   {c.name}
