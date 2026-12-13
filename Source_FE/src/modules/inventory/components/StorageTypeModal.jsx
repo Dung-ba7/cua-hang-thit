@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DEFAULT_CLEARANCE_TIERS } from '@freshmeat/clearance'
 import clsx from 'clsx'
 import { BadgePercent, Plus, Save, Trash2 } from 'lucide-react'
 import { Button, Field, IconButton, Input, Modal, STORAGE_ICONS, StorageTag, Switch, Textarea, unitLabel } from '@/components/ui'
@@ -74,7 +75,7 @@ export default function StorageTypeModal({ type, types, onClose, onSave }) {
     active: type?.active ?? true,
   }))
   const [discountOn, setDiscountOn] = useState(() => (type ? type.tiers.length > 0 : true))
-  const [tiers, setTiers] = useState(() => (type?.tiers?.length ? [...type.tiers].sort((a, b) => b.days - a.days).map((t) => ({ ...t })) : [{ days: 1, pct: 20 }]))
+  const [tiers, setTiers] = useState(() => (type?.tiers?.length ? [...type.tiers] : [...DEFAULT_CLEARANCE_TIERS]).sort((a, b) => b.days - a.days).map((t) => ({ ...t })))
   const [touched, setTouched] = useState(false)
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e?.target ? e.target.value : e }))
 
@@ -91,14 +92,14 @@ export default function StorageTypeModal({ type, types, onClose, onSave }) {
 
   const updateTier = (i, p) => setTiers((ts) => ts.map((t, j) => (j === i ? { ...t, ...p } : t)))
   const addTier = () => {
-    if (!tiers.length) return setTiers([{ days: Math.min(1, Math.max(0, shelf - 1)), pct: 20 }])
+    if (!tiers.length) return setTiers(DEFAULT_CLEARANCE_TIERS.map((tier) => ({ ...tier })))
     const minDays = Math.min(...tiers.map((t) => Number(t.days) || 0))
     const maxPct = Math.max(...tiers.map((t) => Number(t.pct) || 0))
     setTiers([...tiers, { days: Math.max(0, minDays - 1), pct: Math.min(90, maxPct + 15) }])
   }
   const toggleDiscount = (on) => {
     setDiscountOn(on)
-    if (on && !tiers.length) setTiers([{ days: Math.min(1, Math.max(0, shelf - 1)), pct: 20 }])
+    if (on && !tiers.length) setTiers(DEFAULT_CLEARANCE_TIERS.map((tier) => ({ ...tier })))
   }
 
   // Ví dụ giá: sản phẩm đầu tiên (không phải combo) đang dùng kiểu này, chưa có thì sản phẩm mẫu 100.000 ₫/kg

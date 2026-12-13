@@ -9,12 +9,12 @@ export const PRODUCT_STATUS = {
 
 /** 3 loại sản phẩm — dùng với <StatusBadge map={PRODUCT_TYPES} /> */
 export const PRODUCT_TYPES = {
-  cut: { label: 'Thịt cắt theo quy cách', short: 'Thịt cắt', tone: 'primary', icon: '🔪', desc: 'Cắt theo đơn: khách chọn quy cách (300g, 500g, 1kg…) và cách sơ chế. Tồn tính theo kg.' },
-  pack: { label: 'Hàng đóng sẵn', short: 'Đóng sẵn', tone: 'info', icon: '📦', desc: 'Khay / gói / phần đóng sẵn, một giá. Tồn đếm theo cái.' },
-  combo: { label: 'Set / combo', short: 'Set / combo', tone: 'fresh', icon: '🍲', desc: 'Set lẩu, combo ghép từ sản phẩm khác. Không có tồn riêng — tính từ thành phần.' },
+  cut: { label: 'Thịt cắt theo quy cách', short: 'Thịt cắt', tone: 'primary', icon: 'content_cut', desc: 'Cắt theo đơn: khách chọn quy cách (300g, 500g, 1kg…) và cách sơ chế. Tồn tính theo kg.' },
+  pack: { label: 'Hàng sơ chế sẵn', short: 'Hàng sơ chế sẵn', tone: 'info', icon: 'inventory_2', desc: 'Khay / gói / phần sơ chế sẵn, một giá. Tồn đếm theo cái.' },
+  combo: { label: 'Set / combo', short: 'Set / combo', tone: 'fresh', icon: 'soup_kitchen', desc: 'Set lẩu, combo ghép từ sản phẩm khác. Không có tồn riêng — tính từ thành phần.' },
 }
 
-/** Đơn vị hàng đóng sẵn */
+/** Đơn vị hàng sơ chế sẵn */
 export const PACK_UNITS = [
   { value: 'tray', label: 'Khay' },
   { value: 'pack', label: 'Gói' },
@@ -30,7 +30,7 @@ export const optionPrice = (pricePerKg, grams) => Math.round((pricePerKg * grams
 /** Giá thấp nhất trong các quy cách của hàng cắt */
 export const minOptionPrice = (p) => (p?.options?.length ? Math.min(...p.options.map((o) => o.price)) : 0)
 
-/** Giá lẻ của một thành phần combo: hàng cắt = giá/kg × gram, đóng sẵn = giá × số lượng */
+/** Giá lẻ của một thành phần combo: hàng cắt = giá/kg × gram, sơ chế sẵn = giá × số lượng */
 export const componentRetail = (c) => {
   const p = productOf(c.productId)
   if (!p) return 0
@@ -91,7 +91,7 @@ export const priceHistoryOf = (p) => {
 
 /**
  * Bảng giá theo kênh / nhóm khách. Mỗi dòng giá: { productId, optionId?, price }
- * — hàng cắt có một dòng cho mỗi quy cách (optionId), đóng sẵn / combo một dòng cho cả sản phẩm.
+ * — hàng cắt có một dòng cho mỗi quy cách (optionId), sơ chế sẵn / combo một dòng cho cả sản phẩm.
  */
 export const priceKey = (it) => `${it.productId}:${it.optionId ?? ''}`
 /** Giá niêm yết của dòng giá: giá quy cách (hàng cắt) hoặc giá sản phẩm */

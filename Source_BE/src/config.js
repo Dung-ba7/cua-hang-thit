@@ -28,6 +28,17 @@ export const config = {
     rememberExpiresIn: env('JWT_REMEMBER_EXPIRES_IN', '30d'),
   },
 
+  // Kho ảnh S3-compatible chạy bằng MinIO trong Docker.
+  minio: {
+    endPoint: env('MINIO_ENDPOINT', 'localhost'),
+    port: Number(env('MINIO_PORT', 9000)),
+    useSSL: env('MINIO_USE_SSL', 'false') === 'true',
+    accessKey: env('MINIO_ROOT_USER', 'minioadmin'),
+    secretKey: env('MINIO_ROOT_PASSWORD', 'minioadmin'),
+    bucket: env('MINIO_BUCKET', 'freshmeat'),
+    publicUrl: env('MINIO_PUBLIC_URL', 'http://localhost:9000').replace(/\/$/, ''),
+  },
+
   // Các địa chỉ FE được gọi API (cách nhau bằng dấu phẩy)
   corsOrigins: env('CORS_ORIGINS', 'http://localhost:5173,http://localhost:5174').split(',').map((s) => s.trim()),
 }

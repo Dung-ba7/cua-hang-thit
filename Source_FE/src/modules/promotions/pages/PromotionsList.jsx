@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { BadgePercent, Copy, Pause, Play, Plus, Receipt, Square, Ticket, TrendingDown, AlertTriangle } from 'lucide-react'
 import {
   PageHeader, Card, FilterBar, Table, Tabs, Select, Badge, StatusBadge, Button, IconButton, StatCard, Progress, Drawer,
-  KeyValue, EmptyState, Money, ReasonModal, Timeline, useToast,
+  KeyValue, EmptyState, MaterialIcon, Money, ReasonModal, Timeline, useToast,
 } from '@/components/ui'
 import { useSession } from '@/lib/session'
 import { date, dateTime, number } from '@/lib/format'
@@ -99,7 +99,7 @@ export default function PromotionsList() {
         </div>
       ),
     },
-    { key: 'type', header: 'Loại', render: (p) => <Badge tone={PROMO_TYPES[p.type].tone} dot={false}>{PROMO_TYPES[p.type].icon} {PROMO_TYPES[p.type].label}</Badge> },
+    { key: 'type', header: 'Loại', render: (p) => <Badge tone={PROMO_TYPES[p.type].tone} dot={false}><MaterialIcon name={PROMO_TYPES[p.type].icon} className="size-3.5" /> {PROMO_TYPES[p.type].label}</Badge> },
     { key: 'value', header: 'Giá trị', align: 'right', render: (p) => <span className="num font-semibold whitespace-nowrap">{valueText(p)}</span> },
     { key: 'cond', header: 'Điều kiện', render: (p) => <span className="text-xs text-ink-muted line-clamp-2 max-w-64 block">{conditionText(p)}</span> },
     { key: 'period', header: 'Thời gian', render: period },

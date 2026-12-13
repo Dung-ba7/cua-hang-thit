@@ -140,6 +140,7 @@ CREATE TABLE dbo.Categories (
     ParentId     INT            NULL CONSTRAINT FK_Categories_Parent REFERENCES dbo.Categories(CategoryId),
     CategoryCode VARCHAR(20)    NOT NULL CONSTRAINT UQ_Categories_Code UNIQUE,
     CategoryName NVARCHAR(80)   NOT NULL,
+    ImageUrl     NVARCHAR(500)  NULL,
     SortOrder    SMALLINT       NOT NULL CONSTRAINT DF_Categories_Sort DEFAULT (0),
     IsActive     BIT            NOT NULL CONSTRAINT DF_Categories_Active DEFAULT (1),
     CONSTRAINT CK_Categories_NotSelf CHECK (ParentId IS NULL OR ParentId <> CategoryId)
@@ -2023,8 +2024,8 @@ GO
 
 /* ---------- Kiểu bảo quản, danh mục ---------- */
 INSERT dbo.StorageTypes (TypeCode, TypeName, TempRange, ShelfLifeDays, Guide, Tier1Days, Tier1Pct, Tier2Days, Tier2Pct) VALUES
- ('chilled', N'Hàng mát',    N'0–4°C',          3,   N'Bảo quản 0–4°C, dùng trong 2–3 ngày kể từ ngày mua.',                    1, 25, 0, 40),
- ('frozen',  N'Đông lạnh',   N'≤ -18°C',        180, N'Bảo quản ≤ -18°C. Rã đông trong ngăn mát 8–12 giờ trước khi chế biến.', 7, 15, NULL, NULL),
+ ('chilled', N'Hàng mát',    N'0–4°C',          3,   N'Bảo quản 0–4°C, dùng trong 2–3 ngày kể từ ngày mua.',                    2, 25, 0, 40),
+ ('frozen',  N'Đông lạnh',   N'≤ -18°C',        180, N'Bảo quản ≤ -18°C. Rã đông trong ngăn mát 8–12 giờ trước khi chế biến.', 2, 25, 0, 40),
  ('ambient', N'Hàng thường', N'Nhiệt độ phòng', 365, N'Nơi khô ráo, thoáng mát.',                                              NULL, NULL, NULL, NULL);
 
 INSERT dbo.Categories (CategoryCode, CategoryName, SortOrder) VALUES
@@ -2043,7 +2044,7 @@ FROM (VALUES
  ('HEO-NAC',    N'Nạc vai heo',              'heo',     'chilled', 'cut',   'kg',      145000, 102000, NULL, NULL, N'Thái lát,Xay',            N'Trang trại Đồng Nai',   'selling', 'default', NULL, NULL, NULL, NULL),
  ('HEO-SUON',   N'Sườn non heo',             'heo',     'chilled', 'cut',   'kg',      210000, 152000, NULL, NULL, N'Chặt khúc,Chặt nhỏ',      N'Trang trại Bình Dương', 'selling', 'default', NULL, NULL, NULL, NULL),
  ('HEO-XAY',    N'Thịt heo xay',             'soche',   'chilled', 'pack',  'pack',     48000,  33000,  300, NULL, NULL,                      N'Sơ chế tại cửa hàng',   'selling', 'default', NULL, NULL, NULL, NULL),
- ('BO-THAN',    N'Thăn bò Úc',               'bo-nhap', 'chilled', 'cut',   'kg',      420000, 318000, NULL, NULL, N'Thái lát,Cắt steak,Xay',  N'Nhập khẩu Úc',          'selling', 'custom',     1,   15,    0,   20),
+ ('BO-THAN',    N'Thăn bò Úc',               'bo-nhap', 'chilled', 'cut',   'kg',      420000, 318000, NULL, NULL, N'Thái lát,Cắt steak,Xay',  N'Nhập khẩu Úc',          'selling', 'custom',     2,   25,    0,   40),
  ('BO-BAP',     N'Bắp bò',                   'bo',      'chilled', 'cut',   'kg',      285000, 210000, NULL, NULL, N'Nguyên miếng,Thái lát',   N'Trang trại Củ Chi',     'selling', 'default', NULL, NULL, NULL, NULL),
  ('BO-GAU',     N'Gầu bò',                   'bo',      'chilled', 'cut',   'kg',      260000, 190000, NULL, NULL, N'Thái lát',                N'Trang trại Củ Chi',     'out',     'default', NULL, NULL, NULL, NULL),
  ('BO-DONG',    N'Ba chỉ bò Mỹ (đông lạnh)', 'bo-nhap', 'frozen',  'pack',  'tray',    129000,  92000,  500, NULL, NULL,                      N'Nhập khẩu Mỹ',          'selling', 'default', NULL, NULL, NULL, NULL),

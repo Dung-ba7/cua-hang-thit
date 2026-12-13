@@ -7,7 +7,11 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "node --watch src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "seed:minio": "node scripts/seed-category-images.js",
+    "seed:minio:products": "node scripts/seed-product-images.js",
+    "seed:minio:retail": "node scripts/seed-retail-images.js",
+    "migrate:clearance": "node scripts/apply-clearance-policy.js"
   },
   "engines": {
     "node": ">=20"
@@ -19,6 +23,7 @@
     "jsonwebtoken": "^9.0.3",
     "knex": "^3.3.0",
     "mssql": "^12.8.4",
+    "minio": "^8.0.6",
     "tedious": "^20.4.4",
     "zod": "^4.6.7"
   }

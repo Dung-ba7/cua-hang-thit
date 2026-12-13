@@ -142,7 +142,7 @@ function AlertsPanel({ items }) {
 
 /* ---------------- Hàng cận hạn (dữ liệu sống từ tồn kho) ---------------- */
 const EXPIRY_LINK = '/app/inventory?tab=expiry'
-/** Lượng tồn → số "đơn vị giá": kg với hàng cắt (gram), số cái với hàng đóng sẵn */
+/** Lượng tồn → số "đơn vị giá": kg với hàng cắt (gram), số cái với hàng sơ chế sẵn */
 const priceUnits = (product, qty) => (product?.unit === 'kg' ? qty / 1000 : qty)
 
 function useExpiryInfo() {

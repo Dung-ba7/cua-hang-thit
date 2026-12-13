@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { Truck, Store, MapPin, Banknote, QrCode, Flame, X, TicketPercent, Plus, ChevronRight } from 'lucide-react'
 import { Badge, Button, Card, ChoiceCard, Field, Input, Notice, Select, Textarea, clsx } from '@/components/ui'
+import { MaterialIcon } from '@/components/MaterialIcon'
 import { useCart, clearCart, cartTotals, checkPromo } from '@/lib/cart'
 import { useAvailability } from '@/lib/availability'
 import { placeOrder } from '@/lib/orders'
@@ -386,7 +387,7 @@ export default function Checkout() {
             {lines.map((l) => (
               <li key={l.key} className="flex items-start justify-between gap-3">
                 <span className="min-w-0">
-                  <span className="mr-1" aria-hidden>{productOf(l.productId)?.image}</span>
+                  <MaterialIcon name={productOf(l.productId)?.image ?? 'restaurant'} className="mr-0.5 size-4 align-[-0.2em]" />
                   {lineLabel(l)} <span className="num text-ink-muted">×{l.qty}</span>
                   {l.deal && <Badge tone="deal" className="ml-1.5">−{l.deal.pct}%</Badge>}
                 </span>

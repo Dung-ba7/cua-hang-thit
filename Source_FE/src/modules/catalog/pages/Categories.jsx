@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, FolderPlus, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
-  Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, FilterBar, IconButton, Input, Modal, PageHeader, ProductThumb,
+  Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, FilterBar, IconButton, Input, MaterialIcon, Modal, PageHeader, ProductThumb,
   Select, StatusBadge, useToast,
 } from '@/components/ui'
 import { useSession } from '@/lib/session'
@@ -11,7 +11,8 @@ import { products } from '@/mocks/data'
 import { initialCategoryTree, PRODUCT_STATUS, productCountOf, subCategoryOf } from '../mocks'
 import { ProductPrice } from '../components/ProductBits'
 
-const ICONS = ['🐖', '🐄', '🐔', '🫀', '🔪', '🧂', '🦆', '🐟', '🍲', '📦']
+// Tên icon Google Material Symbols dùng cho biểu tượng danh mục
+const ICONS = ['kebab_dining', 'outdoor_grill', 'rice_bowl', 'cardiology', 'content_cut', 'grocery', 'egg', 'set_meal', 'soup_kitchen', 'inventory_2']
 
 export default function Categories() {
   const toast = useToast()
@@ -93,7 +94,7 @@ export default function Categories() {
             ) : (
               <span className="size-6 inline-flex items-center justify-center text-line">{depth ? '└' : ''}</span>
             )}
-            {c.icon ? <span className="text-lg">{c.icon}</span> : <Layers className="size-4 text-ink-subtle" />}
+            {c.icon ? <MaterialIcon name={c.icon} className="size-5 text-ink-muted" /> : <Layers className="size-4 text-ink-subtle" />}
             <span className={clsx('truncate', depth ? 'text-ink' : 'font-medium text-ink')}>{c.name}</span>
             {kids.length > 0 && <span className="text-xs text-ink-subtle">· {kids.length} nhóm con</span>}
           </div>
@@ -123,7 +124,7 @@ export default function Categories() {
         breadcrumbs={[{ label: 'Sản phẩm', to: '/app/products' }, { label: 'Danh mục' }]}
         actions={
           canEdit && (
-            <Button icon={Plus} onClick={() => setModal({ mode: 'add', data: { name: '', icon: '📦', parent: '' } })}>
+            <Button icon={Plus} onClick={() => setModal({ mode: 'add', data: { name: '', icon: 'inventory_2', parent: '' } })}>
               Thêm danh mục
             </Button>
           )
@@ -155,7 +156,7 @@ export default function Categories() {
               <CardHeader
                 title={
                   <span className="flex items-center gap-2">
-                    {selected.icon && <span className="text-xl">{selected.icon}</span>}
+                    {selected.icon && <MaterialIcon name={selected.icon} className="size-6 text-primary" />}
                     {selected.name}
                   </span>
                 }
@@ -246,15 +247,15 @@ function CategoryModal({ modal, roots, onClose, onSave }) {
             disabled={isRootWithKids}
             onChange={(e) => setData({ ...data, parent: e.target.value })}
             placeholder="— Danh mục gốc —"
-            options={roots.filter((r) => r.id !== modal.data.id).map((r) => ({ value: r.id, label: `${r.icon ?? ''} ${r.name}` }))}
+            options={roots.filter((r) => r.id !== modal.data.id).map((r) => ({ value: r.id, label: r.name }))}
           />
         </Field>
         <div>
           <p className="text-xs font-medium text-ink-muted mb-1.5">Biểu tượng</p>
           <div className="flex flex-wrap gap-1.5">
             {ICONS.map((i) => (
-              <button key={i} type="button" onClick={() => setData({ ...data, icon: i })} className={clsx('size-9 rounded-md text-lg border', data.icon === i ? 'border-primary bg-primary-soft' : 'border-line hover:bg-canvas')}>
-                {i}
+              <button key={i} type="button" onClick={() => setData({ ...data, icon: i })} className={clsx('size-9 rounded-md border grid place-items-center', data.icon === i ? 'border-primary bg-primary-soft text-primary' : 'border-line text-ink-muted hover:bg-canvas')}>
+                <MaterialIcon name={i} className="size-5" />
               </button>
             ))}
           </div>

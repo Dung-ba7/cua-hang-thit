@@ -30,7 +30,7 @@ function CartLine({ line, lines, av }) {
   return (
     <li className="flex gap-3 py-4 sm:gap-4">
       <Link to={productLink(line)} className="shrink-0">
-        <ProductImage product={p} className="size-20 rounded-lg sm:size-24" emojiClass="text-4xl" />
+        <ProductImage product={p} className="size-20 rounded-lg sm:size-24" iconClass="size-9" />
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-start justify-between gap-2">

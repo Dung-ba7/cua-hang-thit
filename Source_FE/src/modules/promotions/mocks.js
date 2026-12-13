@@ -2,10 +2,10 @@
 import { productOf, products, categories, CHANNELS, lineAmount } from '@/mocks/data'
 
 export const PROMO_TYPES = {
-  coupon: { label: 'Mã giảm giá', tone: 'primary', icon: '🎟️', desc: 'Khách nhập mã khi thanh toán' },
-  order_value: { label: 'Theo giá trị đơn', tone: 'fresh', icon: '🧾', desc: 'Giảm khi đơn đạt mức tối thiểu' },
-  shipping: { label: 'Phí giao hàng', tone: 'cold', icon: '🛵', desc: 'Miễn hoặc giảm phí ship' },
-  wholesale: { label: 'Giá sỉ nhóm khách', tone: 'neutral', icon: '🏪', desc: 'Bảng giá riêng cho khách sỉ / nhóm khách' },
+  coupon: { label: 'Mã giảm giá', tone: 'primary', icon: 'local_activity', desc: 'Khách nhập mã khi thanh toán' },
+  order_value: { label: 'Theo giá trị đơn', tone: 'fresh', icon: 'receipt_long', desc: 'Giảm khi đơn đạt mức tối thiểu' },
+  shipping: { label: 'Phí giao hàng', tone: 'cold', icon: 'moped', desc: 'Miễn hoặc giảm phí ship' },
+  wholesale: { label: 'Giá sỉ nhóm khách', tone: 'neutral', icon: 'storefront', desc: 'Bảng giá riêng cho khách sỉ / nhóm khách' },
 }
 
 export const PROMO_STATUS = {
@@ -102,7 +102,7 @@ export const conditionText = (p) => {
   return parts.length ? parts.join(' · ') : 'Mọi đơn hàng'
 }
 
-// Đơn mẫu để xem trước cách tính — dòng đơn theo quy cách (hàng cắt) / số lượng (đóng sẵn), giá cố định
+// Đơn mẫu để xem trước cách tính — dòng đơn theo quy cách (hàng cắt) / số lượng (sơ chế sẵn), giá cố định
 export const sampleCart = [
   { productId: 'p05', optionId: '500', qty: 1 },
   { productId: 'p01', optionId: '1000', qty: 1 },

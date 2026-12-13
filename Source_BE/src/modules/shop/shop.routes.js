@@ -8,6 +8,8 @@ import { listProductsQuerySchema, productIdParamSchema } from './shop.schema.js'
 import { getShopCatalog, getShopProductById, listShopProducts } from './shop.service.js'
 
 const router = Router()
+// Giá, tồn kho và bộ lọc luôn được đọc mới khi người dùng chuyển danh mục.
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 
 router.get('/catalog', async (req, res) => {
   res.json(await getShopCatalog())

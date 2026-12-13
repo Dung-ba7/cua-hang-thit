@@ -1,7 +1,8 @@
 // Nghiệp vụ hiển thị dữ liệu cửa hàng, danh mục, sản phẩm, tồn kho khả dụng & hàng giá tốt cho Storefront (/api/shop).
-// Nguyên tắc bảo mật: chỉ lấy sản phẩm Status <> 'paused', dùng giá kênh 'web' (dbo.fn_ListPrice), tuyệt đối KHÔNG đọc CostPrice.
+// Chỉ danh sách sản phẩm được hiện hàng tạm ngừng; luôn dùng giá kênh 'web', không đọc CostPrice.
 import { knex } from '../../db/knex.js'
 import { HttpError } from '../../utils/httpError.js'
+import { selectShopProducts } from './shop.filters.js'
 
 /** Ngưỡng cảnh báo "Sắp hết" trên Storefront: dưới 3 kg (hàng cắt) / 5 cái (đóng sẵn) / 3 set (combo) */
 const LOW_STOCK = { kg: 3000, count: 5, set: 3 }
@@ -50,14 +51,6 @@ const SKU_PRESENTATION = {
   'CB-NUONG4': { image: '🔥', tags: ['Tiết kiệm'], extras: 'Sốt ướp, rau sống', desc: 'Combo nướng 4 người: ba chỉ heo, thăn bò Úc, sườn ram + sốt ướp, rau sống.' },
 }
 
-/** Chuẩn hóa chữ thường, bỏ dấu tiếng Việt (kể cả đ → d) để tìm kiếm linh hoạt */
-const fold = (s) =>
-  String(s ?? '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-
 function formatPhoneDisplay(phone) {
   const digits = String(phone ?? '').replace(/\D/g, '')
   if (digits.length === 11 && digits.startsWith('02')) {
@@ -70,24 +63,24 @@ function formatPhoneDisplay(phone) {
 }
 
 function computeStockState(product, sellableQty) {
-  if (product.status === 'out') return 'out'
+  if (product.status === 'paused' || product.status === 'out') return 'out'
   if (product.type === 'combo') {
     if (sellableQty <= 0) return 'out'
     return sellableQty <= LOW_STOCK.set ? 'low' : 'ok'
   }
   if (product.type === 'cut') {
     const minGrams = product.options.length > 0 ? Math.min(...product.options.map((o) => o.grams)) : Infinity
-    if (sellableQty < minGrams) return 'out'
+    if (sellableQty < minGrams) return product.deals.some((deal) => deal.qty >= minGrams) ? 'dealOnly' : 'out'
     return sellableQty < LOW_STOCK.kg ? 'low' : 'ok'
   }
-  if (sellableQty < 1) return 'out'
+  if (sellableQty < 1) return product.deals.some((deal) => deal.qty >= 1) ? 'dealOnly' : 'out'
   return sellableQty < LOW_STOCK.count ? 'low' : 'ok'
 }
 
 /**
  * Truy vấn tập dữ liệu gốc của Storefront từ SQL Server (dùng chung cho /catalog, /products và /products/:id).
  */
-async function fetchCatalogSnapshot() {
+async function fetchCatalogSnapshot({ includePaused = false } = {}) {
   const [storeRow, zoneRows, categoryRows, storageRows, productRows, optionRows, comboRows, dealRows] = await Promise.all([
     knex('Stores as s')
       .leftJoin('StaffAccounts as mgr', function joinOwner() {
@@ -128,7 +121,7 @@ async function fetchCatalogSnapshot() {
         { column: 'SortOrder', order: 'asc' },
         { column: 'CategoryId', order: 'asc' },
       ])
-      .select('CategoryId', 'ParentId', 'CategoryCode', 'CategoryName', 'SortOrder'),
+      .select('CategoryId', 'ParentId', 'CategoryCode', 'CategoryName', 'ImageUrl', 'SortOrder'),
 
     knex('StorageTypes')
       .where({ IsActive: 1 })
@@ -140,8 +133,10 @@ async function fetchCatalogSnapshot() {
       .leftJoin('Categories as pc', 'pc.CategoryId', 'c.ParentId')
       .join('StorageTypes as st', 'st.StorageTypeId', 'p.StorageTypeId')
       .leftJoin('vw_ProductAvailability as av', 'av.ProductId', 'p.ProductId')
-      .whereNot('p.Status', 'paused')
-      .andWhere('c.IsActive', 1)
+      .modify((query) => {
+        if (!includePaused) query.whereNot('p.Status', 'paused')
+      })
+      .where('c.IsActive', 1)
       .andWhere(function parentActive() {
         this.whereNull('pc.CategoryId').orWhere('pc.IsActive', 1)
       })
@@ -254,7 +249,7 @@ async function fetchCatalogSnapshot() {
   for (const c of categoryRows) {
     if (c.ParentId != null) {
       const list = childrenByParent.get(c.ParentId) ?? []
-      list.push({ id: c.CategoryCode, categoryId: c.CategoryId, name: c.CategoryName, sortOrder: c.SortOrder })
+      list.push({ id: c.CategoryCode, categoryId: c.CategoryId, name: c.CategoryName, imageUrl: c.ImageUrl, sortOrder: c.SortOrder })
       childrenByParent.set(c.ParentId, list)
     }
   }
@@ -265,6 +260,7 @@ async function fetchCatalogSnapshot() {
       categoryId: c.CategoryId,
       name: c.CategoryName,
       icon: CATEGORY_ICONS[c.CategoryCode] ?? '🥩',
+      imageUrl: c.ImageUrl,
       sortOrder: c.SortOrder,
       children: childrenByParent.get(c.CategoryId) ?? [],
     }))
@@ -352,7 +348,7 @@ async function fetchCatalogSnapshot() {
           .filter(Boolean)
       : []
 
-    if (row.ProductType !== 'combo') {
+    if (row.ProductType !== 'combo' && row.Status !== 'paused') {
       regular[String(row.ProductId)] = sellableQty
     }
 
@@ -437,71 +433,8 @@ export async function getShopCatalog() {
  * Lọc, đếm số lượng theo từng danh mục, lấy suất giá tốt của danh mục đang chọn và sắp xếp danh sách sản phẩm
  * phục vụ trực tiếp màn hình Danh sách sản phẩm `/san-pham` (Products.jsx).
  */
-export async function listShopProducts({ dm = '', loai = '', q = '', sap = 'noi-bat', inStock = false } = {}) {
-  const { categories, products, availability } = await fetchCatalogSnapshot()
-
-  const validRootCodes = new Set(categories.map((c) => c.id))
-  const validSubCodes = new Set(categories.flatMap((c) => c.children.map((sub) => sub.id)))
-  const activeDm = validRootCodes.has(dm) || validSubCodes.has(dm) ? dm : ''
-
-  const fq = fold(q)
-  const matchQuery = (p) => {
-    if (!fq) return true
-    const haystack = fold(`${p.name} ${p.sku} ${p.desc} ${p.subCategory?.name ?? ''} ${p.origin ?? ''}`)
-    return haystack.includes(fq)
-  }
-
-  // 1. Tập sản phẩm thỏa mãn tìm kiếm + loại hàng + trạng thái còn hàng (dùng để đếm số lượng trên từng danh mục Sidebar)
-  const baseList = products.filter(
-    (p) => matchQuery(p) && (!loai || p.type === loai) && (!inStock || p.stockState !== 'out'),
-  )
-
-  const categoryCounts = { all: baseList.length }
-  for (const c of categories) {
-    categoryCounts[c.id] = baseList.filter((p) => p.category === c.id).length
-  }
-
-  // 2. Lọc theo danh mục đang chọn (hỗ trợ cả mã danh mục cha như 'bo' lẫn mã danh mục con như 'bo-nhap')
-  const matchCategory = (p) => {
-    if (!activeDm) return true
-    return p.category === activeDm || p.subCategory?.id === activeDm
-  }
-
-  // 3. Sắp xếp: luôn ưu tiên sản phẩm còn hàng đứng trước sản phẩm tạm hết, sau đó mới xét tiêu chí sắp xếp
-  const items = baseList
-    .filter(matchCategory)
-    .map((p, idx) => ({ p, idx }))
-    .sort((a, b) => {
-      const outDiff = Number(a.p.stockState === 'out') - Number(b.p.stockState === 'out')
-      if (outDiff !== 0) return outDiff
-      if (sap === 'gia-tang') return a.p.fromPrice - b.p.fromPrice || a.idx - b.idx
-      if (sap === 'gia-giam') return b.p.fromPrice - a.p.fromPrice || a.idx - b.idx
-      return a.idx - b.idx
-    })
-    .map((entry) => entry.p)
-
-  // 4. Suất giá tốt thuộc danh mục đang chọn (để hiện banner "<Danh mục> đang có X suất giá tốt")
-  const productById = new Map(products.map((p) => [p.id, p]))
-  const categoryDeals = activeDm
-    ? availability.deals.filter((d) => {
-        const prod = productById.get(d.productId)
-        return prod && (prod.category === activeDm || prod.subCategory?.id === activeDm)
-      })
-    : []
-
-  return {
-    items,
-    total: items.length,
-    categoryCounts,
-    categoryDeals,
-    filters: {
-      dm: activeDm,
-      loai,
-      q,
-      sap,
-      inStock,
-    },
-  }
+export async function listShopProducts(filters = {}) {
+  return selectShopProducts(await fetchCatalogSnapshot({ includePaused: true }), filters)
 }
 
 /**
