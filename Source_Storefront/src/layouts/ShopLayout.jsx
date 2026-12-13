@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from
 import { Search, ShoppingBag, User, Phone, Clock3, Truck, Flame, MapPin, PackageSearch } from 'lucide-react'
 import Logo from '@/components/Logo'
 import ZaloButton from '@/components/ZaloButton'
+import { MaterialIcon } from '@/components/MaterialIcon'
 import { clsx } from '@/components/ui'
 import { useCart, cartCount } from '@/lib/cart'
 import { useShopCatalog } from '@/lib/catalog'
@@ -84,8 +85,8 @@ export default function ShopLayout() {
               <Flame className="size-4" /> Giá tốt hôm nay
             </NavLink>
             {categories.map((c) => (
-              <Link key={c.id} to={`/san-pham?dm=${c.id}`} className="shrink-0 rounded-full px-3 py-1.5 font-medium text-ink-muted hover:bg-canvas hover:text-ink">
-                <span className="mr-1">{c.icon}</span>{c.name}
+              <Link key={c.id} to={`/san-pham?dm=${c.id}`} className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium text-ink-muted hover:bg-canvas hover:text-ink">
+                <MaterialIcon name={c.icon} className="size-4" />{c.name}
               </Link>
             ))}
           </div>

@@ -19,17 +19,17 @@ function formatPhonePretty(phone = '') {
 }
 
 function computeStockState(product, options, sellableQty) {
-  if (product.status === 'out') return 'out'
+  if (product.status === 'paused' || product.status === 'out') return 'out'
   if (product.type === 'combo') {
     if (sellableQty <= 0) return 'out'
     return sellableQty <= LOW.set ? 'low' : 'ok'
   }
   if (product.type === 'cut') {
     const minGrams = options.length ? Math.min(...options.map((o) => o.grams)) : 1
-    if (sellableQty < minGrams) return 'out'
+    if (sellableQty < minGrams) return product.deals.some((deal) => deal.qty >= minGrams) ? 'dealOnly' : 'out'
     return sellableQty < LOW.kg ? 'low' : 'ok'
   }
-  if (sellableQty < 1) return 'out'
+  if (sellableQty < 1) return product.deals.some((deal) => deal.qty >= 1) ? 'dealOnly' : 'out'
   return sellableQty < LOW.count ? 'low' : 'ok'
 }
 
@@ -67,7 +67,7 @@ async function readHomeData() {
     .where('IsActive', 1)
     .orderBy('SortOrder')
     .orderBy('CategoryId')
-    .select('CategoryId', 'ParentId', 'CategoryCode', 'CategoryName', 'SortOrder')
+    .select('CategoryId', 'ParentId', 'CategoryCode', 'CategoryName', 'ImageUrl', 'SortOrder')
   const productRows = await knex('Products as p')
     .join('Categories as c', 'c.CategoryId', 'p.CategoryId')
     .leftJoin('Categories as parent', 'parent.CategoryId', 'c.ParentId')
@@ -238,6 +238,7 @@ async function readHomeData() {
     .map((c) => ({
       id: c.CategoryCode,
       name: c.CategoryName,
+      imageUrl: c.ImageUrl,
       productCount: countByRootCat.get(c.CategoryCode) ?? 0,
     }))
 

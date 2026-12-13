@@ -13,13 +13,15 @@ const parseBooleanFlag = (v) => {
   return s === '1' || s === 'true'
 }
 
+const stockFlag = z.union([z.boolean(), z.enum(['', '0', '1', 'false', 'true'])]).transform(parseBooleanFlag).optional()
+
 /**
  * Bộ lọc danh sách sản phẩm: GET /api/shop/products
  * Hỗ trợ cả tên tham số trên URL Storefront (`con-hang`) lẫn camelCase (`conHang`).
  */
 export const listProductsQuerySchema = z
   .object({
-    dm: z.string().trim().max(30, 'Mã danh mục tối đa 30 ký tự').optional().default(''),
+    dm: z.string().trim().toLowerCase().max(30, 'Mã danh mục tối đa 30 ký tự').regex(/^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/, 'Mã danh mục không hợp lệ').optional().default(''),
     loai: z.preprocess(
       emptyToUndefined,
       z.enum(PRODUCT_TYPES, { error: 'Loại sản phẩm chỉ nhận cut, pack hoặc combo' }).optional(),
@@ -29,8 +31,14 @@ export const listProductsQuerySchema = z
       emptyToUndefined,
       z.enum(PRODUCT_SORTS, { error: 'Kiểu sắp xếp chỉ nhận noi-bat, gia-tang hoặc gia-giam' }).optional().default('noi-bat'),
     ),
-    conHang: z.any().optional(),
-    'con-hang': z.any().optional(),
+    conHang: stockFlag,
+    'con-hang': stockFlag,
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value['con-hang'] != null && value.conHang != null && value['con-hang'] !== value.conHang) {
+      context.addIssue({ code: 'custom', path: ['con-hang'], message: 'Hai tham số tồn kho không được mâu thuẫn' })
+    }
   })
   .transform((raw) => ({
     dm: raw.dm,

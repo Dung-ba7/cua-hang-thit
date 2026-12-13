@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { Scissors } from 'lucide-react'
 import { date, time } from '@/lib/format'
+import { MaterialIcon } from '@/components/ui'
 import { PROMO_TYPES, valueText, conditionText } from '../mocks'
 
 /** Thẻ xem trước dạng "vé coupon" — cách khách nhìn thấy ưu đãi */
@@ -15,7 +16,7 @@ export default function PromoTicket({ promo, className }) {
   return (
     <div className={clsx('relative flex rounded-xl overflow-hidden shadow-pop bg-surface border border-line', className)}>
       <div className={clsx('w-28 shrink-0 bg-gradient-to-br text-white flex flex-col items-center justify-center p-3 text-center', accent)}>
-        <span className="text-3xl leading-none">{t?.icon}</span>
+        <MaterialIcon name={t?.icon} className="size-8" />
         <span className="num text-lg font-bold mt-2 leading-tight break-words">{valueText(promo)}</span>
       </div>
       <div className="relative w-0 border-l-2 border-dashed border-line">

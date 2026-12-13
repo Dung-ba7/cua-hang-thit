@@ -1,3 +1,4 @@
+import { DEFAULT_CLEARANCE_TIERS } from '@freshmeat/clearance'
 // Dữ liệu mẫu dùng chung cho toàn bộ UI (chưa nối backend).
 // "Hôm nay" trong demo = 2026-12-03. Trọng lượng tính bằng gram, tiền bằng VND.
 // Module có thể tạo thêm mock riêng trong modules/<id>/mocks.js.
@@ -9,13 +10,13 @@ export const store = { id: 'st1', code: 'HL', name: 'FreshMeat Hòa Lạc', addr
 export const stores = [store]
 
 export const categories = [
-  { id: 'heo', name: 'Thịt heo', icon: '🐖' },
-  { id: 'bo', name: 'Thịt bò', icon: '🐄' },
-  { id: 'ga', name: 'Thịt gà', icon: '🐔' },
-  { id: 'noitang', name: 'Nội tạng', icon: '🫀' },
-  { id: 'soche', name: 'Sơ chế sẵn', icon: '🔪' },
-  { id: 'khac', name: 'Sản phẩm khác', icon: '🧂' },
-  { id: 'combo', name: 'Set lẩu & combo', icon: '🍲' },
+  { id: 'heo', name: 'Thịt heo', icon: 'kebab_dining' },
+  { id: 'bo', name: 'Thịt bò', icon: 'outdoor_grill' },
+  { id: 'ga', name: 'Thịt gà', icon: 'rice_bowl' },
+  { id: 'noitang', name: 'Nội tạng', icon: 'cardiology' },
+  { id: 'soche', name: 'Sơ chế sẵn', icon: 'content_cut' },
+  { id: 'khac', name: 'Sản phẩm khác', icon: 'grocery' },
+  { id: 'combo', name: 'Set lẩu & combo', icon: 'soup_kitchen' },
 ]
 
 // Kiểu bảo quản (Quản trị hệ thống quản lý ở /app/storage-types; bản sửa trong phiên nằm ở @/modules/inventory/store).
@@ -24,9 +25,9 @@ export const categories = [
 // icon: 'thermometer' | 'snowflake' | 'package' | 'droplets' · tone: màu Badge.
 export const STORAGE_TYPES = [
   { id: 'chilled', name: 'Hàng mát', temp: '0–4°C', shelfLifeDays: 3, icon: 'thermometer', tone: 'info', active: true,
-    guide: 'Bảo quản 0–4°C, dùng trong 2–3 ngày kể từ ngày mua.', tiers: [{ days: 1, pct: 25 }, { days: 0, pct: 40 }] },
+    guide: 'Bảo quản 0–4°C, dùng trong 2–3 ngày kể từ ngày mua.', tiers: DEFAULT_CLEARANCE_TIERS.map((tier) => ({ ...tier })) },
   { id: 'frozen', name: 'Đông lạnh', temp: '≤ -18°C', shelfLifeDays: 180, icon: 'snowflake', tone: 'cold', active: true,
-    guide: 'Bảo quản ≤ -18°C. Rã đông trong ngăn mát 8–12 giờ trước khi chế biến.', tiers: [{ days: 7, pct: 15 }] },
+    guide: 'Bảo quản ≤ -18°C. Rã đông trong ngăn mát 8–12 giờ trước khi chế biến.', tiers: DEFAULT_CLEARANCE_TIERS.map((tier) => ({ ...tier })) },
   { id: 'ambient', name: 'Hàng thường', temp: 'Nhiệt độ phòng', shelfLifeDays: 365, icon: 'package', tone: 'neutral', active: true,
     guide: 'Nơi khô ráo, thoáng mát.', tiers: [] },
 ]
@@ -34,7 +35,7 @@ export const STORAGE_TYPES = [
 // 3 loại sản phẩm (type):
 // - 'cut'   thịt tươi cắt theo đơn: khách chọn quy cách (options) + cách sơ chế (prep). unit 'kg';
 //           price/cost = giá tham chiếu theo kg; stock tính bằng gram, dùng chung cho mọi quy cách.
-// - 'pack'  hàng đóng sẵn (unit 'tray' khay | 'pack' gói | 'portion' phần): một giá, stock đếm theo cái.
+// - 'pack'  hàng sơ chế sẵn (unit 'tray' khay | 'pack' gói | 'portion' phần): một giá, stock đếm theo cái.
 // - 'combo' set lẩu/combo: danh sách thành phần (components), không có stock riêng — số set bán được
 //           tính từ tồn thành phần (comboAvailable). extras = đồ kèm không theo dõi tồn.
 // Giá quy cách = giá/kg × gram, làm tròn nghìn (xem opts()).
@@ -44,28 +45,28 @@ const opts = (pricePerKg, grams = [300, 500, 1000]) =>
   grams.map((g) => ({ id: String(g), label: g >= 1000 ? `${String(g / 1000).replace('.', ',')}kg` : `${g}g`, grams: g, price: Math.round((pricePerKg * g) / 1000 / 1000) * 1000 }))
 
 export const products = [
-  { id: 'p01', sku: 'HEO-BACHI', name: 'Ba chỉ heo', category: 'heo', type: 'cut', unit: 'kg', price: 165000, cost: 118000, storage: 'chilled', options: opts(165000), status: 'selling', stock: 22600, origin: 'Trang trại Đồng Nai', prep: ['Thái lát', 'Thái miếng', 'Xay'], image: '🥓' },
-  { id: 'p02', sku: 'HEO-NAC', name: 'Nạc vai heo', category: 'heo', type: 'cut', unit: 'kg', price: 145000, cost: 102000, storage: 'chilled', options: opts(145000), status: 'selling', stock: 0, origin: 'Trang trại Đồng Nai', prep: ['Thái lát', 'Xay'], image: '🍖' },
-  { id: 'p03', sku: 'HEO-SUON', name: 'Sườn non heo', category: 'heo', type: 'cut', unit: 'kg', price: 210000, cost: 152000, storage: 'chilled', options: opts(210000), status: 'selling', stock: 12600, origin: 'Trang trại Bình Dương', prep: ['Chặt khúc', 'Chặt nhỏ'], image: '🍖' },
-  { id: 'p04', sku: 'HEO-XAY', name: 'Thịt heo xay', category: 'soche', type: 'pack', unit: 'pack', price: 48000, cost: 33000, packWeight: 300, storage: 'chilled', status: 'selling', stock: 24, origin: 'Sơ chế tại cửa hàng', prep: [], image: '🥩' },
-  { id: 'p05', sku: 'BO-THAN', name: 'Thăn bò Úc', category: 'bo', type: 'cut', unit: 'kg', price: 420000, cost: 318000, storage: 'chilled', options: opts(420000), status: 'selling', stock: 9800, clearance: { mode: 'custom', tiers: [{ days: 1, pct: 15 }, { days: 0, pct: 20 }] }, origin: 'Nhập khẩu Úc', prep: ['Thái lát', 'Cắt steak', 'Xay'], image: '🥩' },
-  { id: 'p06', sku: 'BO-BAP', name: 'Bắp bò', category: 'bo', type: 'cut', unit: 'kg', price: 285000, cost: 210000, storage: 'chilled', options: opts(285000), status: 'selling', stock: 8800, origin: 'Trang trại Củ Chi', prep: ['Nguyên miếng', 'Thái lát'], image: '🥩' },
-  { id: 'p07', sku: 'BO-GAU', name: 'Gầu bò', category: 'bo', type: 'cut', unit: 'kg', price: 260000, cost: 190000, storage: 'chilled', options: opts(260000), status: 'out', stock: 0, origin: 'Trang trại Củ Chi', prep: ['Thái lát'], image: '🥩' },
-  { id: 'p08', sku: 'BO-DONG', name: 'Ba chỉ bò Mỹ (đông lạnh)', category: 'bo', type: 'pack', unit: 'tray', price: 129000, cost: 92000, packWeight: 500, storage: 'frozen', status: 'selling', stock: 42, origin: 'Nhập khẩu Mỹ', prep: [], image: '🧊' },
-  { id: 'p09', sku: 'GA-DUI', name: 'Đùi gà ta', category: 'ga', type: 'cut', unit: 'kg', price: 135000, cost: 96000, storage: 'chilled', options: opts(135000), status: 'selling', stock: 10400, origin: 'Trại gà Long An', prep: ['Chặt miếng', 'Lọc xương'], image: '🍗' },
-  { id: 'p10', sku: 'GA-UC', name: 'Ức gà phi lê', category: 'ga', type: 'cut', unit: 'kg', price: 98000, cost: 68000, storage: 'chilled', options: opts(98000), status: 'selling', stock: 2600, origin: 'Trại gà Long An', prep: ['Thái lát', 'Xay'], image: '🍗' },
-  { id: 'p11', sku: 'GA-NGUYEN', name: 'Gà ta nguyên con', category: 'ga', type: 'cut', unit: 'kg', price: 155000, cost: 112000, storage: 'chilled', options: opts(155000, [1200, 1500, 2000]), status: 'selling', stock: 6000, origin: 'Trại gà Long An', prep: ['Nguyên con', 'Chặt miếng'], image: '🐓' },
-  { id: 'p12', sku: 'NT-GAN', name: 'Gan heo', category: 'noitang', type: 'cut', unit: 'kg', price: 75000, cost: 48000, storage: 'chilled', options: opts(75000, [300, 500]), status: 'selling', stock: 2100, origin: 'Trang trại Đồng Nai', prep: ['Thái lát'], image: '🫀' },
-  { id: 'p13', sku: 'NT-LONG', name: 'Lòng non heo', category: 'noitang', type: 'cut', unit: 'kg', price: 120000, cost: 82000, storage: 'chilled', options: opts(120000, [300, 500]), status: 'paused', stock: 0, origin: 'Trang trại Đồng Nai', prep: [], image: '🫀' },
-  { id: 'p14', sku: 'SC-BOLAT', name: 'Bò thái lát lẩu (khay)', category: 'soche', type: 'pack', unit: 'tray', price: 89000, cost: 62000, packWeight: 250, storage: 'chilled', status: 'selling', stock: 30, origin: 'Sơ chế tại cửa hàng', prep: [], image: '🍲' },
-  { id: 'p15', sku: 'SC-SUONRAM', name: 'Sườn ram ướp sẵn (phần)', category: 'soche', type: 'pack', unit: 'portion', price: 65000, cost: 41000, packWeight: 350, storage: 'chilled', status: 'selling', stock: 16, origin: 'Sơ chế tại cửa hàng', prep: [], image: '🍱' },
-  { id: 'p16', sku: 'KH-MUOI', name: 'Muối tiêu chanh', category: 'khac', type: 'pack', unit: 'pack', price: 15000, cost: 8000, storage: 'ambient', status: 'selling', stock: 80, origin: '—', prep: [], image: '🧂' },
-  // Set / combo: components { productId, grams } (hàng cắt, trừ gram) hoặc { productId, qty } (hàng đóng sẵn)
-  { id: 'p17', sku: 'SET-LAUBO2', name: 'Set lẩu bò 2 người', category: 'combo', type: 'combo', unit: 'set', price: 299000, cost: 257000, serves: 2, prep: [], storage: 'chilled', status: 'selling', origin: 'Đóng set tại cửa hàng', image: '🍲',
+  { id: 'p01', sku: 'HEO-BACHI', name: 'Ba chỉ heo', category: 'heo', type: 'cut', unit: 'kg', price: 165000, cost: 118000, storage: 'chilled', options: opts(165000), status: 'selling', stock: 22600, origin: 'Trang trại Đồng Nai', prep: ['Thái lát', 'Thái miếng', 'Xay'], image: 'kebab_dining' },
+  { id: 'p02', sku: 'HEO-NAC', name: 'Nạc vai heo', category: 'heo', type: 'cut', unit: 'kg', price: 145000, cost: 102000, storage: 'chilled', options: opts(145000), status: 'selling', stock: 0, origin: 'Trang trại Đồng Nai', prep: ['Thái lát', 'Xay'], image: 'outdoor_grill' },
+  { id: 'p03', sku: 'HEO-SUON', name: 'Sườn non heo', category: 'heo', type: 'cut', unit: 'kg', price: 210000, cost: 152000, storage: 'chilled', options: opts(210000), status: 'paused', stock: 12600, origin: 'Trang trại Bình Dương', prep: ['Chặt khúc', 'Chặt nhỏ'], image: 'outdoor_grill' },
+  { id: 'p04', sku: 'HEO-XAY', name: 'Thịt heo xay', category: 'soche', type: 'pack', unit: 'pack', price: 48000, cost: 33000, packWeight: 300, storage: 'chilled', status: 'selling', stock: 24, origin: 'Sơ chế tại cửa hàng', prep: [], image: 'restaurant' },
+  { id: 'p05', sku: 'BO-THAN', name: 'Thăn bò Úc', category: 'bo', type: 'cut', unit: 'kg', price: 420000, cost: 318000, storage: 'chilled', options: opts(420000), status: 'selling', stock: 9800, clearance: { mode: 'custom', tiers: DEFAULT_CLEARANCE_TIERS.map((tier) => ({ ...tier })) }, origin: 'Nhập khẩu Úc', prep: ['Thái lát', 'Cắt steak', 'Xay'], image: 'restaurant' },
+  { id: 'p06', sku: 'BO-BAP', name: 'Bắp bò', category: 'bo', type: 'cut', unit: 'kg', price: 285000, cost: 210000, storage: 'chilled', options: opts(285000), status: 'selling', stock: 8800, origin: 'Trang trại Củ Chi', prep: ['Nguyên miếng', 'Thái lát'], image: 'restaurant' },
+  { id: 'p07', sku: 'BO-GAU', name: 'Gầu bò', category: 'bo', type: 'cut', unit: 'kg', price: 260000, cost: 190000, storage: 'chilled', options: opts(260000), status: 'out', stock: 0, origin: 'Trang trại Củ Chi', prep: ['Thái lát'], image: 'restaurant' },
+  { id: 'p08', sku: 'BO-DONG', name: 'Ba chỉ bò Mỹ (đông lạnh)', category: 'bo', type: 'pack', unit: 'tray', price: 129000, cost: 92000, packWeight: 500, storage: 'frozen', status: 'selling', stock: 42, origin: 'Nhập khẩu Mỹ', prep: [], image: 'ac_unit' },
+  { id: 'p09', sku: 'GA-DUI', name: 'Đùi gà ta', category: 'ga', type: 'cut', unit: 'kg', price: 135000, cost: 96000, storage: 'chilled', options: opts(135000), status: 'selling', stock: 10400, origin: 'Trại gà Long An', prep: ['Chặt miếng', 'Lọc xương'], image: 'rice_bowl' },
+  { id: 'p10', sku: 'GA-UC', name: 'Ức gà phi lê', category: 'ga', type: 'cut', unit: 'kg', price: 98000, cost: 68000, storage: 'chilled', options: opts(98000), status: 'paused', stock: 2600, origin: 'Trại gà Long An', prep: ['Thái lát', 'Xay'], image: 'rice_bowl' },
+  { id: 'p11', sku: 'GA-NGUYEN', name: 'Gà ta nguyên con', category: 'ga', type: 'cut', unit: 'kg', price: 155000, cost: 112000, storage: 'chilled', options: opts(155000, [1200, 1500, 2000]), status: 'selling', stock: 6000, origin: 'Trại gà Long An', prep: ['Nguyên con', 'Chặt miếng'], image: 'dinner_dining' },
+  { id: 'p12', sku: 'NT-GAN', name: 'Gan heo', category: 'noitang', type: 'cut', unit: 'kg', price: 75000, cost: 48000, storage: 'chilled', options: opts(75000, [300, 500]), status: 'selling', stock: 2100, origin: 'Trang trại Đồng Nai', prep: ['Thái lát'], image: 'cardiology' },
+  { id: 'p13', sku: 'NT-LONG', name: 'Lòng non heo', category: 'noitang', type: 'cut', unit: 'kg', price: 120000, cost: 82000, storage: 'chilled', options: opts(120000, [300, 500]), status: 'paused', stock: 0, origin: 'Trang trại Đồng Nai', prep: [], image: 'cardiology' },
+  { id: 'p14', sku: 'SC-BOLAT', name: 'Bò thái lát lẩu (khay)', category: 'soche', type: 'pack', unit: 'tray', price: 89000, cost: 62000, packWeight: 250, storage: 'chilled', status: 'selling', stock: 30, origin: 'Sơ chế tại cửa hàng', prep: [], image: 'soup_kitchen' },
+  { id: 'p15', sku: 'SC-SUONRAM', name: 'Sườn ram ướp sẵn (phần)', category: 'soche', type: 'pack', unit: 'portion', price: 65000, cost: 41000, packWeight: 350, storage: 'chilled', status: 'selling', stock: 16, origin: 'Sơ chế tại cửa hàng', prep: [], image: 'bento' },
+  { id: 'p16', sku: 'KH-MUOI', name: 'Muối tiêu chanh', category: 'khac', type: 'pack', unit: 'pack', price: 15000, cost: 8000, storage: 'ambient', status: 'selling', stock: 80, origin: '—', prep: [], image: 'grocery' },
+  // Set / combo: components { productId, grams } (hàng cắt, trừ gram) hoặc { productId, qty } (hàng sơ chế sẵn)
+  { id: 'p17', sku: 'SET-LAUBO2', name: 'Set lẩu bò 2 người', category: 'combo', type: 'combo', unit: 'set', price: 299000, cost: 257000, serves: 2, prep: [], storage: 'chilled', status: 'selling', origin: 'Đóng set tại cửa hàng', image: 'soup_kitchen',
     components: [{ productId: 'p06', grams: 500 }, { productId: 'p14', qty: 2 }, { productId: 'p16', qty: 1 }], extras: 'Rau, nấm, nước lẩu' },
-  { id: 'p18', sku: 'SET-LAUGA3', name: 'Set lẩu gà lá é 3 người', category: 'combo', type: 'combo', unit: 'set', price: 199000, cost: 177000, serves: 3, prep: [], storage: 'chilled', status: 'selling', origin: 'Đóng set tại cửa hàng', image: '🍗',
+  { id: 'p18', sku: 'SET-LAUGA3', name: 'Set lẩu gà lá é 3 người', category: 'combo', type: 'combo', unit: 'set', price: 199000, cost: 177000, serves: 3, prep: [], storage: 'chilled', status: 'selling', origin: 'Đóng set tại cửa hàng', image: 'rice_bowl',
     components: [{ productId: 'p09', grams: 1500 }, { productId: 'p16', qty: 1 }], extras: 'Lá é, nấm, bún tươi' },
-  { id: 'p19', sku: 'CB-NUONG4', name: 'Combo nướng BBQ 4 người', category: 'combo', type: 'combo', unit: 'set', price: 449000, cost: 355000, serves: 4, prep: [], storage: 'chilled', status: 'selling', origin: 'Đóng set tại cửa hàng', image: '🔥',
+  { id: 'p19', sku: 'CB-NUONG4', name: 'Combo nướng BBQ 4 người', category: 'combo', type: 'combo', unit: 'set', price: 449000, cost: 355000, serves: 4, prep: [], storage: 'chilled', status: 'selling', origin: 'Đóng set tại cửa hàng', image: 'local_fire_department',
     components: [{ productId: 'p01', grams: 800 }, { productId: 'p05', grams: 500 }, { productId: 'p15', qty: 2 }], extras: 'Sốt ướp, rau sống' },
 ]
 
@@ -179,8 +180,8 @@ export const optionOf = (product, optionId) => product?.options?.find((o) => o.i
 export const dealPrice = (price, pct) => Math.round((price * (100 - pct)) / 100 / 1000) * 1000
 
 /**
- * Đơn giá của một dòng: giá quy cách (hàng cắt) hoặc giá sản phẩm (đóng sẵn / combo).
- * Dòng "giá tốt" (hàng cận hạn) có `deal: { pct }` — giảm theo % đã chốt lúc đặt; chỉ áp cho hàng cắt / đóng sẵn.
+ * Đơn giá của một dòng: giá quy cách (hàng cắt) hoặc giá sản phẩm (sơ chế sẵn / combo).
+ * Dòng "giá tốt" (hàng cận hạn) có `deal: { pct }` — giảm theo % đã chốt lúc đặt; chỉ áp cho hàng cắt / sơ chế sẵn.
  */
 export const unitPrice = (line) => {
   const p = productOf(line.productId)
@@ -201,7 +202,7 @@ export const lineLabel = (line) => {
 }
 
 /**
- * Lượng tồn một dòng đơn tiêu hao: [{ productId, amount }] — amount là gram (hàng cắt) hoặc số cái (đóng sẵn).
+ * Lượng tồn một dòng đơn tiêu hao: [{ productId, amount }] — amount là gram (hàng cắt) hoặc số cái (sơ chế sẵn).
  * Combo được tách ra thành phần.
  */
 export const stockUsage = (line) => {

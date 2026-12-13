@@ -46,5 +46,5 @@ export const POLICIES = [
   { id: 'giao-hang', title: 'Giao hàng', items: ['Giao trong ngày theo khung giờ bạn chọn, khu vực Hòa Lạc và lân cận (~5 km).', 'Phí giao 15.000–30.000 ₫ theo khu vực; miễn phí cho đơn từ 500.000 ₫.', 'Thịt được đóng túi kín, kèm đá gel giữ lạnh trong suốt quãng đường.'] },
   { id: 'doi-tra', title: 'Đổi trả', items: ['Nhận đổi / hoàn tiền trong 24 giờ nếu thịt có mùi lạ, đổi màu hoặc sai quy cách.', 'Chụp ảnh sản phẩm và gửi qua Zalo hoặc hotline để được xử lý nhanh.', 'Hàng “giá tốt” (cận hạn) vẫn được đổi trả nếu đã quá hạn hoặc hư hỏng khi nhận.'] },
   { id: 'huy-don', title: 'Hủy đơn', items: ['Hủy miễn phí khi đơn chưa được cửa hàng xác nhận.', 'Đơn đã cắt / sơ chế theo yêu cầu: thu phí 30% giá trị dòng đã sơ chế.', 'Đơn đang giao không hủy được — xử lý như đổi trả.'] },
-  { id: 'gia-tot', title: 'Hàng giá tốt', items: ['Là hàng sắp tới hạn sử dụng, vẫn đảm bảo chất lượng, được giảm 15–40%.', 'Hạn sử dụng ghi rõ trên từng sản phẩm — nên chế biến trong ngày.', 'Mã giảm giá không áp dụng cho hàng giá tốt.'] },
+  { id: 'gia-tot', title: 'Hàng giá tốt', items: ['Hàng cận hạn còn 1–2 ngày giảm 25%, hết hạn cuối hôm nay giảm 40%.', 'Hạn sử dụng ghi rõ trên từng sản phẩm — nên chế biến trong ngày. Không bán hàng quá hạn.', 'Mã giảm giá không áp dụng cho hàng giá tốt.'] },
 ]

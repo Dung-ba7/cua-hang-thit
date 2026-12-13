@@ -43,7 +43,7 @@ export default function PriceLists() {
   const rows = useMemo(() => {
     if (!list) return []
     const q = search.trim().toLowerCase()
-    // Mỗi dòng = 1 sản phẩm (đóng sẵn / combo) hoặc 1 quy cách của hàng cắt
+    // Mỗi dòng = 1 sản phẩm (sơ chế sẵn / combo) hoặc 1 quy cách của hàng cắt
     return list.items
       .map((it) => {
         const product = productOf(it.productId)
@@ -95,7 +95,7 @@ export default function PriceLists() {
     <div>
       <PageHeader
         title="Bảng giá"
-        subtitle="Giá bán theo kênh và nhóm khách — thịt cắt theo từng quy cách, hàng đóng sẵn / set theo sản phẩm; lên lịch giá tương lai."
+        subtitle="Giá bán theo kênh và nhóm khách — thịt cắt theo từng quy cách, hàng sơ chế sẵn / set theo sản phẩm; lên lịch giá tương lai."
         breadcrumbs={[{ label: 'Sản phẩm', to: '/app/products' }, { label: 'Bảng giá' }]}
         actions={
           <Button icon={Plus} disabled={!canPrice} title={lockTitle} onClick={() => setCreateOpen(true)}>

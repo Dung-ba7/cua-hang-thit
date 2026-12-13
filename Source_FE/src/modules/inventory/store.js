@@ -15,6 +15,7 @@
 // Kiểu bảo quản (tên, nhiệt độ, hạn gợi ý, hướng dẫn, quy tắc giá tốt) cũng nằm ở store này vì quy tắc giá tốt
 // quyết định tình trạng từng lần nhập. Trang quản lý: pages/StorageTypes.jsx (/app/storage-types).
 import { useMemo, useSyncExternalStore } from 'react'
+import { discountForDays } from '@freshmeat/clearance'
 import { addDays, daysLeft, nowIso, todayIso } from '@/lib/clock'
 import { number } from '@/lib/format'
 import { STORAGE_TYPES, productOf, products, stockUsage } from '@/mocks/data'
@@ -70,10 +71,10 @@ export const ruleSourceOf = (productId, state = stockStore.get()) => state.produ
 export const batchStatus = (batch, state = stockStore.get()) => {
   const left = daysLeft(batch.expiry)
   if (left < 0) return { kind: 'expired', daysLeft: left }
-  const tier = tiersFor(productOf(batch.productId), state).find((t) => left <= t.days)
-  if (!tier) return { kind: 'regular', daysLeft: left }
-  if (batch.noDiscount) return { kind: 'regular', daysLeft: left, paused: true, pct: tier.pct }
-  return { kind: 'deal', daysLeft: left, pct: tier.pct }
+  const pct = discountForDays(left, tiersFor(productOf(batch.productId), state))
+  if (!pct) return { kind: 'regular', daysLeft: left }
+  if (batch.noDiscount) return { kind: 'regular', daysLeft: left, paused: true, pct }
+  return { kind: 'deal', daysLeft: left, pct }
 }
 
 const byExpiry = (a, b) => a.expiry.localeCompare(b.expiry) || a.receivedAt.localeCompare(b.receivedAt)
@@ -110,7 +111,7 @@ export const summarize = (state) => {
 
 // ===== Hooks =====
 
-/** { [productId]: tồn GIÁ THƯỜNG còn bán được } — gram (hàng cắt) / số cái (đóng sẵn). Dùng cho combo và đơn thường. */
+/** { [productId]: tồn GIÁ THƯỜNG còn bán được } — gram (hàng cắt) / số cái (sơ chế sẵn). Dùng cho combo và đơn thường. */
 export const useStock = () => {
   const summary = useStockSummary()
   return useMemo(() => Object.fromEntries(Object.entries(summary).map(([id, s]) => [id, s.regular])), [summary])

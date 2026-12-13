@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Sunrise, Scissors, Truck, RotateCcw, ArrowRight, Flame, ShoppingBag, CalendarClock, PackageCheck, MapPin, Clock3, Store } from 'lucide-react'
 import { Button, Card, SectionTitle } from '@/components/ui'
+import { MaterialIcon } from '@/components/MaterialIcon'
 import { ProductCard, DealCard } from '@/components/shop'
 import { api } from '@/lib/api'
 import { useAvailability } from '@/lib/availability'
 import { money } from '@/lib/format'
-import { categories as liveCategories, visibleProducts, PRODUCT_INFO, store as liveStore } from '@/lib/catalog'
+import { categories as liveCategories, visibleProducts, PRODUCT_INFO, store as liveStore, normalizeCategory, normalizeProduct } from '@/lib/catalog'
 import { categories as mockCategories, products as mockProducts } from '@/mocks/catalog'
 import { ZONES as MOCK_ZONES, FREE_SHIP_FROM as MOCK_FREE_SHIP } from '@/mocks/shop'
 
@@ -25,18 +26,38 @@ const STEPS = [
   { icon: PackageCheck, title: 'Nhận thịt tươi tận nhà', text: 'Cửa hàng cắt, đóng gói giữ lạnh và giao đúng khung giờ đã hẹn.' },
 ]
 
-const CATEGORY_ICON_BY_CODE = Object.fromEntries(mockCategories.map((c) => [c.id, c.icon]))
 const MOCK_BY_SKU = Object.fromEntries(mockProducts.map((p) => [p.sku, p]))
 
 function enrichProduct(p) {
   const mock = MOCK_BY_SKU[p.sku]
   const id = p.dbId != null ? String(p.dbId) : mock?.id
   return {
-    ...p,
+    ...normalizeProduct(p),
     id,
-    image: p.imageUrl ?? mock?.image ?? '🥩',
     tag: PRODUCT_INFO[id]?.tags?.[0] ?? PRODUCT_INFO[mock?.id]?.tags?.[0],
   }
+}
+
+function CategoryImage({ category }) {
+  const [failed, setFailed] = useState(false)
+
+  if (!category.imageUrl || failed) {
+    return (
+      <div className="grid aspect-[4/3] w-full place-items-center rounded-lg bg-primary-soft">
+        <MaterialIcon name={category.icon} className="size-10 text-primary" />
+      </div>
+    )
+  }
+
+  return (
+    <img
+      src={category.imageUrl}
+      alt=""
+      loading="lazy"
+      className="aspect-[4/3] w-full rounded-lg object-cover"
+      onError={() => setFailed(true)}
+    />
+  )
 }
 
 export default function Home() {
@@ -90,8 +111,8 @@ export default function Home() {
       store: remote.store ?? liveStore,
       freeShipFrom: remote.freeShipFrom ?? MOCK_FREE_SHIP,
       categories: (remote.categories ?? []).map((c) => ({
-        ...c,
-        icon: CATEGORY_ICON_BY_CODE[c.id] ?? '🥩',
+        ...normalizeCategory(c),
+        productCount: c.productCount ?? 0,
       })),
       deals: (remote.deals ?? []).map((d) => {
         const product = d.product ? enrichProduct(d.product) : undefined
@@ -135,11 +156,11 @@ export default function Home() {
           <div className="relative mx-auto aspect-square w-full max-w-sm" aria-hidden>
             <div className="absolute inset-4 rounded-full bg-gradient-to-br from-rose-100 via-orange-50 to-amber-100" />
             <div className="absolute inset-0 grid place-items-center">
-              <span className="select-none text-[140px] drop-shadow-md sm:text-[170px]">🥩</span>
+              <MaterialIcon name="restaurant" className="size-[140px] text-primary drop-shadow-md sm:size-[170px]" />
             </div>
-            <span className="absolute left-2 top-8 rotate-[-8deg] select-none rounded-2xl bg-white p-3 text-4xl shadow-pop">🥓</span>
-            <span className="absolute bottom-10 left-0 rotate-[6deg] select-none rounded-2xl bg-white p-3 text-4xl shadow-pop">🍗</span>
-            <span className="absolute right-0 top-16 rotate-[8deg] select-none rounded-2xl bg-white p-3 text-4xl shadow-pop">🍲</span>
+            <span className="absolute left-2 top-8 rotate-[-8deg] rounded-2xl bg-white p-3 shadow-pop"><MaterialIcon name="kebab_dining" className="size-9 text-primary/70" /></span>
+            <span className="absolute bottom-10 left-0 rotate-[6deg] rounded-2xl bg-white p-3 shadow-pop"><MaterialIcon name="rice_bowl" className="size-9 text-primary/70" /></span>
+            <span className="absolute right-0 top-16 rotate-[8deg] rounded-2xl bg-white p-3 shadow-pop"><MaterialIcon name="soup_kitchen" className="size-9 text-primary/70" /></span>
             <span className="absolute bottom-4 right-6 rounded-full bg-fresh px-3 py-1.5 text-sm font-bold text-white shadow-pop">Tươi trong ngày</span>
           </div>
         </div>
@@ -167,10 +188,10 @@ export default function Home() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             {categories.map((c) => (
               <Link key={c.id} to={`/san-pham?dm=${c.id}`}
-                className="flex flex-col items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-4 text-center shadow-card transition hover:border-primary/40 hover:shadow-pop">
-                <span className="text-4xl" aria-hidden>{c.icon}</span>
+                className="flex flex-col items-center gap-1.5 rounded-xl border border-line bg-white p-2 text-center shadow-card transition hover:border-primary/40 hover:shadow-pop">
+                <CategoryImage category={c} />
                 <span className="text-sm font-semibold text-ink">{c.name}</span>
-                <span className="text-xs text-ink-subtle">{c.productCount} sản phẩm</span>
+                <span className="pb-1 text-xs text-ink-subtle">{c.productCount} sản phẩm</span>
               </Link>
             ))}
           </div>
@@ -181,7 +202,7 @@ export default function Home() {
           <section className="rounded-2xl bg-warning-soft p-4 sm:p-6">
             <SectionTitle
               title={<span className="inline-flex items-center gap-2"><Flame className="size-6 text-warning" /> Giá tốt hôm nay</span>}
-              subtitle="Hàng cận hạn vẫn đảm bảo chất lượng, giảm 15–40% — nên chế biến trong ngày"
+              subtitle="Còn 1–2 ngày giảm 25%, hết hạn cuối hôm nay giảm 40% — nên chế biến trong ngày"
               action={<Link to="/gia-tot" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-warning hover:underline">Xem tất cả <ArrowRight className="size-4" /></Link>}
             />
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -207,7 +228,7 @@ export default function Home() {
           <section>
             <SectionTitle
               title="Set lẩu & combo"
-              subtitle="Đóng sẵn đủ thịt, rau, nước chấm — rẻ hơn mua lẻ"
+              subtitle="Sơ chế sẵn đủ thịt, rau, nước chấm — rẻ hơn mua lẻ"
               action={<Link to="/san-pham?loai=combo" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline">Xem thêm <ArrowRight className="size-4" /></Link>}
             />
             <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">

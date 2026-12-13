@@ -1,18 +1,18 @@
-import { Badge, Money, unitLabel } from '@/components/ui'
+import { Badge, MaterialIcon, Money, unitLabel } from '@/components/ui'
 import { minOptionPrice, PRODUCT_TYPES } from '../mocks'
 
-/** Nhãn loại sản phẩm: Thịt cắt / Đóng sẵn / Set / combo */
+/** Nhãn loại sản phẩm: Thịt cắt / Sơ chế sẵn / Set / combo */
 export function TypeBadge({ type }) {
   const t = PRODUCT_TYPES[type]
   if (!t) return null
   return (
     <Badge tone={t.tone} dot={false}>
-      {t.icon} {t.short}
+      <MaterialIcon name={t.icon} className="size-3.5" /> {t.short}
     </Badge>
   )
 }
 
-/** Giá hiển thị: "từ 49.000 ₫" (thấp nhất trong các quy cách) cho hàng cắt, "89.000 ₫/khay" cho đóng sẵn / combo */
+/** Giá hiển thị: "từ 49.000 ₫" (thấp nhất trong các quy cách) cho hàng cắt, "89.000 ₫/khay" cho sơ chế sẵn / combo */
 export function ProductPrice({ product, strong }) {
   if (product.type === 'cut')
     return (

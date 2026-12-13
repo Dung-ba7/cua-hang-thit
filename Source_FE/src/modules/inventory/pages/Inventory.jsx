@@ -17,7 +17,7 @@ import {
   useStorageTypes,
 } from '../store'
 
-// Hàng có tồn riêng (cắt + đóng sẵn); combo tính từ tồn giá thường của thành phần
+// Hàng có tồn riêng (cắt + sơ chế sẵn); combo tính từ tồn giá thường của thành phần
 const stocked = products.filter((p) => p.type !== 'combo')
 const combos = products.filter((p) => p.type === 'combo')
 const stockCategories = categories.filter((c) => stocked.some((p) => p.category === c.id))
@@ -176,7 +176,7 @@ export default function Inventory() {
       render: (p) => (
         <div className="space-y-1">
           <StorageTag storage={p.storage} type={storageTypes.find((t) => t.id === p.storage)} />
-          <p className="text-xs text-ink-subtle whitespace-nowrap">{p.type === 'cut' ? 'Thịt cắt · kg' : `Đóng sẵn · ${UNIT_NAMES[p.unit]}`}</p>
+          <p className="text-xs text-ink-subtle whitespace-nowrap">{p.type === 'cut' ? 'Thịt cắt · kg' : `Sơ chế sẵn · ${UNIT_NAMES[p.unit]}`}</p>
         </div>
       ),
     },
@@ -421,7 +421,7 @@ export default function Inventory() {
                 value={cat}
                 onChange={(e) => setCat(e.target.value)}
                 placeholder="Tất cả danh mục"
-                options={stockCategories.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))}
+                options={stockCategories.map((c) => ({ value: c.id, label: c.name }))}
               />
               {(search || cat) && (
                 <Button variant="ghost" size="sm" onClick={clear}>
