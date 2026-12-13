@@ -190,7 +190,7 @@ export default function OrderDetail() {
             <ul className="divide-y divide-line">
               {order.lines.map((l, i) => (
                 <li key={i} className="flex items-center gap-3 py-3">
-                  <ProductImage product={productOf(l.productId)} className="size-14 shrink-0 rounded-lg" emojiClass="text-2xl" />
+                  <ProductImage product={productOf(l.productId)} className="size-14 shrink-0 rounded-lg" iconClass="size-6" />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium leading-snug">{lineLabel(l)}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">

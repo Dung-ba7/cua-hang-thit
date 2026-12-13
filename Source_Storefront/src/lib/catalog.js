@@ -3,6 +3,7 @@
 // để các trang và giỏ hàng dùng thống nhất giữa dữ liệu thật từ SQL Server và dữ liệu fallback khi đang tải.
 import { useCallback, useEffect, useState } from 'react'
 import { api, buildQuery } from '@/lib/api'
+import { isMaterialIcon } from '@/lib/icons'
 import { createStore, useStore } from '@/lib/store'
 import {
   store as mockStore,
@@ -37,6 +38,26 @@ function syncLegacyLiveBindings(state) {
   PRODUCT_INFO = Object.fromEntries(
     (state.products ?? []).map((p) => [String(p.id), { desc: p.desc ?? '', tags: p.tags ?? [] }]),
   )
+}
+
+// ===== Icon Material Symbols cho danh mục / sản phẩm lấy từ API =====
+// Backend hiện trả emoji làm biểu tượng (icon danh mục, ảnh minh họa theo SKU khi ImageUrl rỗng) → storefront tự đổi
+// sang tên icon theo mã danh mục / SKU của dữ liệu mẫu. Backend gửi tên icon hợp lệ hoặc Url ảnh thật thì giữ nguyên.
+const ICON_BY_CATEGORY = Object.fromEntries(mockCategories.map((c) => [c.id, c.icon]))
+const ICON_BY_SKU = Object.fromEntries(mockProducts.map((p) => [p.sku, p.image]))
+const DEFAULT_ICON = 'restaurant'
+const isImageSrc = (v) => typeof v === 'string' && /^(https?:\/\/|\/\/|\/|data:image:)/.test(v)
+
+/** Danh mục từ API: `icon` luôn là tên icon Material Symbols hợp lệ (fallback theo mã danh mục) */
+export const normalizeCategory = (c) =>
+  c == null ? c : { ...c, icon: isMaterialIcon(c.icon) ? c.icon : (ICON_BY_CATEGORY[c.id] ?? DEFAULT_ICON) }
+
+/** Sản phẩm từ API: `image` luôn là tên icon Material Symbols, ảnh thật (nếu có) nằm ở `imageUrl` */
+export const normalizeProduct = (p) => {
+  if (p == null) return p
+  if (isMaterialIcon(p.image)) return p
+  const imageUrl = p.imageUrl ?? (isImageSrc(p.image) ? p.image : undefined)
+  return { ...p, imageUrl, image: ICON_BY_SKU[p.sku] ?? DEFAULT_ICON }
 }
 
 /** Trì hoãn (ms) trước khi gửi request khi đang gõ từ khóa tìm kiếm — tránh gọi Backend theo từng phím gõ */
@@ -76,9 +97,9 @@ export async function loadShopCatalog({ force = false } = {}) {
         error: null,
         store: data.store ?? mockStore,
         zones: data.zones ?? [],
-        categories: data.categories ?? mockCategories,
+        categories: (data.categories ?? mockCategories).map(normalizeCategory),
         storageTypes: data.storageTypes ?? mockStorageTypes,
-        products: data.products ?? [],
+        products: (data.products ?? []).map(normalizeProduct),
         availability: {
           regular: data.availability?.regular ?? {},
           deals: data.availability?.deals ?? [],
@@ -118,6 +139,7 @@ export function useShopCatalog() {
  */
 export function useShopProducts({ dm = '', loai = '', q = '', sap = 'noi-bat', inStock = false } = {}) {
   const [reloadTick, setReloadTick] = useState(0)
+  const queryKey = JSON.stringify([dm, loai, q, sap, inStock, reloadTick])
   const [state, setState] = useState({
     loading: true,
     error: null,
@@ -125,6 +147,10 @@ export function useShopProducts({ dm = '', loai = '', q = '', sap = 'noi-bat', i
     total: 0,
     categoryCounts: null,
     categoryDeals: [],
+    typeCounts: null,
+    categoryTypes: null,
+    filters: null,
+    queryKey: null,
   })
 
   const reload = useCallback(() => {
@@ -135,6 +161,8 @@ export function useShopProducts({ dm = '', loai = '', q = '', sap = 'noi-bat', i
   useEffect(() => {
     const controller = new AbortController()
 
+    setState((prev) => ({ ...prev, loading: true, error: null }))
+
     const qs = buildQuery({
       dm,
       loai,
@@ -144,7 +172,6 @@ export function useShopProducts({ dm = '', loai = '', q = '', sap = 'noi-bat', i
     })
 
     const fetchProducts = () => {
-      setState((prev) => ({ ...prev, loading: true, error: null }))
       api
         .get(`/shop/products${qs}`, { signal: controller.signal })
         .then((data) => {
@@ -152,10 +179,14 @@ export function useShopProducts({ dm = '', loai = '', q = '', sap = 'noi-bat', i
           setState({
             loading: false,
             error: null,
-            items: data.items ?? [],
+            items: (data.items ?? []).map(normalizeProduct),
             total: data.total ?? (data.items?.length ?? 0),
             categoryCounts: data.categoryCounts ?? null,
             categoryDeals: data.categoryDeals ?? [],
+            typeCounts: data.typeCounts ?? null,
+            categoryTypes: data.categoryTypes ?? null,
+            filters: data.filters ?? null,
+            queryKey,
           })
         })
         .catch((err) => {
@@ -164,6 +195,7 @@ export function useShopProducts({ dm = '', loai = '', q = '', sap = 'noi-bat', i
             ...prev,
             loading: false,
             error: err?.message ?? 'Không tải được danh sách sản phẩm',
+            queryKey,
           }))
         })
     }
@@ -175,9 +207,12 @@ export function useShopProducts({ dm = '', loai = '', q = '', sap = 'noi-bat', i
       clearTimeout(timer)
       controller.abort()
     }
-  }, [dm, loai, q, sap, inStock, reloadTick])
+  }, [dm, loai, q, sap, inStock, reloadTick, queryKey])
 
-  return { ...state, reload }
+  const current = state.queryKey === queryKey
+  return { ...state, loading: !current || state.loading, error: current ? state.error : null,
+    filters: current && !state.loading && !state.error ? state.filters : null,
+    categoryDeals: current && !state.loading ? state.categoryDeals : [], reload }
 }
 
 /**
@@ -225,9 +260,13 @@ export function useShopProductDetail(id) {
       .then((data) => {
         if (controller.signal.aborted) return
 
+        const product = data.product ? normalizeProduct(data.product) : null
+        const related = (data.related ?? []).map(normalizeProduct)
+        const category = data.category ? normalizeCategory(data.category) : null
+
         // Cập nhật tức thì sản phẩm & tồn kho thực tế vào catalogStore để tránh lệch trạng thái khi F5 trực tiếp
         catalogStore.set((cur) => {
-          const incoming = [data.product, ...(data.related ?? [])].filter(Boolean)
+          const incoming = [product, ...related].filter(Boolean)
           const map = new Map(cur.products.map((p) => [p.id, p]))
           for (const item of incoming) map.set(item.id, item)
           return {
@@ -252,11 +291,11 @@ export function useShopProductDetail(id) {
           loading: false,
           notFound: false,
           error: null,
-          product: data.product ?? null,
-          category: data.category ?? null,
+          product,
+          category,
           storageType: data.storageType ?? null,
           store: data.store ?? null,
-          related: data.related ?? [],
+          related,
         })
       })
       .catch((err) => {

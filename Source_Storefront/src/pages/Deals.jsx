@@ -2,6 +2,7 @@
 import { useSearchParams } from 'react-router-dom'
 import { Flame, Check, Clock3, CalendarClock } from 'lucide-react'
 import { Button, EmptyState, SectionTitle, clsx } from '@/components/ui'
+import { MaterialIcon } from '@/components/MaterialIcon'
 import { DealCard } from '@/components/shop'
 import { useAvailability } from '@/lib/availability'
 import { useShopCatalog, productOf } from '@/lib/catalog'
@@ -49,11 +50,11 @@ export default function Deals() {
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-8 md:grid-cols-[1.4fr_1fr] md:items-center">
           <div>
             <p className="inline-flex items-center gap-1.5 rounded-full bg-warning px-3 py-1 text-xs font-bold text-white">
-              <Flame className="size-3.5" /> Giảm 15–40%
+              <Flame className="size-3.5" /> Giảm 25–40%
             </p>
             <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">Hàng giá tốt hôm nay</h1>
             <p className="mt-2 max-w-xl text-ink-muted">
-              “Hàng giá tốt” là thịt sắp tới hạn sử dụng — vẫn tươi ngon, đảm bảo chất lượng, được cửa hàng giảm 15–40% để bán hết trong ngày.
+              “Hàng giá tốt” là hàng cận hạn vẫn đảm bảo chất lượng: còn 1–2 ngày giảm 25%, hết hạn cuối hôm nay giảm 40%. Hàng đã quá hạn không được bán.
               Số lượng có hạn, hết là thôi.
             </p>
           </div>
@@ -82,7 +83,7 @@ export default function Deals() {
                 <Chip active={!dm} onClick={() => pick('')}>Tất cả <span className="num opacity-80">{av.deals.length}</span></Chip>
                 {dealCats.map((c) => (
                   <Chip key={c.id} active={dm === c.id} onClick={() => pick(c.id)}>
-                    <span aria-hidden>{c.icon}</span> {c.name} <span className="num opacity-80">{av.deals.filter((d) => catOfDeal(d) === c.id).length}</span>
+                    <MaterialIcon name={c.icon} className="size-4" /> {c.name} <span className="num opacity-80">{av.deals.filter((d) => catOfDeal(d) === c.id).length}</span>
                   </Chip>
                 ))}
               </div>

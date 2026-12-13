@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { CheckCircle2, Copy, ExternalLink, PackageSearch, RefreshCw, ShoppingBag, Banknote, QrCode, Info, User } from 'lucide-react'
 import { Badge, Button, Card, EmptyState, Notice, useToast } from '@/components/ui'
+import { MaterialIcon } from '@/components/MaterialIcon'
 import { PaymentBadge, StatusBadge } from '@/components/shop'
 import { api } from '@/lib/api'
 import { useOrders, orderTotal, orderSubtotal, markPaid, upsertServerOrder } from '@/lib/orders'
@@ -375,7 +376,7 @@ export default function OrderSuccess() {
           {view.lines.map((l) => (
             <li key={l.key} className="flex items-start justify-between gap-3">
               <span className="min-w-0">
-                <span className="mr-1" aria-hidden>{l.image}</span>
+                <MaterialIcon name={l.image ?? 'restaurant'} className="mr-0.5 size-4 align-[-0.2em]" />
                 {l.label} <span className="num text-ink-muted">×{l.qty}</span>
                 {l.dealPct && <span className="ml-1.5 text-xs font-semibold text-warning">Giá tốt −{l.dealPct}%</span>}
               </span>

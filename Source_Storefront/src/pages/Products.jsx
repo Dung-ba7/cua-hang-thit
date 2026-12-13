@@ -1,8 +1,10 @@
 // Danh sách sản phẩm (/san-pham) — nối trực tiếp Backend GET /api/shop/products.
 // Trạng thái lọc nằm trên URL: dm (danh mục), loai (cut|pack|combo), q (tìm), sap (sắp xếp), con-hang=1.
 import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect } from 'react'
 import { Flame, SearchX, ArrowRight, X, RotateCw, AlertTriangle } from 'lucide-react'
 import { Button, EmptyState, Notice, Select, clsx } from '@/components/ui'
+
 import { ProductCard } from '@/components/shop'
 import { useShopCatalog, useShopProducts, TYPE_LABEL } from '@/lib/catalog'
 
@@ -11,6 +13,7 @@ const SORTS = [
   { id: 'gia-tang', label: 'Giá tăng dần' },
   { id: 'gia-giam', label: 'Giá giảm dần' },
 ]
+
 
 function Chip({ active, onClick, children }) {
   return (
@@ -70,30 +73,61 @@ export default function Products() {
   const [params, setParams] = useSearchParams()
 
   const rawDm = params.get('dm') ?? ''
-  const cat = categories.find((c) => c.id === rawDm) ?? null
-  const dm = cat?.id ?? ''
   const loai = TYPE_LABEL[params.get('loai')] ? params.get('loai') : ''
   const q = (params.get('q') ?? '').trim()
   const sap = SORTS.some((s) => s.id === params.get('sap')) ? params.get('sap') : 'noi-bat'
   const inStock = params.get('con-hang') === '1'
 
-  const { items: list, categoryCounts, categoryDeals: catDeals, loading, error, reload } = useShopProducts({
-    dm,
+  const { items: list, categoryCounts, typeCounts, categoryTypes, filters, categoryDeals: catDeals, loading, error, reload } = useShopProducts({
+    dm: rawDm,
     loai,
     q,
     sap,
     inStock,
   })
 
+  const dm = filters?.dm ?? rawDm
+  const cat = categories.flatMap((category) => [category, ...(category.children ?? [])]).find((category) => category.id === dm) ?? null
+
+  // Đồng bộ URL với bộ lọc API thực sự đã áp dụng cho liên kết cũ/xung đột.
+  useEffect(() => {
+    if (!filters || filters.dm === rawDm) return
+    const next = new URLSearchParams(params)
+    if (filters.dm) next.set('dm', filters.dm)
+    else next.delete('dm')
+    setParams(next, { replace: true })
+  }, [filters, rawDm, params, setParams])
+
   const setParam = (key, value) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
     else next.delete(key)
+    // Ưu tiên lựa chọn vừa bấm, giữ tổ hợp cũ chỉ khi danh mục hỗ trợ loại hàng đó.
+    if (key === 'loai' && value && dm && !categoryTypes?.[dm]?.includes(value)) next.delete('dm')
+    if (key === 'dm' && value && loai && !categoryTypes?.[value]?.includes(loai)) next.delete('loai')
+    setParams(next)
+  }
+  const selectAll = () => {
+    const next = new URLSearchParams(params)
+    next.delete('dm')
+    next.delete('loai')
+    setParams(next)
+  }
+  const selectCategory = (id) => {
+    const next = new URLSearchParams(params)
+    next.set('dm', id)
+    next.delete('loai')
+    setParams(next)
+  }
+  const selectCustomCut = () => {
+    const next = new URLSearchParams(params)
+    next.delete('dm')
+    next.set('loai', 'cut')
     setParams(next)
   }
   const clearFilters = () => setParams({})
 
-  const title = q ? `Kết quả cho "${q}"` : (cat?.name ?? 'Tất cả sản phẩm')
+  const title = q ? `Kết quả cho "${q}"` : (cat?.name ?? TYPE_LABEL[loai] ?? 'Tất cả sản phẩm')
   const hasFilter = !!(dm || loai || q || inStock)
 
   return (
@@ -118,20 +152,16 @@ export default function Products() {
           <div className="sticky top-32 space-y-6">
             <div>
               <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-ink-subtle">Danh mục</p>
-              <SideItem active={!dm} onClick={() => setParam('dm', '')} count={categoryCounts?.all}>
+              <SideItem active={!dm && !loai} onClick={selectAll} count={categoryCounts?.all}>
                 Tất cả
               </SideItem>
+              <SideItem active={!dm && loai === 'cut'} onClick={selectCustomCut} count={typeCounts?.cut}>
+                Cắt theo đơn
+              </SideItem>
               {categories.map((c) => (
-                <SideItem key={c.id} active={dm === c.id} onClick={() => setParam('dm', c.id)} count={categoryCounts?.[c.id]}>
-                  <span className="mr-1.5" aria-hidden>{c.icon}</span>{c.name}
+                <SideItem key={c.id} active={dm === c.id} onClick={() => selectCategory(c.id)} count={categoryCounts?.[c.id]}>
+                  {c.name}
                 </SideItem>
-              ))}
-            </div>
-            <div>
-              <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-ink-subtle">Loại hàng</p>
-              <SideItem active={!loai} onClick={() => setParam('loai', '')}>Tất cả loại</SideItem>
-              {Object.entries(TYPE_LABEL).map(([id, label]) => (
-                <SideItem key={id} active={loai === id} onClick={() => setParam('loai', id)}>{label}</SideItem>
               ))}
             </div>
             <label className="flex cursor-pointer items-center gap-2.5 px-3 text-sm text-ink">
@@ -150,18 +180,18 @@ export default function Products() {
           {/* Thanh lọc — mobile */}
           <div className="-mx-4 mb-4 space-y-2 lg:hidden">
             <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
-              <Chip active={!dm} onClick={() => setParam('dm', '')}>Tất cả</Chip>
+              <Chip active={!dm && !loai} onClick={selectAll}>Tất cả</Chip>
+              <Chip active={!dm && loai === 'cut'} onClick={selectCustomCut}>Cắt theo đơn</Chip>
               {categories.map((c) => (
-                <Chip key={c.id} active={dm === c.id} onClick={() => setParam('dm', c.id)}>
-                  <span aria-hidden>{c.icon}</span> {c.name}
+                <Chip key={c.id} active={dm === c.id} onClick={() => selectCategory(c.id)}>
+                  {c.name}
                 </Chip>
               ))}
             </div>
             <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
-              {Object.entries(TYPE_LABEL).map(([id, label]) => (
-                <Chip key={id} active={loai === id} onClick={() => setParam('loai', loai === id ? '' : id)}>{label}</Chip>
-              ))}
-              <Chip active={inStock} onClick={() => setParam('con-hang', inStock ? '' : '1')}>Còn hàng</Chip>
+              <Chip active={inStock} onClick={() => setParam('con-hang', inStock ? '' : '1')}>
+                Chỉ hiện hàng còn bán
+              </Chip>
             </div>
           </div>
 
@@ -171,8 +201,8 @@ export default function Products() {
               <p className="mt-0.5 text-sm text-ink-muted">
                 {loading ? 'Đang tải danh sách…' : `${list.length} sản phẩm`}
                 {q && cat && <> trong {cat.name}</>}
-                {loai && <> · {TYPE_LABEL[loai]}</>}
-                {inStock && <> · còn hàng</>}
+                {loai && cat && <> · {TYPE_LABEL[loai]}</>}
+                {inStock && <> · Chỉ hiện hàng còn bán</>}
               </p>
             </div>
             <div className="flex items-center gap-2">

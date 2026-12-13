@@ -1,20 +1,33 @@
-// Lượng còn bán được — ảnh chụp từ back-office lúc 09:30 03/12/2026 (chưa nối backend).
-// REGULAR: tồn giá thường (gram với hàng cắt, số cái với hàng đóng sẵn). Combo không có tồn riêng.
-// DEALS: hàng cận hạn đang bán "giá tốt" — mỗi suất là một sản phẩm × mức giảm, kèm hạn sử dụng gần nhất.
-// Đơn thường và combo chỉ lấy tồn giá thường; dòng giá tốt chỉ lấy suất giá tốt cùng mức (giống back-office).
-export const REGULAR = {
-  p01: 11200, p02: 0, p03: 9000, p04: 18, p05: 7000, p06: 4800, p07: 0, p08: 34,
-  p09: 9400, p10: 2100, p11: 6000, p12: 2100, p13: 0, p14: 28, p15: 13, p16: 78,
-}
+// Tồn demo tính từ từng lô theo cùng quy tắc cận hạn với backend.
+import { calendarDaysLeft, discountForDays } from '@freshmeat/clearance'
+import { todayIso } from '@/lib/clock'
 
-export const DEALS = [
-  { productId: 'p05', pct: 20, qty: 1800, expiry: '2026-12-10' },
-  { productId: 'p01', pct: 25, qty: 5000, expiry: '2026-12-11' },
-  { productId: 'p01', pct: 40, qty: 2600, expiry: '2026-12-10' },
-  { productId: 'p03', pct: 25, qty: 2600, expiry: '2026-12-11' },
-  { productId: 'p04', pct: 25, qty: 4, expiry: '2026-12-11' },
-  { productId: 'p08', pct: 15, qty: 6, expiry: '2026-12-15' },
+const batches = [
+  ['p01',15000,'2026-12-06'], ['p01',7600,'2026-12-04'],
+  ['p04',18,'2026-12-05'], ['p04',6,'2026-12-04'],
+  ['p05',8000,'2026-12-06'], ['p05',1800,'2026-12-03'],
+  ['p06',8800,'2026-12-05'], ['p08',30,'2027-03-20'], ['p08',12,'2026-12-08'],
+  ['p09',10400,'2026-12-05'], ['p11',6000,'2026-12-05'], ['p12',2100,'2026-12-03'],
+  ['p14',20,'2026-12-05'], ['p14',10,'2026-12-04'], ['p15',16,'2026-12-05'], ['p16',80,'2027-03-01'],
 ]
 
-/** Ngưỡng hiện "Sắp hết": dưới 3 kg (hàng cắt) / 5 cái (đóng sẵn) / 3 set */
+export function mockStockSnapshot(today = todayIso()) {
+  const regular = {}
+  const offers = new Map()
+  for (const [productId, qty, expiry] of batches) {
+    const left = calendarDaysLeft(expiry, today)
+    if (left < 0) continue
+    // Gan heo tắt giảm giá, gia vị không áp dụng giảm cận hạn trong mẫu.
+    const pct = ['p12', 'p16'].includes(productId) ? 0 : discountForDays(left)
+    if (!pct) regular[productId] = (regular[productId] ?? 0) + qty
+    else {
+      const key = productId + '@' + pct
+      const offer = offers.get(key)
+      if (offer) { offer.qty += qty; if (expiry < offer.expiry) offer.expiry = expiry }
+      else offers.set(key, { productId, pct, qty, expiry })
+    }
+  }
+  return { regular, deals: [...offers.values()].sort((a, b) => a.expiry.localeCompare(b.expiry)) }
+}
+
 export const LOW = { kg: 3000, count: 5, set: 3 }

@@ -20,6 +20,7 @@ import {
 } from './storefront.service.js'
 
 const router = Router()
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 
 router.get('/home', async (req, res) => {
   res.json(await getHomeData())

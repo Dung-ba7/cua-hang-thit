@@ -24,16 +24,22 @@ export function StorageTag({ storage, className }) {
 export const StatusBadge = ({ status }) => <Badge tone={ORDER_STATUS[status]?.tone}>{ORDER_STATUS[status]?.label ?? status}</Badge>
 export const PaymentBadge = ({ payment }) => <Badge tone={PAYMENT_STATUS[payment]?.tone}>{PAYMENT_STATUS[payment]?.label ?? payment}</Badge>
 
-const STATE = { low: { label: 'Sắp hết', tone: 'warning' }, out: { label: 'Tạm hết', tone: 'neutral' } }
+const STATE = {
+  low: { label: 'Sắp hết', tone: 'warning' },
+  out: { label: 'Tạm hết', tone: 'neutral' },
+}
 
-/** Thẻ sản phẩm (giá thường). Hàng đóng sẵn / combo thêm nhanh; hàng cắt mở trang chi tiết để chọn quy cách. */
+/** Thẻ sản phẩm (giá thường). Hàng sơ chế sẵn / combo thêm nhanh; hàng cắt mở trang chi tiết để chọn quy cách. */
 export function ProductCard({ product: p }) {
   const av = useAvailability()
   const cart = useCart()
   const toast = useToast()
-  const state = av.stockState(p)
-  const canAdd = p.type !== 'cut' && av.maxQty({ productId: p.id, qty: 1 }, cart) > 0
-  const deals = p.deals ?? av.dealsOf(p.id)
+  const paused = p.status === 'paused'
+  const state = paused ? 'out' : av.stockState(p)
+  const canAdd = !paused && p.type !== 'cut' && av.maxQty({ productId: p.id, qty: 1 }, cart) > 0
+  const deals = paused ? [] : (p.deals ?? av.dealsOf(p.id))
+  const ProductLink = paused ? 'div' : Link
+  const linkProps = paused ? {} : { to: `/san-pham/${p.id}` }
   const tag = p.tags?.[0] ?? productInfoOf(p).tags?.[0]
   const saving = p.type === 'combo' ? comboRetail(p) - p.price : 0
   const quickAdd = () => {
@@ -43,20 +49,20 @@ export function ProductCard({ product: p }) {
   }
   return (
     <div className="group flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card transition-shadow hover:shadow-pop">
-      <Link to={`/san-pham/${p.id}`} className="relative block">
+      <ProductLink {...linkProps} className="relative block">
         <ProductImage product={p} className={clsx('aspect-[4/3]', state === 'out' && 'opacity-60 grayscale')} />
         <div className="absolute left-2 top-2 flex flex-wrap gap-1">
           {tag && <Badge tone="primary" className="bg-white/90">{tag}</Badge>}
-          {state !== 'ok' && <Badge tone={STATE[state].tone} className="bg-white/90">{STATE[state].label}</Badge>}
+          {state !== 'ok' && state !== 'dealOnly' && <Badge tone={STATE[state].tone} className="bg-white/90">{paused ? 'Tạm ngừng bán' : STATE[state].label}</Badge>}
         </div>
         {deals.length > 0 && (
           <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-warning px-2 py-0.5 text-xs font-semibold text-white">
             <Flame className="size-3" /> Có giá tốt −{Math.max(...deals.map((d) => d.pct))}%
           </span>
         )}
-      </Link>
+      </ProductLink>
       <div className="flex flex-1 flex-col gap-1.5 p-3">
-        <Link to={`/san-pham/${p.id}`} className="line-clamp-2 font-semibold leading-snug text-ink hover:text-primary">{p.name}</Link>
+        <ProductLink {...linkProps} className="line-clamp-2 font-semibold leading-snug text-ink hover:text-primary">{p.name}</ProductLink>
         <p className="text-xs text-ink-subtle">
           {p.type === 'cut' && p.options.map((o) => o.label).join(' / ')}
           {p.type === 'pack' && `${UNIT_NAMES[p.unit]}${p.packWeight ? ` ${p.packWeight} g` : ''} · ${p.origin}`}
@@ -64,13 +70,13 @@ export function ProductCard({ product: p }) {
         </p>
         <div className="mt-auto flex items-end justify-between gap-2 pt-1">
           <Price amount={fromPrice(p)} base={p.type === 'combo' ? comboRetail(p) : undefined} prefix={p.type === 'cut' ? 'từ' : undefined} />
-          {p.type === 'cut' ? (
+          {!paused && (p.type === 'cut' ? (
             state === 'out' ? <Button size="sm" variant="soft" disabled>Tạm hết</Button> : <Button size="sm" variant="soft" to={`/san-pham/${p.id}`}>Chọn</Button>
           ) : (
             <Button size="sm" variant="soft" onClick={quickAdd} disabled={state === 'out'} aria-label={`Thêm ${p.name} vào giỏ`}>
               <ShoppingBag className="size-4" /> Thêm
             </Button>
-          )}
+          ))}
         </div>
       </div>
     </div>

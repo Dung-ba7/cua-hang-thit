@@ -90,7 +90,7 @@ export const PIPELINE = [
   { status: 'completed', count: 23 },
 ]
 
-/** Sản phẩm đang bán có tồn riêng (bỏ combo): hết hàng / sắp hết (hàng cắt < 3 kg, đóng sẵn < 20) */
+/** Sản phẩm đang bán có tồn riêng (bỏ combo): hết hàng / sắp hết (hàng cắt < 3 kg, sơ chế sẵn < 20) */
 const selling = products.filter((p) => p.status === 'selling' && p.type !== 'combo')
 export const OUT_OF_STOCK = selling.filter((p) => p.stock === 0)
 export const LOW_STOCK = selling.filter((p) => p.stock > 0 && p.stock < (p.type === 'cut' ? 3000 : 20))

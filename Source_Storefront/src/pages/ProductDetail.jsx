@@ -125,7 +125,8 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
   const unitName = UNIT_NAMES[p.unit]
 
   const deals = [...av.dealsOf(p.id)].sort((a, b) => b.pct - a.pct)
-  const regularOut = p.status === 'out' || av.stockState(p) === 'out'
+  const stockState = av.stockState(p)
+  const regularOut = p.status === 'out' || stockState === 'out' || stockState === 'dealOnly'
 
   // 0 = giá thường, còn lại = mức giảm của suất giá tốt
   const [variant, setVariant] = useState(() => {
@@ -199,7 +200,12 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
       <div className="grid gap-6 md:grid-cols-2 lg:gap-10">
         {/* Ảnh */}
         <div className="relative self-start md:sticky md:top-32">
-          <ProductImage product={p} emojiClass="text-[120px]" className={clsx('aspect-square rounded-2xl', regularOut && !deal && 'grayscale-[60%]')} />
+          <ProductImage product={p} iconClass="size-[120px]" className={clsx('aspect-square rounded-2xl', regularOut && !deal && 'grayscale-[60%]')} />
+          {/^https?:\/\//.test(p.imageUrl ?? '') && p.imageUrl.includes('/products/') && (
+            <p className="mt-2 text-xs text-ink-subtle">
+              Ảnh minh họa · <a href={new URL('attribution.html', p.imageUrl).href} target="_blank" rel="noreferrer" className="underline hover:text-primary">{p.imageUrl.includes('/retail-v2/') ? 'Về bộ ảnh sản phẩm' : 'Nguồn ảnh và giấy phép'}</a>
+            </p>
+          )}
           {deal && (
             <span className="absolute right-3 top-3 rounded-lg bg-warning px-2.5 py-1 text-lg font-extrabold text-white shadow-card">−{deal.pct}%</span>
           )}
@@ -280,7 +286,7 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
             </OptionLabel>
           )}
 
-          {/* Hàng đóng sẵn */}
+          {/* Hàng sơ chế sẵn */}
           {p.type === 'pack' && (
             <div className="rounded-lg bg-surface-muted px-4 py-3 text-sm text-ink-muted">
               Quy cách: <b className="text-ink">1 {unitName}{p.packWeight ? ` ${weight(p.packWeight)}` : ''}</b> · đóng gói sẵn tại cửa hàng

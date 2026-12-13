@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CircleAlert, CircleCheck, Plus, Save, Shuffle, Trash2, Zap } from 'lucide-react'
 import {
-  PageHeader, Card, CardHeader, Button, IconButton, Field, Input, Select, Badge, Alert, Divider, Money, useToast,
+  PageHeader, Card, CardHeader, Button, IconButton, Field, Input, Select, Badge, Alert, Divider, MaterialIcon, Money, useToast,
 } from '@/components/ui'
 import { useSession } from '@/lib/session'
 import { money, number } from '@/lib/format'
@@ -237,7 +237,7 @@ export default function PromotionBuilder() {
                   )}
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-xl">{t.icon}</span>
+                    <MaterialIcon name={t.icon} className="size-6" />
                     <span className={clsx('font-medium text-sm', f.type === id ? 'text-primary' : 'text-ink')}>{t.label}</span>
                   </div>
                   <p className="text-xs text-ink-muted mt-1">{t.desc}</p>
@@ -339,7 +339,7 @@ export default function PromotionBuilder() {
                     <div className="flex flex-wrap gap-2">
                       {categories.map((c) => (
                         <Chip key={c.id} active={f.categories.includes(c.id)} onClick={() => set({ categories: toggleIn(f.categories, c.id) })}>
-                          {c.icon} {c.name}
+                          <MaterialIcon name={c.icon} className="size-4" /> {c.name}
                         </Chip>
                       ))}
                     </div>
@@ -349,7 +349,7 @@ export default function PromotionBuilder() {
                     <div className="flex flex-wrap gap-2">
                       {products.filter((p) => p.status === 'selling').map((p) => (
                         <Chip key={p.id} active={f.products.includes(p.id)} onClick={() => set({ products: toggleIn(f.products, p.id) })}>
-                          {p.image} {p.name}
+                          <MaterialIcon name={p.image} className="size-4" /> {p.name}
                         </Chip>
                       ))}
                     </div>
@@ -437,7 +437,7 @@ export default function PromotionBuilder() {
               {sim.lines.map((l, i) => (
                 <li key={i} className="flex justify-between gap-2">
                   <span className="truncate text-ink-muted">
-                    {l.product?.image} {lineLabel(l)}
+                    <MaterialIcon name={l.product?.image} className="mr-0.5 size-4 align-[-0.2em]" /> {lineLabel(l)}
                     {l.qty > 1 && <span className="num text-xs"> · x{l.qty}</span>}
                   </span>
                   <Money value={l.amount} />

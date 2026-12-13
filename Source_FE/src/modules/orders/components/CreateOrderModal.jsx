@@ -213,7 +213,7 @@ export default function CreateOrderModal({ open, onClose, onCreated }) {
                           ...(sellableOffers.length ? [{ value: '__deal', label: '── Giá tốt · hàng cận hạn ──', disabled: true }] : []),
                           ...sellableOffers.map((o) => {
                             const op = productOf(o.productId)
-                            return { value: `deal:${o.productId}:${o.pct}`, label: `🏷 ${op.name} — Giá tốt −${o.pct}% · HSD ${shortDate(o.expiry)} · còn ${formatStock(op, o.qty)}` }
+                            return { value: `deal:${o.productId}:${o.pct}`, label: `${op.name} — Giá tốt −${o.pct}% · HSD ${shortDate(o.expiry)} · còn ${formatStock(op, o.qty)}` }
                           }),
                         ]}
                       />

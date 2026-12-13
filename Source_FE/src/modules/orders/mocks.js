@@ -45,7 +45,7 @@ export const orderPickLines = (order, stockState) => (PICKING.includes(order.sta
 
 /**
  * Món cần soạn của một dòng: hàng cut/pack là chính dòng đó; combo tách thành từng thành phần (kèm `combo`).
- * amount = gram (hàng cắt) hoặc số cái (hàng đóng sẵn) — cùng đơn vị với tồn kho.
+ * amount = gram (hàng cắt) hoặc số cái (hàng sơ chế sẵn) — cùng đơn vị với tồn kho.
  * picks = phần lấy theo lần nhập của món (lọc từ `line.picks` theo sản phẩm), suggested = chỉ là gợi ý.
  */
 export const pickItems = (line) => {
@@ -85,7 +85,7 @@ export const comboParts = (product) =>
     })
     .join(' · ')
 
-/** Khối lượng (gram) một dòng: hàng cắt theo gram quy cách, hàng đóng sẵn theo packWeight, combo cộng thành phần */
+/** Khối lượng (gram) một dòng: hàng cắt theo gram quy cách, hàng sơ chế sẵn theo packWeight, combo cộng thành phần */
 const lineWeight = (line) =>
   stockUsage(line).reduce((s, u) => {
     const p = productOf(u.productId)

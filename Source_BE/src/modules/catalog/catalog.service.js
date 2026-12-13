@@ -8,7 +8,7 @@ const salePrice = (price, pct) => Math.round(price * (100 - pct) / 100 / 1000) *
 async function readSnapshot(db) {
   const [clock, categoryRows, storageRows, productRows, optionRows, componentRows, offerRows, stores] = [
     await db.raw("SELECT CONVERT(varchar(33), SYSDATETIMEOFFSET(), 127) AS asOf"),
-    await db('Categories').select('CategoryId', 'ParentId', 'CategoryCode', 'CategoryName', 'SortOrder', 'IsActive'),
+    await db('Categories').select('CategoryId', 'ParentId', 'CategoryCode', 'CategoryName', 'ImageUrl', 'SortOrder', 'IsActive'),
     await db('StorageTypes').select('StorageTypeId', 'TypeCode', 'TypeName', 'TempRange', 'Guide', 'ShelfLifeDays'),
     await db('Products as p').join('vw_ProductAvailability as a', 'a.ProductId', 'p.ProductId')
       .whereNot('p.Status', 'paused').select(
@@ -45,7 +45,7 @@ export function assembleCatalog({ asOf, categoryRows, storageRows, productRows, 
   const activeCategory = (row) => row?.IsActive && rootOf(row)?.IsActive
   const categories = categoryRows.filter((row) => !row.ParentId && row.IsActive)
     .sort((a, b) => a.SortOrder - b.SortOrder || a.CategoryId - b.CategoryId)
-    .map((row) => ({ id: row.CategoryId, code: row.CategoryCode, name: row.CategoryName }))
+    .map((row) => ({ id: row.CategoryId, code: row.CategoryCode, name: row.CategoryName, imageUrl: row.ImageUrl ?? null }))
   const storageTypes = storageRows.map((row) => ({
     id: row.TypeCode, name: row.TypeName, temp: row.TempRange, guide: row.Guide, shelfLifeDays: row.ShelfLifeDays,
   }))

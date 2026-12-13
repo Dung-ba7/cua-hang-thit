@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { LogOut, Package, MapPin, UserRound, ChevronRight, Plus, Pencil, Trash2, Star, Truck, Store } from 'lucide-react'
 import { Badge, Button, Card, ChoiceCard, EmptyState, Field, Input, Modal, Select, useToast, clsx } from '@/components/ui'
+import { MaterialIcon } from '@/components/MaterialIcon'
 import { StatusBadge } from '@/components/shop'
 import { useOrders, ordersOf, orderTotal } from '@/lib/orders'
 import { useCustomer, logout, updateProfile, saveAddress, deleteAddress, setDefaultAddress } from '@/lib/session'
@@ -46,7 +47,9 @@ function OrdersTab({ me }) {
               <div className="mt-3 flex items-center gap-3">
                 <div className="flex -space-x-2">
                   {o.lines.slice(0, 3).map((l, i) => (
-                    <span key={i} className="grid size-9 place-items-center rounded-full border-2 border-white bg-cream text-lg" aria-hidden>{productOf(l.productId)?.image ?? '🥩'}</span>
+                    <span key={i} className="grid size-9 place-items-center rounded-full border-2 border-white bg-cream text-ink-muted" aria-hidden>
+                      <MaterialIcon name={productOf(l.productId)?.image ?? 'restaurant'} className="size-5" />
+                    </span>
                   ))}
                 </div>
                 <div className="min-w-0 flex-1 text-sm text-ink-muted">

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { Download, Package, PackageX, PauseCircle, Plus, PlayCircle, RotateCcw, TrendingUp, Upload } from 'lucide-react'
 import {
-  Button, Can, Card, EmptyState, FilterBar, Money, PageHeader, Pagination, ProductThumb, Select, StatCard, StatusBadge,
+  Button, Can, Card, EmptyState, FilterBar, MaterialIcon, Money, PageHeader, Pagination, ProductThumb, Select, StatCard, StatusBadge,
   StorageTag, Table, Tabs, unitLabel, useToast, Weight,
 } from '@/components/ui'
 import { number } from '@/lib/format'
@@ -160,7 +160,7 @@ export default function ProductList() {
         // combo: số set còn bán được, tính từ tồn thành phần
         const q = p.type === 'combo' ? comboAvailable(p, stock) : (stock[p.id] ?? 0)
         const level = stockLevel(p, q)
-        // hàng cắt / đóng sẵn: thêm phần giá tốt (cận hạn) và phần đã hết hạn chờ hủy
+        // hàng cắt / sơ chế sẵn: thêm phần giá tốt (cận hạn) và phần đã hết hạn chờ hủy
         const s = p.type === 'combo' ? null : summary[p.id]
         return (
           <div className="whitespace-nowrap">
@@ -194,7 +194,7 @@ export default function ProductList() {
     <div>
       <PageHeader
         title="Sản phẩm"
-        subtitle="Thịt cắt theo quy cách, hàng đóng sẵn và set / combo — giá bán, tồn kho, trạng thái."
+        subtitle="Thịt cắt theo quy cách, hàng sơ chế sẵn và set / combo — giá bán, tồn kho, trạng thái."
         breadcrumbs={[{ label: 'Sản phẩm' }, { label: 'Danh sách sản phẩm' }]}
         actions={
           <>
@@ -230,7 +230,7 @@ export default function ProductList() {
             compact
             value={cat}
             onChange={resetPage(setCat)}
-            tabs={[{ id: 'all', label: 'Tất cả', count: counts.all }, ...categories.map((c) => ({ id: c.id, label: `${c.icon} ${c.name}`, count: counts[c.id] }))]}
+            tabs={[{ id: 'all', label: 'Tất cả', count: counts.all }, ...categories.map((c) => ({ id: c.id, label: <span className="inline-flex items-center gap-1"><MaterialIcon name={c.icon} className="size-4" />{c.name}</span>, count: counts[c.id] }))]}
           />
         </div>
         <FilterBar

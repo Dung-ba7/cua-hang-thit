@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
+import { DEFAULT_CLEARANCE_TIERS } from '@freshmeat/clearance'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BadgePercent, Calculator, CalendarClock, ImagePlus, Lock, PackageSearch, Plus, Save, Shapes, Trash2, X } from 'lucide-react'
 import {
-  Alert, Badge, Button, Can, Card, CardHeader, EmptyState, Field, IconButton, Input, KeyValue, Money, PageHeader, ProductThumb, Select,
+  Alert, Badge, Button, Can, Card, CardHeader, EmptyState, Field, IconButton, Input, KeyValue, MaterialIcon, Money, PageHeader, ProductThumb, Select,
   StatusBadge, StorageTag, Table, Tabs, Textarea, unitLabel, useToast,
 } from '@/components/ui'
 import { date, dateTime, diffPct, money, number, pct, weight } from '@/lib/format'
@@ -18,22 +19,23 @@ import {
   productExtras, SUB_CATEGORIES, subCategoryOf, UNIT_SHORT,
 } from '../mocks'
 
-const EMOJIS = ['🥩', '🥓', '🍖', '🍗', '🐓', '🫀', '🧊', '🍲', '🍱', '🧂', '🔥']
+// Tên icon Google Material Symbols dùng làm ảnh minh họa sản phẩm
+const ICONS = ['restaurant', 'kebab_dining', 'outdoor_grill', 'rice_bowl', 'dinner_dining', 'cardiology', 'ac_unit', 'soup_kitchen', 'bento', 'grocery', 'local_fire_department']
 const LOCK_TITLE = 'Bạn không có quyền sửa giá bán (price.edit)'
 const SPEC_LABEL = { cut: 'Giá & quy cách', pack: 'Quy cách & giá', combo: 'Thành phần & giá' }
-// Thành phần combo chỉ lấy từ hàng cắt / đóng sẵn (không lồng combo trong combo)
+// Thành phần combo chỉ lấy từ hàng cắt / sơ chế sẵn (không lồng combo trong combo)
 const COMPONENT_CHOICES = products.filter((p) => p.type !== 'combo')
 
 const blankForm = {
-  type: '', name: '', sku: '', category: '', subCategory: '', image: '🥩', description: '', origin: '', storageGuide: '', storage: 'chilled', status: 'selling',
+  type: '', name: '', sku: '', category: '', subCategory: '', image: 'restaurant', description: '', origin: '', storageGuide: '', storage: 'chilled', status: 'selling',
   unit: '', price: '', cost: '', options: [], prep: [], packWeight: '', components: [], serves: 2, extras: '',
 }
 
 /** Giá trị mặc định khi chọn loại cho sản phẩm mới */
 const TYPE_DEFAULTS = {
-  cut: { unit: 'kg', image: '🥩', options: [300, 500, 1000].map((g) => ({ id: String(g), label: optionLabel(g), grams: g, price: '' })) },
-  pack: { unit: 'tray', image: '🍱', packWeight: 300 },
-  combo: { unit: 'set', image: '🍲', category: 'combo', serves: 2 },
+  cut: { unit: 'kg', image: 'restaurant', options: [300, 500, 1000].map((g) => ({ id: String(g), label: optionLabel(g), grams: g, price: '' })) },
+  pack: { unit: 'tray', image: 'bento', packWeight: 300 },
+  combo: { unit: 'set', image: 'soup_kitchen', category: 'combo', serves: 2 },
 }
 
 function fromProduct(p) {
@@ -75,7 +77,7 @@ function tierErrors(tiers) {
 }
 const cleanTiers = (tiers) => tiers.map((t) => ({ days: Number(t.days), pct: Number(t.pct) })).sort((a, b) => b.days - a.days)
 
-/** Lượng của thành phần combo: gram (hàng cắt) hoặc số lượng (đóng sẵn) */
+/** Lượng của thành phần combo: gram (hàng cắt) hoặc số lượng (sơ chế sẵn) */
 const amountOf = (c) => Number(c.grams ?? c.qty) || 0
 
 export default function ProductForm() {
@@ -366,7 +368,7 @@ function TypePicker({ value, locked, onPick }) {
               )}
             >
               <div className="flex items-center gap-2">
-                <span className="text-xl">{t.icon}</span>
+                <MaterialIcon name={t.icon} className="size-6" />
                 <span className={clsx('font-medium text-sm', active ? 'text-primary' : 'text-ink')}>{t.label}</span>
                 {locked && active && <Lock className="size-3 text-ink-subtle ml-auto" />}
               </div>
@@ -388,15 +390,15 @@ function GeneralTab({ form, set, patch, errors, storageOptions, onStorageChange,
         <div className="shrink-0">
           <p className="text-xs font-medium text-ink-muted mb-1.5">Ảnh sản phẩm</p>
           <div className="size-32 rounded-lg border-2 border-dashed border-line bg-surface-muted flex flex-col items-center justify-center gap-1">
-            <span className="text-5xl">{form.image}</span>
+            <MaterialIcon name={form.image} className="size-16 text-ink-muted" />
             <span className="text-[11px] text-ink-subtle inline-flex items-center gap-1">
               <ImagePlus className="size-3" /> Kéo thả ảnh
             </span>
           </div>
           <div className="flex flex-wrap gap-1 mt-2 w-32">
-            {EMOJIS.map((e) => (
-              <button key={e} type="button" onClick={() => set('image')(e)} className={clsx('size-6 rounded text-sm', form.image === e ? 'bg-primary-soft ring-1 ring-primary' : 'hover:bg-canvas')}>
-                {e}
+            {ICONS.map((e) => (
+              <button key={e} type="button" onClick={() => set('image')(e)} className={clsx('size-6 rounded grid place-items-center', form.image === e ? 'bg-primary-soft text-primary ring-1 ring-primary' : 'text-ink-muted hover:bg-canvas')}>
+                <MaterialIcon name={e} className="size-4" />
               </button>
             ))}
           </div>
@@ -420,7 +422,7 @@ function GeneralTab({ form, set, patch, errors, storageOptions, onStorageChange,
               value={form.category}
               onChange={(e) => patch({ category: e.target.value, subCategory: '' })}
               placeholder="Chọn danh mục"
-              options={categories.map((c) => ({ value: c.id, label: `${c.icon} ${c.name}` }))}
+              options={categories.map((c) => ({ value: c.id, label: c.name }))}
             />
           </Field>
           <Field label="Danh mục con">
@@ -629,7 +631,7 @@ function PrepEditor({ prep, onChange }) {
   )
 }
 
-/* ---------------- Tab: Hàng đóng sẵn ---------------- */
+/* ---------------- Tab: Hàng sơ chế sẵn ---------------- */
 function PackTab({ form, set, errors, lock, clearanceCard }) {
   const unit = UNIT_SHORT[form.unit]
   return (
@@ -663,7 +665,7 @@ function PackTab({ form, set, errors, lock, clearanceCard }) {
   )
 }
 
-/* ---------------- Giảm giá cận hạn (hàng cắt / đóng sẵn) ---------------- */
+/* ---------------- Giảm giá cận hạn (hàng cắt / sơ chế sẵn) ---------------- */
 function ClearanceCard({ form, clearance, onChange, storageType, error, lock }) {
   const storeTiers = storageType?.tiers ?? []
   const { can } = useSession()
@@ -677,7 +679,7 @@ function ClearanceCard({ form, clearance, onChange, storageType, error, lock }) 
   const pick = (m) => {
     if (lock || m === mode) return
     // chuyển sang "Riêng": gợi ý bắt đầu từ quy tắc chung (hoặc 1 mức mặc định)
-    const seed = tiers.length ? tiers : storeTiers.length ? storeTiers.map((t) => ({ ...t })) : [{ days: 1, pct: 20 }]
+    const seed = tiers.length ? tiers : (storeTiers.length ? storeTiers : DEFAULT_CLEARANCE_TIERS).map((tier) => ({ ...tier }))
     onChange({ mode: m, tiers: m === 'custom' ? seed : tiers })
   }
   const addTier = () => {
@@ -687,7 +689,7 @@ function ClearanceCard({ form, clearance, onChange, storageType, error, lock }) 
   }
   const num = (v) => (v === '' ? '' : parseInt(String(v).replace(/\D/g, ''), 10) || 0)
 
-  // Dòng giá để so với giá vốn: hàng cắt = giá/kg + từng quy cách; đóng sẵn = giá bán
+  // Dòng giá để so với giá vốn: hàng cắt = giá/kg + từng quy cách; sơ chế sẵn = giá bán
   const perUnitCost = Number(form.cost) || 0
   const rows =
     form.type === 'cut'
@@ -757,7 +759,7 @@ function ClearanceCard({ form, clearance, onChange, storageType, error, lock }) 
               </div>
             ))}
             {!lock && tiers.length < MAX_TIERS && (
-              <Button size="xs" variant="ghost" icon={Plus} onClick={() => (tiers.length ? addTier() : setTiers([{ days: 1, pct: 20 }]))}>
+              <Button size="xs" variant="ghost" icon={Plus} onClick={() => (tiers.length ? addTier() : setTiers(DEFAULT_CLEARANCE_TIERS.map((tier) => ({ ...tier }))))}>
                 Thêm mức giảm
               </Button>
             )}
@@ -822,7 +824,7 @@ function ComboTab({ form, set, patch, errors, lock, stock, validComponents, comb
     <div className="space-y-6">
       <div>
         <p className="text-sm font-semibold text-ink">Thành phần</p>
-        <p className="text-xs text-ink-muted mb-3">Lấy từ thịt cắt (theo gram) hoặc hàng đóng sẵn (theo số lượng). Bán 1 set sẽ trừ tồn từng thành phần.</p>
+        <p className="text-xs text-ink-muted mb-3">Lấy từ thịt cắt (theo gram) hoặc hàng sơ chế sẵn (theo số lượng). Bán 1 set sẽ trừ tồn từng thành phần.</p>
         <div className="border border-line rounded-lg divide-y divide-line">
           <div className="grid grid-cols-[1fr_120px_110px_40px] gap-3 px-4 py-2 bg-surface-muted text-xs font-medium text-ink-muted rounded-t-lg">
             <span>Sản phẩm</span>
@@ -849,7 +851,7 @@ function ComboTab({ form, set, patch, errors, lock, stock, validComponents, comb
                     }}
                     options={COMPONENT_CHOICES.filter((p) => !used(i).includes(p.id)).map((p) => ({
                       value: p.id,
-                      label: `${p.image} ${p.name} · ${p.type === 'cut' ? 'cắt theo gram' : UNIT_SHORT[p.unit]}`,
+                      label: `${p.name} · ${p.type === 'cut' ? 'cắt theo gram' : UNIT_SHORT[p.unit]}`,
                     }))}
                   />
                   {cp && (

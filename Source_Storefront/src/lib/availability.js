@@ -7,7 +7,7 @@ import { useStore } from '@/lib/store'
 import { daysLeft } from '@/lib/clock'
 import { ordersStore } from '@/lib/orders'
 import { useShopCatalog, productOf, stockUsage, optionOf } from '@/lib/catalog'
-import { REGULAR, DEALS, LOW } from '@/mocks/stock'
+import { mockStockSnapshot, LOW } from '@/mocks/stock'
 
 const dealKey = (productId, pct) => `${productId}@${pct}`
 
@@ -29,6 +29,7 @@ export function usageOf(lines, acc = { regular: {}, deal: {} }) {
 /** Tính tồn còn lại khi chạy chế độ dữ liệu mẫu fallback */
 export function computeAvailability(orders) {
   const used = usageOf(orders.filter((o) => o.local && o.status !== 'cancelled').flatMap((o) => o.lines))
+  const { regular: REGULAR, deals: DEALS } = mockStockSnapshot()
   const regular = Object.fromEntries(Object.entries(REGULAR).map(([pid, n]) => [pid, Math.max(0, n - (used.regular[pid] ?? 0))]))
   const deals = DEALS.filter((d) => daysLeft(d.expiry) >= 0)
     .map((d) => ({ ...d, daysLeft: daysLeft(d.expiry), qty: Math.max(0, d.qty - (used.deal[dealKey(d.productId, d.pct)] ?? 0)) }))
@@ -74,15 +75,15 @@ export function useAvailability() {
       return Math.min(...p.components.map((c) => Math.floor(regularOf(c.productId) / (c.grams ?? c.qty ?? 1))))
     }
     const stockState = (p) => {
-      if (!p || p.status === 'out') return 'out'
-      if (!catalog.loaded && p.stockState) return p.stockState
+      if (!p || p.status === 'paused' || p.status === 'out') return 'out'
+      if (catalog.loaded && p.stockState) return p.stockState
       if (p.type === 'combo') {
         const n = comboSets(p)
         return n <= 0 ? 'out' : n <= low.set ? 'low' : 'ok'
       }
       const n = regularOf(p.id, p.sellableQty)
       const min = p.type === 'cut' && p.options?.length ? Math.min(...p.options.map((o) => o.grams)) : 1
-      if (n < min) return 'out'
+      if (n < min) return dealsOf(p.id).some((deal) => deal.qty >= min) ? 'dealOnly' : 'out'
       return n < (p.type === 'cut' ? low.kg : low.count) ? 'low' : 'ok'
     }
     const shortages = (lines) => {
@@ -101,7 +102,7 @@ export function useAvailability() {
     }
     const maxQty = (line, otherLines = []) => {
       const p = productOf(line.productId)
-      if (!p) return 0
+      if (!p || p.status === 'paused') return 0
       const used = usageOf(otherLines)
       const per = stockUsage({ ...line, qty: 1 })
       let max = 99
