@@ -30,4 +30,16 @@ export const config = {
 
   // Các địa chỉ FE được gọi API (cách nhau bằng dấu phẩy)
   corsOrigins: env('CORS_ORIGINS', 'http://localhost:5173,http://localhost:5174').split(',').map((s) => s.trim()),
+
+  payos: {
+    baseUrl: env('PAYOS_BASE_URL', 'https://api-merchant.payos.vn').replace(/\/+$/, ''),
+    clientId: env('PAYOS_CLIENT_ID', ''),
+    apiKey: env('PAYOS_API_KEY', ''),
+    checksumKey: env('PAYOS_CHECKSUM_KEY', ''),
+    storefrontUrl: env('STOREFRONT_URL', 'http://localhost:5174').replace(/\/+$/, ''),
+    returnUrl: env('PAYOS_RETURN_URL', ''),
+    cancelUrl: env('PAYOS_CANCEL_URL', ''),
+    // Cho phép giả lập ghi nhận thanh toán VietQR xuống SQL Server khi chưa cấu hình khóa PayOS thật
+    simulateWhenUnconfigured: env('PAYOS_SIMULATE', 'true') === 'true',
+  },
 }

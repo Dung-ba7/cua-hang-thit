@@ -1,8 +1,889 @@
-// Nghiệp vụ API công khai cho Website khách hàng (Storefront — chưa cần đăng nhập).
-// Nguồn dữ liệu: Stores, DeliveryZones, Categories, Products, ProductOptions, ComboComponents,
-// vw_ProductAvailability, vw_DealOffers, OrderItems và hàm fn_ListPrice(..., 'web').
-// Tuyệt đối không select hay trả về Products.CostPrice (giá vốn).
+// Nghiệp vụ Đặt hàng & Thanh toán phía khách hàng (Checkout.jsx & OrderSuccess.jsx).
+// Mọi kiểm tra tồn kho FEFO, sức chứa khung giờ, tính giá và mã giảm giá khi tạo đơn đều đi qua dbo.sp_Order_Place.
+import { config } from '../../config.js'
 import { knex } from '../../db/knex.js'
+import { callSp, sql } from '../../db/sp.js'
+import { HttpError } from '../../utils/httpError.js'
+import {
+  createPayosPaymentLink,
+  getPayosPaymentLinkInfo,
+  isPayosConfigured,
+  normalizeOrderCode,
+} from '../../utils/payos.js'
+import { recordGatewayCallback } from '../payments/payments.service.js'
+
+// Khung giờ giao / nhận tiêu chuẩn trên Storefront (nằm trong giờ mở cửa 06:00 – 20:00 của cửa hàng)
+const DEFAULT_SLOTS = [
+  { id: '08', label: '08:00 – 09:00', start: '08:00', end: '09:00' },
+  { id: '10', label: '10:00 – 11:00', start: '10:00', end: '11:00' },
+  { id: '11', label: '11:00 – 12:00', start: '11:00', end: '12:00' },
+  { id: '14', label: '14:00 – 15:00', start: '14:00', end: '15:00' },
+  { id: '16', label: '16:00 – 17:00', start: '16:00', end: '17:00' },
+  { id: '17', label: '17:00 – 18:00', start: '17:00', end: '18:00' },
+  { id: '18', label: '18:00 – 19:00', start: '18:00', end: '19:00' },
+]
+
+// Bảng tương thích ngược cho giỏ hàng localStorage cũ của Storefront ('p01'..'p19' -> Sku trong dbo.Products)
+const LEGACY_SKU_BY_ID = {
+  p01: 'HEO-BACHI',
+  p02: 'HEO-NAC',
+  p03: 'HEO-SUON',
+  p04: 'HEO-XAY',
+  p05: 'BO-THAN',
+  p06: 'BO-BAP',
+  p07: 'BO-GAU',
+  p08: 'BO-DONG',
+  p09: 'GA-DUI',
+  p10: 'GA-UC',
+  p11: 'GA-NGUYEN',
+  p12: 'NT-GAN',
+  p13: 'NT-LONG',
+  p14: 'SC-BOLAT',
+  p15: 'SC-SUONRAM',
+  p16: 'KH-MUOI',
+  p17: 'SET-LAUBO2',
+  p18: 'SET-LAUGA3',
+  p19: 'CB-NUONG4',
+}
+
+// Bảng tương thích mã khu vực mock của Storefront ('hl', 'tx', ...) sang ZoneCode trong dbo.DeliveryZones
+const LEGACY_ZONE_BY_ID = {
+  hl: 'Z1',
+  tx: 'Z1',
+  cnc: 'Z1',
+  by: 'Z2',
+  hb: 'Z2',
+  pc: 'Z3',
+}
+
+const VIETCOMBANK_BIN = '970436'
+
+async function getActiveStore() {
+  const rows = await knex.raw(`
+    SELECT TOP (1)
+      StoreId, StoreCode, StoreName, Address, Phone, Status,
+      CONVERT(VARCHAR(5), OpenTime, 108) AS OpenTime,
+      CONVERT(VARCHAR(5), CloseTime, 108) AS CloseTime,
+      CONVERT(VARCHAR(5), SameDayCutoff, 108) AS SameDayCutoff,
+      MinLeadMinutes, MaxAdvanceDays, SlotCapacity, ServiceRadiusKm, FreeShipFrom, ReturnWindowHours,
+      BankName, BankAccount, BankHolder,
+      CONVERT(VARCHAR(10), CAST(SYSDATETIME() AS DATE), 23) AS Today,
+      CONVERT(VARCHAR(19), SYSDATETIME(), 126) AS NowIso,
+      CONVERT(VARCHAR(5), CAST(SYSDATETIME() AS TIME(0)), 108) AS NowTime
+    FROM dbo.Stores
+    WHERE Status = 'active'
+    ORDER BY StoreId
+  `)
+  const store = rows?.[0]
+  if (!store) throw new HttpError(400, 'Cửa hàng đang tạm ngưng nhận đơn.', 51200)
+  return store
+}
+
+/** Ánh xạ zoneId (số ZoneId, mã 'Z1'/'Z2', hoặc mã cũ 'hl'/'tx'...) sang dòng thật trong dbo.DeliveryZones */
+async function resolveZone(storeId, zoneInput) {
+  if (zoneInput === null || zoneInput === undefined || zoneInput === '') return null
+  const zones = await knex('DeliveryZones').where({ StoreId: storeId })
+
+  if (typeof zoneInput === 'number' || /^\d+$/.test(String(zoneInput))) {
+    const z = zones.find((x) => x.ZoneId === Number(zoneInput))
+    if (z && z.IsActive) return z
+    throw new HttpError(400, 'Khu vực này cửa hàng chưa giao tới.', 51211)
+  }
+
+  const raw = String(zoneInput).trim()
+  const mappedCode = LEGACY_ZONE_BY_ID[raw.toLowerCase()] ?? raw.toUpperCase()
+  const z = zones.find((x) => x.ZoneCode.toUpperCase() === mappedCode)
+  if (z && z.IsActive) return z
+  throw new HttpError(400, 'Khu vực này cửa hàng chưa giao tới.', 51211)
+}
+
+/** Tách ngày & khung giờ từ payload linh hoạt ({ slotDate, slotStart, slotEnd } hoặc { date, slot: '17:00 – 18:00' }) */
+function parseSchedule(payload) {
+  const slotDate = payload.slotDate || payload.date
+  if (!slotDate) throw new HttpError(400, 'Vui lòng chọn ngày giao / nhận hàng')
+
+  let slotStart = payload.slotStart?.slice(0, 5)
+  let slotEnd = payload.slotEnd?.slice(0, 5)
+  if ((!slotStart || !slotEnd) && payload.slot) {
+    const m = /^(\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})$/.exec(payload.slot.trim())
+    if (m) {
+      slotStart = m[1]
+      slotEnd = m[2]
+    }
+  }
+  if (!slotStart || !slotEnd) throw new HttpError(400, 'Vui lòng chọn khung giờ giao / nhận hàng')
+  return { slotDate, slotStart, slotEnd }
+}
+
+/**
+ * Chuẩn hóa danh sách dòng hàng từ client sang đúng (ProductId, OptionId, Quantity, PrepNote, DealPct) trong SQL Server,
+ * đồng thời lấy luôn giá niêm yết kênh 'web' qua dbo.fn_ListPrice để phục vụ kiểm tra mã giảm giá.
+ */
+async function resolveCartItems(rawItems) {
+  const dbProducts = await knex('Products as p')
+    .join('Categories as c', 'c.CategoryId', 'p.CategoryId')
+    .select(
+      'p.ProductId',
+      'p.Sku',
+      'p.ProductName',
+      'p.ProductType',
+      'p.Status',
+      'p.CategoryId',
+      'c.ParentId as ParentCat',
+    )
+
+  const dbOptions = await knex('ProductOptions')
+    .where({ IsActive: 1 })
+    .select('OptionId', 'ProductId', 'Grams', 'OptionLabel', 'Price')
+
+  const priceRows = await knex.raw(`
+    SELECT p.ProductId, o.OptionId, dbo.fn_ListPrice(p.ProductId, o.OptionId, 'web') AS ListPrice
+    FROM dbo.Products p
+    LEFT JOIN dbo.ProductOptions o ON o.ProductId = p.ProductId AND o.IsActive = 1
+  `)
+  const listPriceMap = new Map(priceRows.map((r) => [`${r.ProductId}:${r.OptionId ?? 'null'}`, Number(r.ListPrice ?? 0)]))
+
+  return rawItems.map((item, idx) => {
+    let prod = null
+    if (item.sku) {
+      const skuUpper = item.sku.trim().toUpperCase()
+      prod = dbProducts.find((p) => p.Sku === skuUpper)
+    } else if (typeof item.productId === 'number' || /^\d+$/.test(String(item.productId ?? ''))) {
+      const pid = Number(item.productId)
+      prod = dbProducts.find((p) => p.ProductId === pid)
+    } else if (typeof item.productId === 'string') {
+      const key = item.productId.trim()
+      const sku = LEGACY_SKU_BY_ID[key.toLowerCase()] ?? key.toUpperCase()
+      prod = dbProducts.find((p) => p.Sku === sku)
+    }
+
+    if (!prod || prod.Status !== 'selling') {
+      throw new HttpError(400, `Sản phẩm "${prod?.ProductName ?? item.sku ?? item.productId ?? `#${idx + 1}`}" hiện không bán.`, 51206)
+    }
+
+    let opt = null
+    if (prod.ProductType === 'cut') {
+      const opts = dbOptions.filter((o) => o.ProductId === prod.ProductId)
+      if (item.grams != null) {
+        opt = opts.find((o) => o.Grams === Number(item.grams))
+      } else if (item.optionId != null && item.optionId !== '') {
+        const num = Number(item.optionId)
+        // OptionId trong DB là số nhỏ (1..40), còn Grams >= 50 (300, 500, 1000...) nên không bao giờ trùng nhau
+        opt =
+          typeof item.optionId === 'string'
+            ? (opts.find((o) => o.Grams === num) ?? opts.find((o) => o.OptionId === num))
+            : (opts.find((o) => o.OptionId === num) ?? opts.find((o) => o.Grams === num))
+      }
+      if (!opt) throw new HttpError(400, `Quy cách của "${prod.ProductName}" không hợp lệ.`, 51208)
+    } else if (item.optionId != null && item.optionId !== '') {
+      throw new HttpError(400, `Quy cách của "${prod.ProductName}" không hợp lệ.`, 51208)
+    }
+
+    const dealPct = item.dealPct ?? item.deal?.pct ?? null
+    if (dealPct != null && prod.ProductType === 'combo') {
+      throw new HttpError(400, 'Set / combo không bán theo giá tốt cận hạn.', 51209)
+    }
+
+    const basePrice = listPriceMap.get(`${prod.ProductId}:${opt?.OptionId ?? 'null'}`) ?? 0
+    const unitPrice = dealPct == null ? basePrice : Math.round((basePrice * (100 - dealPct)) / 100 / 1000) * 1000
+    const prepNote = prod.ProductType === 'cut' && item.prep?.trim() ? item.prep.trim() : null
+
+    return {
+      lineNum: idx + 1,
+      productId: prod.ProductId,
+      sku: prod.Sku,
+      productName: prod.ProductName,
+      productType: prod.ProductType,
+      categoryId: prod.CategoryId,
+      parentCat: prod.ParentCat,
+      optionId: opt ? opt.OptionId : null,
+      grams: opt ? opt.Grams : null,
+      optionLabel: opt ? opt.OptionLabel : null,
+      quantity: Number(item.qty),
+      prepNote,
+      dealPct: dealPct == null ? null : Number(dealPct),
+      baseUnitPrice: basePrice,
+      unitPrice,
+    }
+  })
+}
+
+function buildFallbackBankInfo(store, order) {
+  const bankAccount = (store.BankAccount ?? '').replace(/\s/g, '')
+  const amount = Number(order.total)
+  return {
+    mode: 'vietqr_fallback',
+    payosConfigured: false,
+    bankName: store.BankName ?? 'Vietcombank',
+    bankAccount: store.BankAccount ?? '',
+    bankHolder: store.BankHolder ?? 'CONG TY TNHH FRESHMEAT',
+    bin: VIETCOMBANK_BIN,
+    amount,
+    description: order.orderCode,
+    qrValue: `VIETQR|${VIETCOMBANK_BIN}|${bankAccount}|${amount}|${order.orderCode}`,
+  }
+}
+
+function formatPromoDesc(p) {
+  const minText = Number(p.MinOrder) > 0 ? ` cho đơn từ ${Number(p.MinOrder).toLocaleString('vi-VN')} ₫` : ''
+  const comboText = p.RequiresCombo ? ' khi có set lẩu / combo' : ''
+  if (p.ValueType === 'freeship') {
+    const maxText = p.MaxDiscount ? ` (tối đa ${Number(p.MaxDiscount).toLocaleString('vi-VN')} ₫)` : ''
+    return `Miễn phí giao${maxText}${minText}${comboText}`
+  }
+  if (p.ValueType === 'percent') {
+    const maxText = p.MaxDiscount ? ` (tối đa ${Number(p.MaxDiscount).toLocaleString('vi-VN')} ₫)` : ''
+    return `Giảm ${Number(p.Value)}%${maxText}${minText}${comboText}`
+  }
+  return `Giảm ${Number(p.Value).toLocaleString('vi-VN')} ₫${minText}${comboText}`
+}
+
+/** 1. GET /api/storefront/checkout-meta — dữ liệu khởi tạo màn Checkout.jsx */
+export async function getCheckoutMeta(customer = null) {
+  const store = await getActiveStore()
+
+  const [zones, slotLoads, promos, addresses] = await Promise.all([
+    knex('DeliveryZones')
+      .where({ StoreId: store.StoreId, IsActive: 1 })
+      .orderBy('Fee')
+      .select('ZoneId', 'ZoneCode', 'ZoneName', 'Fee', 'EtaText'),
+    knex.raw(
+      `SELECT CONVERT(VARCHAR(10), SlotDate, 23) AS SlotDate,
+              CONVERT(VARCHAR(5), SlotStart, 108) AS SlotStart,
+              CONVERT(VARCHAR(5), SlotEnd, 108) AS SlotEnd,
+              OrderCount, Capacity
+       FROM dbo.vw_SlotLoad
+       WHERE StoreId = ? AND SlotDate >= CAST(SYSDATETIME() AS DATE)
+             AND SlotDate <= DATEADD(DAY, ?, CAST(SYSDATETIME() AS DATE))`,
+      [store.StoreId, store.MaxAdvanceDays],
+    ),
+    knex.raw(
+      `SELECT PromotionId, PromoCode, PromoName, CouponCode, ValueType, Value, MaxDiscount, MinOrder,
+              ApplyCategoryId, RequiresCombo, CustomerGroup, UsageLimit, PerCustomerLimit, UsedCount
+       FROM dbo.Promotions
+       WHERE Status = 'running'
+         AND CouponCode IS NOT NULL
+         AND SYSDATETIME() >= StartAt AND SYSDATETIME() < EndAt
+         AND ',' + Channels + ',' LIKE '%,web,%'
+         AND (UsageLimit IS NULL OR UsedCount < UsageLimit)
+       ORDER BY Priority ASC, PromotionId ASC`,
+    ),
+    customer?.id
+      ? knex('CustomerAddresses as a')
+          .join('DeliveryZones as z', 'z.ZoneId', 'a.ZoneId')
+          .where('a.CustomerId', customer.id)
+          .orderBy([{ column: 'a.IsDefault', order: 'desc' }, { column: 'a.AddressId', order: 'asc' }])
+          .select(
+            'a.AddressId',
+            'a.Label',
+            'a.Receiver',
+            'a.Phone',
+            'a.Street',
+            'a.ZoneId',
+            'z.ZoneCode',
+            'z.ZoneName',
+            'z.Fee as ZoneFee',
+            'a.DistanceKm',
+            'a.IsDefault',
+          )
+      : Promise.resolve([]),
+  ])
+
+  const loadMap = new Map(slotLoads.map((r) => [`${r.SlotDate}_${r.SlotStart}`, Number(r.OrderCount)]))
+
+  // Tính danh sách ngày đặt được (hôm nay -> +MaxAdvanceDays) kèm trạng thái từng khung giờ ('ok' | 'past' | 'full')
+  const days = []
+  const [nowH, nowM] = store.NowTime.split(':').map(Number)
+  const nowMinutes = nowH * 60 + nowM
+  const [cutH, cutM] = store.SameDayCutoff.split(':').map(Number)
+  const cutoffPassed = nowMinutes > cutH * 60 + cutM
+
+  for (let offset = 0; offset <= Number(store.MaxAdvanceDays); offset++) {
+    const dRows = await knex.raw(`SELECT CONVERT(VARCHAR(10), DATEADD(DAY, ?, CAST(? AS DATE)), 23) AS D`, [offset, store.Today])
+    const dayIso = dRows[0].D
+    const slots = DEFAULT_SLOTS.filter((s) => s.start >= store.OpenTime && s.end <= store.CloseTime).map((s) => {
+      const booked = loadMap.get(`${dayIso}_${s.start}`) ?? 0
+      const [sh, sm] = s.start.split(':').map(Number)
+      const startMinutes = sh * 60 + sm
+      let state = 'ok'
+      if (booked >= Number(store.SlotCapacity)) state = 'full'
+      else if (offset === 0 && (cutoffPassed || nowMinutes + Number(store.MinLeadMinutes) > startMinutes)) state = 'past'
+      return { ...s, booked, capacity: Number(store.SlotCapacity), state }
+    })
+    days.push({ date: dayIso, isToday: offset === 0, slots })
+  }
+
+  return {
+    payosConfigured: isPayosConfigured(),
+    serverClock: { today: store.Today, nowTime: store.NowTime, nowIso: store.NowIso },
+    store: {
+      id: store.StoreId,
+      code: store.StoreCode,
+      name: store.StoreName,
+      address: store.Address,
+      phone: store.Phone,
+      openTime: store.OpenTime,
+      closeTime: store.CloseTime,
+      sameDayCutoff: store.SameDayCutoff,
+      minLeadMinutes: Number(store.MinLeadMinutes),
+      maxAdvanceDays: Number(store.MaxAdvanceDays),
+      slotCapacity: Number(store.SlotCapacity),
+      serviceRadiusKm: Number(store.ServiceRadiusKm),
+      freeShipFrom: Number(store.FreeShipFrom),
+      returnWindowHours: Number(store.ReturnWindowHours),
+      bank: {
+        bankName: store.BankName,
+        bankAccount: store.BankAccount,
+        bankHolder: store.BankHolder,
+        bin: VIETCOMBANK_BIN,
+      },
+    },
+    zones: zones.map((z) => ({
+      id: z.ZoneId,
+      code: z.ZoneCode,
+      name: z.ZoneName,
+      fee: Number(z.Fee),
+      eta: z.EtaText,
+    })),
+    slots: DEFAULT_SLOTS,
+    scheduleDays: days,
+    promotions: promos.map((p) => ({
+      id: p.PromotionId,
+      promoCode: p.PromoCode,
+      name: p.PromoName,
+      code: p.CouponCode,
+      desc: formatPromoDesc(p),
+      valueType: p.ValueType,
+      value: Number(p.Value),
+      maxDiscount: p.MaxDiscount == null ? null : Number(p.MaxDiscount),
+      minOrder: Number(p.MinOrder),
+      applyCategoryId: p.ApplyCategoryId,
+      requiresCombo: Boolean(p.RequiresCombo),
+      customerGroup: p.CustomerGroup,
+    })),
+    customerAddresses: addresses.map((a) => ({
+      id: a.AddressId,
+      label: a.Label,
+      receiver: a.Receiver,
+      phone: a.Phone,
+      street: a.Street,
+      zoneId: a.ZoneId,
+      zoneCode: a.ZoneCode,
+      zoneName: a.ZoneName,
+      zoneFee: Number(a.ZoneFee),
+      distanceKm: a.DistanceKm == null ? null : Number(a.DistanceKm),
+      isDefault: Boolean(a.IsDefault),
+    })),
+  }
+}
+
+/** 2. POST /api/storefront/promos/check — kiểm tra mã giảm giá khớp đúng quy tắc của sp_Order_Place */
+export async function checkPromo(payload, customer = null) {
+  const store = await getActiveStore()
+  const lines = await resolveCartItems(payload.items)
+  const zone = payload.fulfillment === 'delivery' && payload.zoneId ? await resolveZone(store.StoreId, payload.zoneId) : null
+
+  const subtotal = lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0)
+  const baseFee = payload.fulfillment === 'pickup' ? 0 : Number(zone?.Fee ?? 0)
+  const fee = payload.fulfillment === 'pickup' || subtotal >= Number(store.FreeShipFrom) ? 0 : baseFee
+
+  const code = payload.couponCode.trim().toUpperCase()
+  const pRows = await knex.raw(
+    `SELECT TOP (1) *,
+            CASE WHEN SYSDATETIME() >= StartAt AND SYSDATETIME() < EndAt THEN 1 ELSE 0 END AS InPeriod
+     FROM dbo.Promotions WHERE CouponCode = ?`,
+    [code],
+  )
+  const promo = pRows?.[0]
+  if (!promo) throw new HttpError(400, 'Mã khuyến mãi không tồn tại.', 51220)
+  if (promo.Status !== 'running' || !promo.InPeriod) {
+    throw new HttpError(400, 'Mã khuyến mãi chưa bắt đầu, đã hết hạn hoặc đang tạm dừng.', 51221)
+  }
+  if (!`,${promo.Channels},`.includes(',web,')) {
+    throw new HttpError(400, 'Mã khuyến mãi không áp dụng cho kênh đặt hàng này.', 51222)
+  }
+  if (promo.UsageLimit != null && Number(promo.UsedCount) >= Number(promo.UsageLimit)) {
+    throw new HttpError(400, 'Mã khuyến mãi đã hết lượt sử dụng.', 51228)
+  }
+
+  const group = customer?.group ?? 'new'
+  if (promo.CustomerGroup && promo.CustomerGroup !== group) {
+    throw new HttpError(400, 'Mã khuyến mãi không áp dụng cho nhóm khách hàng của bạn.', 51223)
+  }
+
+  const cleanPhone = (payload.receiverPhone || customer?.phone || '').replace(/\s/g, '')
+  if (promo.PerCustomerLimit != null && cleanPhone) {
+    const [{ used }] = await knex('Orders')
+      .where({ PromotionId: promo.PromotionId, ReceiverPhone: cleanPhone })
+      .whereNot('Status', 'cancelled')
+      .count('* as used')
+    if (Number(used) >= Number(promo.PerCustomerLimit)) {
+      throw new HttpError(400, 'Bạn đã dùng hết số lần cho phép của mã này.', 51224)
+    }
+  }
+
+  if (promo.RequiresCombo && !lines.some((l) => l.productType === 'combo')) {
+    throw new HttpError(400, 'Mã chỉ áp dụng cho đơn có set / combo.', 51225)
+  }
+
+  const regularBase = lines
+    .filter((l) => l.dealPct == null && (promo.ApplyCategoryId == null || l.categoryId === promo.ApplyCategoryId || l.parentCat === promo.ApplyCategoryId))
+    .reduce((s, l) => s + l.unitPrice * l.quantity, 0)
+
+  if (promo.ValueType !== 'freeship' && regularBase === 0) {
+    throw new HttpError(400, 'Giỏ hàng không có sản phẩm nào được áp dụng mã này.', 51229)
+  }
+  if (regularBase < Number(promo.MinOrder)) {
+    throw new HttpError(
+      400,
+      `Đơn cần tối thiểu ${Number(promo.MinOrder).toLocaleString('vi-VN')} đ hàng giá thường để dùng mã (hiện ${regularBase.toLocaleString('vi-VN')} đ).`,
+      51226,
+    )
+  }
+  if (promo.ValueType === 'freeship' && payload.fulfillment === 'pickup') {
+    throw new HttpError(400, 'Đơn nhận tại cửa hàng không cần mã miễn phí giao.', 51227)
+  }
+  if (promo.ValueType === 'freeship' && subtotal >= Number(store.FreeShipFrom)) {
+    throw new HttpError(400, 'Đơn đã được miễn phí giao hàng — không cần mã miễn phí giao.', 51227)
+  }
+
+  // Nếu khách bấm kiểm tra mã FREESHIP trước khi chọn khu vực giao (zone == null), tạm hiển thị mức giảm tối đa để UI báo hợp lệ
+  const effectiveFeeForFreeship = zone ? fee : Number(promo.MaxDiscount ?? 15000)
+  let discount = 0
+  if (promo.ValueType === 'percent') discount = Math.floor((regularBase * Number(promo.Value)) / 100 / 1000) * 1000
+  else if (promo.ValueType === 'fixed') discount = Math.min(Number(promo.Value), regularBase)
+  else if (promo.ValueType === 'freeship') discount = effectiveFeeForFreeship
+
+  if (promo.MaxDiscount != null && discount > Number(promo.MaxDiscount)) {
+    discount = Number(promo.MaxDiscount)
+  }
+
+  const appliedDiscount = promo.ValueType === 'freeship' && !zone ? 0 : discount
+  return {
+    valid: true,
+    promo: {
+      code: promo.CouponCode,
+      name: promo.PromoName,
+      desc: formatPromoDesc(promo),
+      valueType: promo.ValueType,
+      value: Number(promo.Value),
+      maxDiscount: promo.MaxDiscount == null ? null : Number(promo.MaxDiscount),
+      minOrder: Number(promo.MinOrder),
+    },
+    subtotal,
+    regularBase,
+    shippingFee: fee,
+    shipWaived: baseFee > 0 && fee === 0 ? baseFee : 0,
+    discount,
+    total: Math.max(0, subtotal + fee - appliedDiscount),
+  }
+}
+
+/** 3. GET /api/storefront/orders/:orderCode — lấy chi tiết đơn hàng & trạng thái thanh toán cho OrderSuccess.jsx */
+export async function getOrderByCode(orderCodeOrNum) {
+  const orderCode = normalizeOrderCode(orderCodeOrNum)
+  const rows = await knex.raw(
+    `SELECT o.OrderId, o.OrderCode, o.Channel, o.CustomerId, o.ReceiverName, o.ReceiverPhone,
+            o.Fulfillment, o.AddressText, o.ZoneId, z.ZoneCode, z.ZoneName, o.DistanceKm,
+            CONVERT(VARCHAR(10), o.SlotDate, 23) AS SlotDate,
+            CONVERT(VARCHAR(5), o.SlotStart, 108) AS SlotStart,
+            CONVERT(VARCHAR(5), o.SlotEnd, 108) AS SlotEnd,
+            o.Status, o.PaymentMethod, o.PaymentStatus, o.DeliveryStatus,
+            o.Subtotal, o.ShippingFee, o.Discount, o.Total, o.PaidAmount, o.RefundedAmount,
+            o.CustomerNote, o.CancelReason,
+            CONVERT(VARCHAR(19), o.CreatedAt, 126) AS CreatedAt,
+            CONVERT(VARCHAR(19), o.ConfirmedAt, 126) AS ConfirmedAt,
+            CONVERT(VARCHAR(19), o.CompletedAt, 126) AS CompletedAt,
+            CONVERT(VARCHAR(19), o.CancelledAt, 126) AS CancelledAt,
+            pr.CouponCode, pr.PromoName,
+            st.StoreName, st.Address AS StoreAddress, st.Phone AS StorePhone,
+            st.BankName, st.BankAccount, st.BankHolder
+     FROM dbo.Orders o
+     JOIN dbo.Stores st ON st.StoreId = o.StoreId
+     LEFT JOIN dbo.DeliveryZones z ON z.ZoneId = o.ZoneId
+     LEFT JOIN dbo.Promotions pr ON pr.PromotionId = o.PromotionId
+     WHERE o.OrderCode = ?`,
+    [orderCode],
+  )
+  const o = rows?.[0]
+  if (!o) throw new HttpError(404, `Không tìm thấy đơn hàng ${orderCode}`)
+
+  const [items, payments] = await Promise.all([
+    knex('OrderItems as oi')
+      .join('Products as p', 'p.ProductId', 'oi.ProductId')
+      .leftJoin('ProductOptions as po', function joinOpt() {
+        this.on('po.OptionId', '=', 'oi.OptionId').andOn('po.ProductId', '=', 'oi.ProductId')
+      })
+      .where('oi.OrderId', o.OrderId)
+      .andWhere('oi.IsRemoved', 0)
+      .orderBy('oi.LineNum')
+      .select(
+        'oi.OrderItemId',
+        'oi.LineNum',
+        'oi.ProductId',
+        'p.Sku',
+        'p.ProductName',
+        'p.ProductType',
+        'p.Unit',
+        'oi.OptionId',
+        'po.Grams',
+        'po.OptionLabel',
+        'oi.PrepNote',
+        'oi.Quantity',
+        'oi.UnitPrice',
+        'oi.DealPct',
+        'oi.LineTotal',
+      ),
+    knex.raw(
+      `SELECT PaymentId, TxnCode, Method, Amount, Status, GatewayRef, ErrorMessage,
+              CONVERT(VARCHAR(19), CreatedAt, 126) AS CreatedAt
+       FROM dbo.Payments
+       WHERE OrderId = ? AND Kind = 'charge'
+       ORDER BY PaymentId DESC`,
+      [o.OrderId],
+    ),
+  ])
+
+  const order = {
+    id: o.OrderId,
+    orderCode: o.OrderCode,
+    channel: o.Channel,
+    customerId: o.CustomerId,
+    receiverName: o.ReceiverName,
+    receiverPhone: o.ReceiverPhone,
+    fulfillment: o.Fulfillment,
+    addressText: o.AddressText,
+    zoneId: o.ZoneId,
+    zoneCode: o.ZoneCode,
+    zoneName: o.ZoneName,
+    slotDate: o.SlotDate,
+    slotStart: o.SlotStart,
+    slotEnd: o.SlotEnd,
+    slotLabel: `${o.SlotStart} – ${o.SlotEnd}`,
+    status: o.Status,
+    paymentMethod: o.PaymentMethod,
+    paymentStatus: o.PaymentStatus,
+    deliveryStatus: o.DeliveryStatus,
+    subtotal: Number(o.Subtotal),
+    shippingFee: Number(o.ShippingFee),
+    discount: Number(o.Discount),
+    total: Number(o.Total),
+    paidAmount: Number(o.PaidAmount),
+    refundedAmount: Number(o.RefundedAmount),
+    couponCode: o.CouponCode,
+    promoName: o.PromoName,
+    customerNote: o.CustomerNote,
+    cancelReason: o.CancelReason,
+    createdAt: o.CreatedAt,
+    confirmedAt: o.ConfirmedAt,
+    completedAt: o.CompletedAt,
+    cancelledAt: o.CancelledAt,
+    store: {
+      name: o.StoreName,
+      address: o.StoreAddress,
+      phone: o.StorePhone,
+      bankName: o.BankName,
+      bankAccount: o.BankAccount,
+      bankHolder: o.BankHolder,
+      bin: VIETCOMBANK_BIN,
+    },
+    lines: items.map((it) => ({
+      id: it.OrderItemId,
+      lineNum: it.LineNum,
+      productId: it.ProductId,
+      sku: it.Sku,
+      productName: it.ProductName,
+      productType: it.ProductType,
+      unit: it.Unit,
+      optionId: it.OptionId,
+      grams: it.Grams,
+      optionLabel: it.OptionLabel,
+      prepNote: it.PrepNote,
+      qty: Number(it.Quantity),
+      unitPrice: Number(it.UnitPrice),
+      dealPct: it.DealPct == null ? null : Number(it.DealPct),
+      lineTotal: Number(it.LineTotal),
+      label: [it.ProductName, it.OptionLabel, it.PrepNote].filter(Boolean).join(' · '),
+    })),
+    payments: payments.map((pm) => ({
+      id: pm.PaymentId,
+      txnCode: pm.TxnCode,
+      method: pm.Method,
+      amount: Number(pm.Amount),
+      status: pm.Status,
+      gatewayRef: pm.GatewayRef,
+      errorMessage: pm.ErrorMessage,
+      createdAt: pm.CreatedAt,
+    })),
+  }
+
+  return {
+    order,
+    fallbackBank: buildFallbackBankInfo(o, order),
+    payosConfigured: isPayosConfigured(),
+  }
+}
+
+/** Kiểm tra tồn kho khả dụng trước khi gọi sp_Order_Place để luôn trả câu lỗi rõ ràng (tránh lỗi 51231 rỗng từ SQL Server) */
+async function assertStockAvailable(lines) {
+  const comboIds = [...new Set(lines.filter((l) => l.productType === 'combo').map((l) => l.productId))]
+  const comboParts = comboIds.length
+    ? await knex('ComboComponents as cc')
+        .join('Products as p', 'p.ProductId', 'cc.ComponentId')
+        .whereIn('cc.ComboId', comboIds)
+        .select('cc.ComboId', 'cc.ComponentId', 'cc.Grams', 'cc.Qty', 'p.ProductName', 'p.ProductType')
+    : []
+
+  // Gom tổng nhu cầu theo (ProductId, DealPct)
+  const needs = new Map()
+  const addNeed = (productId, dealPct, qty, productName, productType) => {
+    const k = `${productId}:${dealPct}`
+    const cur = needs.get(k) ?? { productId, dealPct, qty: 0, productName, productType }
+    cur.qty += qty
+    needs.set(k, cur)
+  }
+
+  for (const l of lines) {
+    if (l.productType === 'combo') {
+      for (const c of comboParts.filter((x) => x.ComboId === l.productId)) {
+        addNeed(c.ComponentId, 0, Number(c.Grams ?? c.Qty ?? 1) * l.quantity, c.ProductName, c.ProductType)
+      }
+    } else {
+      const needQty = l.productType === 'cut' ? Number(l.grams ?? 0) * l.quantity : l.quantity
+      addNeed(l.productId, Number(l.dealPct ?? 0), needQty, l.productName, l.productType)
+    }
+  }
+
+  const productIds = [...new Set([...needs.values()].map((n) => n.productId))]
+  if (!productIds.length) return
+
+  const stockRows = await knex('StockBatches as b')
+    .join('vw_BatchStatus as v', 'v.BatchId', 'b.BatchId')
+    .whereIn('b.ProductId', productIds)
+    .whereIn('v.BatchState', ['regular', 'deal'])
+    .andWhere('b.RemainingQty', '>', 0)
+    .groupBy('b.ProductId', 'v.DealPct')
+    .select('b.ProductId', 'v.DealPct')
+    .sum('b.RemainingQty as Available')
+
+  const availMap = new Map(stockRows.map((r) => [`${r.ProductId}:${Number(r.DealPct ?? 0)}`, Number(r.Available ?? 0)]))
+
+  for (const n of needs.values()) {
+    const have = availMap.get(`${n.productId}:${n.dealPct}`) ?? 0
+    if (have < n.qty) {
+      const unit = n.productType === 'cut' ? ' g' : ''
+      const dealLabel = n.dealPct > 0 ? ` giá tốt -${n.dealPct}%` : ''
+      throw new HttpError(
+        400,
+        `Không đủ hàng "${n.productName}"${dealLabel}: cần ${n.qty.toLocaleString('vi-VN')}${unit}, hiện kho chỉ còn ${have.toLocaleString('vi-VN')}${unit}.`,
+        51231,
+      )
+    }
+  }
+}
+
+/** 4. POST /api/storefront/orders — đặt đơn qua dbo.sp_Order_Place & khởi tạo thanh toán PayOS nếu chọn VietQR */
+export async function placeStorefrontOrder(payload, customer = null) {
+  const store = await getActiveStore()
+  const { slotDate, slotStart, slotEnd } = parseSchedule(payload)
+  const lines = await resolveCartItems(payload.items)
+  await assertStockAvailable(lines)
+
+  let zone = null
+  let addressText = null
+  if (payload.fulfillment === 'delivery') {
+    zone = await resolveZone(store.StoreId, payload.zoneId)
+    const street = payload.street?.trim()
+    addressText = payload.addressText?.trim() || (street ? `${street}, ${zone.ZoneName}` : '')
+    if (!addressText) throw new HttpError(400, 'Vui lòng nhập địa chỉ giao hàng.', 51210)
+  }
+
+  // Dựng Table-Valued Parameter dbo.OrderItemInput (6 cột đúng thứ tự trong FreshMeat_full.sql L686)
+  const tvp = new sql.Table('dbo.OrderItemInput')
+  tvp.columns.add('LineNum', sql.SmallInt, { nullable: false })
+  tvp.columns.add('ProductId', sql.Int, { nullable: false })
+  tvp.columns.add('OptionId', sql.Int, { nullable: true })
+  tvp.columns.add('Quantity', sql.SmallInt, { nullable: false })
+  tvp.columns.add('PrepNote', sql.NVarChar(60), { nullable: true })
+  tvp.columns.add('DealPct', sql.TinyInt, { nullable: true })
+
+  for (const l of lines) {
+    tvp.rows.add(l.lineNum, l.productId, l.optionId, l.quantity, l.prepNote, l.dealPct)
+  }
+
+  const cleanPhone = payload.receiverPhone.replace(/\s/g, '')
+  const couponCode = payload.couponCode?.trim() ? payload.couponCode.trim().toUpperCase() : null
+
+  const { output } = await callSp('sp_Order_Place', {
+    input: {
+      Channel: [sql.VarChar(10), 'web'],
+      CustomerId: [sql.Int, customer?.id ?? null],
+      ReceiverName: [sql.NVarChar(120), payload.receiverName.trim()],
+      ReceiverPhone: [sql.VarChar(20), cleanPhone],
+      Fulfillment: [sql.VarChar(10), payload.fulfillment],
+      AddressText: [sql.NVarChar(250), addressText],
+      ZoneId: [sql.Int, zone?.ZoneId ?? null],
+      DistanceKm: [sql.Decimal(4, 1), payload.distanceKm ?? null],
+      SlotDate: [sql.VarChar(10), slotDate],
+      SlotStart: [sql.VarChar(8), slotStart],
+      SlotEnd: [sql.VarChar(8), slotEnd],
+      PaymentMethod: [sql.VarChar(10), payload.paymentMethod],
+      CouponCode: [sql.VarChar(12), couponCode],
+      CustomerNote: [sql.NVarChar(300), payload.customerNote?.trim() || null],
+      CreatedBy: [sql.Int, null],
+      Items: tvp,
+      Quiet: [sql.Bit, 0],
+    },
+    output: {
+      OrderId: sql.Int,
+      OrderCode: sql.VarChar(20),
+    },
+  })
+
+  // Nếu khách đã đăng nhập và tick "Lưu địa chỉ này", lưu vào sổ địa chỉ qua sp_Address_Save (lỗi lưu địa chỉ phụ không làm hỏng đơn đã đặt)
+  if (customer?.id && payload.fulfillment === 'delivery' && payload.saveAddress && payload.street?.trim() && zone) {
+    try {
+      await callSp('sp_Address_Save', {
+        input: {
+          CustomerId: [sql.Int, customer.id],
+          AddressId: [sql.Int, null],
+          Label: [sql.NVarChar(20), payload.addressLabel || 'Khác'],
+          Receiver: [sql.NVarChar(120), payload.receiverName.trim()],
+          Phone: [sql.VarChar(20), cleanPhone],
+          Street: [sql.NVarChar(200), payload.street.trim()],
+          ZoneId: [sql.Int, zone.ZoneId],
+          DistanceKm: [sql.Decimal(4, 1), payload.distanceKm ?? null],
+          IsDefault: [sql.Bit, 0],
+        },
+        output: { NewId: sql.Int },
+      })
+    } catch {
+      // Bỏ qua lỗi phụ khi sổ địa chỉ trùng/vượt giới hạn để trả đơn hàng về cho khách
+    }
+  }
+
+  const { order, fallbackBank } = await getOrderByCode(output.OrderCode)
+
+  let payment = null
+  let payosError = null
+  if (order.paymentMethod === 'vietqr') {
+    if (isPayosConfigured()) {
+      try {
+        payment = await createPayosPaymentLink({
+          orderCode: order.orderCode,
+          amount: order.total,
+          buyerName: order.receiverName,
+          buyerPhone: order.receiverPhone,
+        })
+      } catch (err) {
+        payosError = err.message || 'Không khởi tạo được mã PayOS, vui lòng thử tạo lại mã trên trang đơn hàng'
+        payment = fallbackBank
+      }
+    } else {
+      payment = fallbackBank
+    }
+  }
+
+  return { order, payment, payosError }
+}
+
+/** 5. POST /api/storefront/orders/:orderCode/payos-link — lấy hoặc tạo lại mã QR PayOS cho đơn VietQR chưa thanh toán */
+export async function createOrRefreshPayosLink(orderCodeOrNum) {
+  const { order, fallbackBank } = await getOrderByCode(orderCodeOrNum)
+  if (order.status === 'cancelled') throw new HttpError(400, 'Đơn hàng đã bị hủy, không thể tạo mã thanh toán')
+  if (order.paymentMethod !== 'vietqr') throw new HttpError(400, 'Đơn hàng này không dùng phương thức chuyển khoản VietQR')
+  if (order.paymentStatus === 'paid') return { order, payment: null, alreadyPaid: true }
+
+  if (!isPayosConfigured()) {
+    return { order, payment: fallbackBank, payosConfigured: false }
+  }
+
+  // Nếu link PayOS cho orderCode này đã được tạo trước đó và vẫn đang PENDING, tái sử dụng qrCode & checkoutUrl
+  try {
+    const existing = await getPayosPaymentLinkInfo(order.orderCode)
+    if (existing && existing.status === 'PENDING' && existing.qrCode) {
+      return {
+        order,
+        payment: {
+          mode: 'payos',
+          paymentLinkId: existing.id,
+          payosOrderCode: existing.orderCode,
+          checkoutUrl: `https://pay.payos.vn/web/${existing.id}`,
+          qrCode: existing.qrCode,
+          bin: existing.bin ?? VIETCOMBANK_BIN,
+          accountNumber: existing.accountNumber ?? order.store.bankAccount,
+          accountName: existing.accountName ?? order.store.bankHolder,
+          amount: existing.amount,
+          description: order.orderCode,
+          status: existing.status,
+        },
+      }
+    }
+  } catch {
+    // Link chưa tồn tại trên PayOS -> tạo mới bên dưới
+  }
+
+  const payment = await createPayosPaymentLink({
+    orderCode: order.orderCode,
+    amount: order.total,
+    buyerName: order.receiverName,
+    buyerPhone: order.receiverPhone,
+  })
+  return { order, payment }
+}
+
+/**
+ * 6. POST /api/storefront/orders/:orderCode/payos-sync
+ * Đối soát chủ động trạng thái thanh toán từ PayOS về DB (hữu ích khi chạy localhost chưa mở tunnel cho webhook,
+ * hoặc khi khách bấm "Tôi đã chuyển khoản / Kiểm tra thanh toán" trên OrderSuccess.jsx).
+ */
+export async function syncPayosOrderPayment(orderCodeOrNum) {
+  const { order } = await getOrderByCode(orderCodeOrNum)
+  if (order.status === 'cancelled') {
+    throw new HttpError(400, 'Đơn hàng đã bị hủy, không thể xác nhận thanh toán')
+  }
+  if (order.paymentStatus === 'paid') {
+    return { synced: false, alreadyPaid: true, payosStatus: 'PAID', simulated: false, order }
+  }
+  if (order.paymentMethod !== 'vietqr') {
+    throw new HttpError(400, 'Đơn hàng này không thanh toán qua VietQR')
+  }
+
+  // Chế độ giả lập nội bộ (khi chưa cấu hình khóa PayOS thật trong .env): gọi thẳng sp_Payment_GatewayCallback ghi vào DB
+  if (!isPayosConfigured()) {
+    if (!config.payos.simulateWhenUnconfigured) {
+      throw new HttpError(503, 'Máy chủ chưa cấu hình PayOS để đối soát tự động')
+    }
+    const gatewayRef = `SIM-FT${order.orderCode.slice(2)}`
+    await recordGatewayCallback({
+      gatewayRef,
+      orderCode: order.orderCode,
+      amount: order.total,
+      success: true,
+    })
+    const refreshed = await getOrderByCode(order.orderCode)
+    return { synced: true, simulated: true, payosStatus: 'PAID', order: refreshed.order }
+  }
+
+  const info = await getPayosPaymentLinkInfo(order.orderCode)
+  if (info.status === 'PAID' || Number(info.amountPaid) >= order.total) {
+    const tx = info.transactions?.[0]
+    const gatewayRef = String(tx?.reference || info.id || `PAYOS-${info.orderCode}`).trim()
+    const amount = Number(tx?.amount || info.amountPaid || order.total)
+
+    await recordGatewayCallback({
+      gatewayRef,
+      orderCode: order.orderCode,
+      amount,
+      success: true,
+    })
+
+    const refreshed = await getOrderByCode(order.orderCode)
+    return { synced: true, simulated: false, payosStatus: info.status, order: refreshed.order }
+  }
+
+  return { synced: false, simulated: false, payosStatus: info.status, order }
+}
 
 const LOW = { kg: 3000, count: 5, set: 3 }
 
