@@ -151,7 +151,8 @@ export default function Checkout() {
   const addresses = me?.addresses ?? []
   const savedAddr = me && addrChoice !== 'new' ? addresses.find((a) => String(a.id) === String(addrChoice)) : null
   const delivery = fulfillment === 'delivery'
-  const effZoneId = delivery ? (savedAddr ? savedAddr.zoneId : zoneId) : undefined
+  const savedAddrZone = savedAddr ? findZone(zones, savedAddr.zoneId) : undefined
+  const effZoneId = delivery ? (savedAddrZone ? savedAddrZone.id : zoneId) : undefined
   const zone = findZone(zones, effZoneId)
 
   // Tự kiểm tra lại mã giảm giá trên BE khi khách đổi khu vực, hình thức nhận hoặc giỏ hàng
@@ -197,6 +198,7 @@ export default function Checkout() {
       />
     )
   }
+  if (!me) return <Navigate to="/dang-nhap?next=/thanh-toan" replace />
   if (!lines.length) return <Navigate to="/gio-hang" replace />
 
   const visibleDays = scheduleDays.slice(0, 2)
@@ -221,8 +223,9 @@ export default function Checkout() {
   const errors = {}
   if (!name.trim()) errors.name = 'Vui lòng nhập tên người nhận'
   if (!isPhone(phone)) errors.phone = 'Số điện thoại gồm 10 số, bắt đầu bằng 0'
-  if (delivery && !savedAddr) {
-    if (!street.trim()) errors.street = 'Vui lòng nhập số nhà, tên đường'
+  if (delivery) {
+    if (!savedAddr && !street.trim()) errors.street = 'Vui lòng nhập số nhà, tên đường'
+    else if (savedAddr && !String(savedAddr.street ?? '').trim()) errors.street = 'Địa chỉ đã lưu thiếu số nhà, tên đường'
     if (!zone) errors.zone = 'Vui lòng chọn khu vực giao'
   }
   if (!slot) errors.slot = 'Vui lòng chọn khung giờ'
@@ -336,11 +339,6 @@ export default function Checkout() {
         <div className="space-y-4">
           {/* (a) Người nhận */}
           <Section id="nguoi-nhan" step={1} title="Người nhận">
-            {!me && (
-              <Notice tone="info" className="mb-4">
-                <Link to="/dang-nhap?next=/thanh-toan" className="font-semibold text-info hover:underline">Đăng nhập</Link> để dùng địa chỉ đã lưu và xem lại đơn — không bắt buộc.
-              </Notice>
-            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Họ tên" required error={err('name')}>
                 <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nguyễn Văn A" autoComplete="name" invalid={!!err('name')} />
@@ -430,6 +428,15 @@ export default function Checkout() {
                     )}
                   </div>
                 )}
+                {savedAddr && !savedAddrZone && (
+                  <Field label="Khu vực" required error={err('zone')} hint={zone ? `Phí ${money(zone.fee)} · ${zone.eta}` : 'Địa chỉ đã lưu chưa có khu vực hợp lệ, vui lòng chọn khu vực giao'}>
+                    <Select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className={clsx(err('zone') && 'border-danger')}>
+                      <option value="">Chọn khu vực…</option>
+                      {zones.map((z) => <option key={z.id} value={String(z.id)}>{z.name} — {money(z.fee)}</option>)}
+                    </Select>
+                  </Field>
+                )}
+                {savedAddr && <ErrorText>{err('street')}</ErrorText>}
                 {savedAddr && zone && <p className="text-xs text-ink-subtle">Phí giao {zone.name}: {money(zone.fee)} · dự kiến {zone.eta} sau khi xuất kho</p>}
               </div>
             )}

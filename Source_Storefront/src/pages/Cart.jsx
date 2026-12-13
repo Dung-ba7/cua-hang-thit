@@ -5,6 +5,7 @@ import { Badge, Button, Card, EmptyState, Notice, Price, ProductImage, QtySteppe
 import { StorageTag } from '@/components/shop'
 import { useCart, setQty, removeLine, cartTotals, cartCount } from '@/lib/cart'
 import { useAvailability } from '@/lib/availability'
+import { useCustomer } from '@/lib/session'
 import { daysLeft } from '@/lib/clock'
 import { money, expiryLabel } from '@/lib/format'
 import { productOf, lineLabel, unitPrice, lineAmount, lineBaseAmount } from '@/lib/catalog'
@@ -78,6 +79,7 @@ function CartLine({ line, lines, av }) {
 export default function Cart() {
   const lines = useCart()
   const av = useAvailability()
+  const me = useCustomer()
 
   if (!lines.length) {
     return (
@@ -164,7 +166,9 @@ export default function Cart() {
           {shortages.length > 0 ? (
             <Button block size="lg" disabled>Tiến hành đặt hàng</Button>
           ) : (
-            <Button block size="lg" to="/thanh-toan">Tiến hành đặt hàng <ArrowRight className="size-4" /></Button>
+            <Button block size="lg" to={me ? '/thanh-toan' : '/dang-nhap?next=/thanh-toan'}>
+              Tiến hành đặt hàng <ArrowRight className="size-4" />
+            </Button>
           )}
         </Card>
       </div>

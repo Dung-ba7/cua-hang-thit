@@ -1,9 +1,10 @@
 // Khối dùng chung giữa các trang bán hàng: thẻ sản phẩm, thẻ giá tốt, nhãn bảo quản, trạng thái đơn.
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Snowflake, Thermometer, Package, ShoppingBag, Clock3, Flame } from 'lucide-react'
 import { Badge, Button, Price, ProductImage, useToast, clsx } from '@/components/ui'
 import { addToCart, useCart } from '@/lib/cart'
 import { useAvailability } from '@/lib/availability'
+import { useCustomer } from '@/lib/session'
 import { expiryLabel, stockText } from '@/lib/format'
 import { UNIT_NAMES, dealPrice, fromPrice, storageTypeOf, productOf, comboRetail, productInfoOf } from '@/lib/catalog'
 import { ORDER_STATUS, PAYMENT_STATUS } from '@/mocks/customers'
@@ -33,7 +34,10 @@ const STATE = {
 export function ProductCard({ product: p }) {
   const av = useAvailability()
   const cart = useCart()
+  const me = useCustomer()
   const toast = useToast()
+  const navigate = useNavigate()
+  const location = useLocation()
   const paused = p.status === 'paused'
   const state = paused ? 'out' : av.stockState(p)
   const canAdd = !paused && p.type !== 'cut' && av.maxQty({ productId: p.id, qty: 1 }, cart) > 0
@@ -43,6 +47,11 @@ export function ProductCard({ product: p }) {
   const tag = p.tags?.[0] ?? productInfoOf(p).tags?.[0]
   const saving = p.type === 'combo' ? comboRetail(p) - p.price : 0
   const quickAdd = () => {
+    if (!me) {
+      toast({ title: 'Vui lòng đăng nhập để thêm vào giỏ hàng', description: p.name })
+      navigate(`/dang-nhap?next=${encodeURIComponent(location.pathname + location.search)}`)
+      return
+    }
     if (!canAdd) return toast({ title: 'Giỏ đã có tối đa số lượng còn lại', description: p.name, tone: 'danger' })
     addToCart({ productId: p.id, qty: 1 })
     toast({ title: 'Đã thêm vào giỏ', description: p.name })
@@ -89,10 +98,18 @@ export function DealCard({ deal: d }) {
   const toast = useToast()
   const av = useAvailability()
   const cart = useCart()
+  const me = useCustomer()
+  const navigate = useNavigate()
+  const location = useLocation()
   if (!p) return null
   const canAdd = av.maxQty({ productId: p.id, qty: 1, deal: { pct: d.pct, expiry: d.expiry } }, cart) > 0
   const base = fromPrice(p)
   const add = () => {
+    if (!me) {
+      toast({ title: 'Vui lòng đăng nhập để thêm vào giỏ hàng', description: `${p.name} −${d.pct}%` })
+      navigate(`/dang-nhap?next=${encodeURIComponent(location.pathname + location.search)}`)
+      return
+    }
     if (!canAdd) return toast({ title: 'Giỏ đã có tối đa số lượng còn lại', description: `${p.name} −${d.pct}%`, tone: 'danger' })
     addToCart({ productId: p.id, qty: 1, deal: { pct: d.pct, expiry: d.expiry } })
     toast({ title: 'Đã thêm hàng giá tốt vào giỏ', description: `${p.name} −${d.pct}%` })

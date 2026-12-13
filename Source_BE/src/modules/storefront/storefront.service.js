@@ -693,6 +693,7 @@ export async function placeStorefrontOrder(payload, customer = null) {
   let addressText = null
   if (payload.fulfillment === 'delivery') {
     zone = await resolveZone(store.StoreId, payload.zoneId)
+    if (!zone) throw new HttpError(400, 'Vui lòng chọn khu vực giao hàng.', 51211)
     const street = payload.street?.trim()
     addressText = payload.addressText?.trim() || (street ? `${street}, ${zone.ZoneName}` : '')
     if (!addressText) throw new HttpError(400, 'Vui lòng nhập địa chỉ giao hàng.', 51210)

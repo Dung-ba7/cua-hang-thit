@@ -139,6 +139,11 @@ export default function OrderDetail() {
   const sub = orderSubtotal(order)
 
   const reorder = () => {
+    if (!me) {
+      toast({ title: 'Vui lòng đăng nhập để thêm vào giỏ hàng' })
+      navigate(`/dang-nhap?next=${encodeURIComponent(`/don-hang/${id}`)}`)
+      return
+    }
     const regular = order.lines.filter((l) => !l.deal && productOf(l.productId))
     const skipped = order.lines.filter((l) => l.deal).length
     if (!regular.length) {
