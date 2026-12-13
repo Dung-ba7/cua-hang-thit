@@ -53,6 +53,7 @@ export async function login({ login, password, remember }) {
   const { output } = await callSp('sp_Staff_Login', {
     input: { Phone: [sql.VarChar(20), phone], Password: [sql.NVarChar(100), password] },
     output: { StaffId: sql.Int, RoleCode: sql.VarChar(20) },
+    retry: true,
   })
 
   const user = await getProfile(output.StaffId)

@@ -47,8 +47,12 @@ export const onUnauthorized = (fn) => {
   return () => unauthorizedListeners.delete(fn)
 }
 
+const REQUEST_TIMEOUT_MS = 25000
+
 async function request(method, path, body) {
   const token = tokenStore.get()
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   let res
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -58,9 +62,15 @@ async function request(method, path, body) {
         ...(token && { Authorization: `Bearer ${token}` }),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
     })
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new ApiError(0, { code: 0, message: 'Yêu cầu quá thời gian chờ. Kiểm tra BE hoặc kết nối SQL Server.' })
+    }
     throw new ApiError(0, { code: 0, message: 'Không kết nối được máy chủ. Kiểm tra BE đã chạy chưa.' })
+  } finally {
+    clearTimeout(timer)
   }
 
   const text = await res.text()
@@ -73,7 +83,8 @@ async function request(method, path, body) {
 
   if (!res.ok) {
     if (res.status === 401 && token) unauthorizedListeners.forEach((fn) => fn())
-    throw new ApiError(res.status, data)
+    const fallbackMsg = res.status >= 500 ? 'Không kết nối được máy chủ API hoặc máy chủ đang khởi động lại.' : undefined
+    throw new ApiError(res.status, data?.message ? data : { ...data, message: fallbackMsg })
   }
   return data
 }

@@ -77,139 +77,152 @@ function computeStockState(product, sellableQty) {
   return sellableQty < LOW_STOCK.count ? 'low' : 'ok'
 }
 
+const inflightSnapshots = new Map()
+
 /**
  * Truy vấn tập dữ liệu gốc của Storefront từ SQL Server (dùng chung cho /catalog, /products và /products/:id).
+ * Gom chung các request đến cùng lúc và chạy tuần tự trên ít kết nối để tránh dồn hàng chục kết nối song song lên SQL Server.
  */
-async function fetchCatalogSnapshot({ includePaused = false } = {}) {
-  const [storeRow, zoneRows, categoryRows, storageRows, productRows, optionRows, comboRows, dealRows] = await Promise.all([
-    knex('Stores as s')
-      .leftJoin('StaffAccounts as mgr', function joinOwner() {
-        this.on('mgr.StoreId', '=', 's.StoreId').andOnVal('mgr.RoleCode', '=', 'owner').andOnVal('mgr.Status', '=', 'active')
-      })
-      .where('s.Status', 'active')
-      .orderBy('s.StoreId', 'asc')
-      .first(
-        's.StoreId',
-        's.StoreCode',
-        's.StoreName',
-        's.Address',
-        's.Phone',
-        's.Status',
-        's.MinLeadMinutes',
-        's.MaxAdvanceDays',
-        's.SlotCapacity',
-        's.ServiceRadiusKm',
-        's.FreeShipFrom',
-        's.ReturnWindowHours',
-        'mgr.Phone as HotlinePhone',
-        knex.raw('CONVERT(VARCHAR(5), s.OpenTime, 108) AS OpenTimeStr'),
-        knex.raw('CONVERT(VARCHAR(5), s.CloseTime, 108) AS CloseTimeStr'),
-        knex.raw('CONVERT(VARCHAR(5), s.SameDayCutoff, 108) AS SameDayCutoffStr'),
-      ),
+function fetchCatalogSnapshot({ includePaused = false } = {}) {
+  const key = Boolean(includePaused)
+  const pending = inflightSnapshots.get(key)
+  if (pending) return pending
 
-    knex('DeliveryZones')
-      .where({ IsActive: 1 })
-      .orderBy([
-        { column: 'Fee', order: 'asc' },
-        { column: 'ZoneId', order: 'asc' },
-      ])
-      .select('ZoneId', 'ZoneCode', 'ZoneName', 'Fee', 'EtaText'),
+  const task = readCatalogSnapshot({ includePaused: key }).finally(() => {
+    inflightSnapshots.delete(key)
+  })
+  inflightSnapshots.set(key, task)
+  return task
+}
 
-    knex('Categories')
-      .where({ IsActive: 1 })
-      .orderBy([
-        { column: 'SortOrder', order: 'asc' },
-        { column: 'CategoryId', order: 'asc' },
-      ])
-      .select('CategoryId', 'ParentId', 'CategoryCode', 'CategoryName', 'ImageUrl', 'SortOrder'),
+async function readCatalogSnapshot({ includePaused = false } = {}) {
+  const storeRow = await knex('Stores as s')
+    .leftJoin('StaffAccounts as mgr', function joinOwner() {
+      this.on('mgr.StoreId', '=', 's.StoreId').andOnVal('mgr.RoleCode', '=', 'owner').andOnVal('mgr.Status', '=', 'active')
+    })
+    .where('s.Status', 'active')
+    .orderBy('s.StoreId', 'asc')
+    .first(
+      's.StoreId',
+      's.StoreCode',
+      's.StoreName',
+      's.Address',
+      's.Phone',
+      's.Status',
+      's.MinLeadMinutes',
+      's.MaxAdvanceDays',
+      's.SlotCapacity',
+      's.ServiceRadiusKm',
+      's.FreeShipFrom',
+      's.ReturnWindowHours',
+      'mgr.Phone as HotlinePhone',
+      knex.raw('CONVERT(VARCHAR(5), s.OpenTime, 108) AS OpenTimeStr'),
+      knex.raw('CONVERT(VARCHAR(5), s.CloseTime, 108) AS CloseTimeStr'),
+      knex.raw('CONVERT(VARCHAR(5), s.SameDayCutoff, 108) AS SameDayCutoffStr'),
+    )
 
-    knex('StorageTypes')
-      .where({ IsActive: 1 })
-      .orderBy('StorageTypeId', 'asc')
-      .select('StorageTypeId', 'TypeCode', 'TypeName', 'TempRange', 'ShelfLifeDays', 'Guide', 'Tier1Days', 'Tier1Pct', 'Tier2Days', 'Tier2Pct'),
+  const zoneRows = await knex('DeliveryZones')
+    .where({ IsActive: 1 })
+    .orderBy([
+      { column: 'Fee', order: 'asc' },
+      { column: 'ZoneId', order: 'asc' },
+    ])
+    .select('ZoneId', 'ZoneCode', 'ZoneName', 'Fee', 'EtaText')
 
-    knex('Products as p')
-      .join('Categories as c', 'c.CategoryId', 'p.CategoryId')
-      .leftJoin('Categories as pc', 'pc.CategoryId', 'c.ParentId')
-      .join('StorageTypes as st', 'st.StorageTypeId', 'p.StorageTypeId')
-      .leftJoin('vw_ProductAvailability as av', 'av.ProductId', 'p.ProductId')
-      .modify((query) => {
-        if (!includePaused) query.whereNot('p.Status', 'paused')
-      })
-      .where('c.IsActive', 1)
-      .andWhere(function parentActive() {
-        this.whereNull('pc.CategoryId').orWhere('pc.IsActive', 1)
-      })
-      .orderBy('p.ProductId', 'asc')
-      .select(
-        'p.ProductId',
-        'p.Sku',
-        'p.ProductName',
-        'p.ProductType',
-        'p.Unit',
-        'p.BasePrice',
-        'p.PackWeightGram',
-        'p.Serves',
-        'p.PrepOptions',
-        'p.Origin',
-        'p.Description',
-        'p.ImageUrl',
-        'p.Status',
-        'c.CategoryId',
-        'c.CategoryCode',
-        'c.CategoryName',
-        'c.ParentId',
-        'st.TypeCode as StorageCode',
-        knex.raw('ISNULL(pc.CategoryCode, c.CategoryCode) AS RootCategoryCode'),
-        knex.raw('ISNULL(pc.CategoryName, c.CategoryName) AS RootCategoryName'),
-        knex.raw("dbo.fn_ListPrice(p.ProductId, NULL, 'web') AS WebPrice"),
-        knex.raw('ISNULL(av.SellableQty, 0) AS SellableQty'),
-        knex.raw('ISNULL(av.DealQty, 0) AS DealQty'),
-      ),
+  const categoryRows = await knex('Categories')
+    .where({ IsActive: 1 })
+    .orderBy([
+      { column: 'SortOrder', order: 'asc' },
+      { column: 'CategoryId', order: 'asc' },
+    ])
+    .select('CategoryId', 'ParentId', 'CategoryCode', 'CategoryName', 'ImageUrl', 'SortOrder')
 
-    knex('ProductOptions as o')
-      .join('Products as p', 'p.ProductId', 'o.ProductId')
-      .where('o.IsActive', 1)
-      .whereNot('p.Status', 'paused')
-      .orderBy([
-        { column: 'o.ProductId', order: 'asc' },
-        { column: 'o.Grams', order: 'asc' },
-      ])
-      .select(
-        'o.OptionId',
-        'o.ProductId',
-        'o.Grams',
-        'o.OptionLabel',
-        knex.raw("dbo.fn_ListPrice(o.ProductId, o.OptionId, 'web') AS WebPrice"),
-      ),
+  const storageRows = await knex('StorageTypes')
+    .where({ IsActive: 1 })
+    .orderBy('StorageTypeId', 'asc')
+    .select('StorageTypeId', 'TypeCode', 'TypeName', 'TempRange', 'ShelfLifeDays', 'Guide', 'Tier1Days', 'Tier1Pct', 'Tier2Days', 'Tier2Pct')
 
-    knex('ComboComponents as cc')
-      .join('Products as p', 'p.ProductId', 'cc.ComboId')
-      .whereNot('p.Status', 'paused')
-      .orderBy([
-        { column: 'cc.ComboId', order: 'asc' },
-        { column: 'cc.ComponentId', order: 'asc' },
-      ])
-      .select('cc.ComboId', 'cc.ComponentId', 'cc.Grams', 'cc.Qty'),
+  const productRows = await knex('Products as p')
+    .join('Categories as c', 'c.CategoryId', 'p.CategoryId')
+    .leftJoin('Categories as pc', 'pc.CategoryId', 'c.ParentId')
+    .join('StorageTypes as st', 'st.StorageTypeId', 'p.StorageTypeId')
+    .leftJoin('vw_ProductAvailability as av', 'av.ProductId', 'p.ProductId')
+    .modify((query) => {
+      if (!includePaused) query.whereNot('p.Status', 'paused')
+    })
+    .where('c.IsActive', 1)
+    .andWhere(function parentActive() {
+      this.whereNull('pc.CategoryId').orWhere('pc.IsActive', 1)
+    })
+    .orderBy('p.ProductId', 'asc')
+    .select(
+      'p.ProductId',
+      'p.Sku',
+      'p.ProductName',
+      'p.ProductType',
+      'p.Unit',
+      'p.BasePrice',
+      'p.PackWeightGram',
+      'p.Serves',
+      'p.PrepOptions',
+      'p.Origin',
+      'p.Description',
+      'p.ImageUrl',
+      'p.Status',
+      'c.CategoryId',
+      'c.CategoryCode',
+      'c.CategoryName',
+      'c.ParentId',
+      'st.TypeCode as StorageCode',
+      knex.raw('ISNULL(pc.CategoryCode, c.CategoryCode) AS RootCategoryCode'),
+      knex.raw('ISNULL(pc.CategoryName, c.CategoryName) AS RootCategoryName'),
+      knex.raw("dbo.fn_ListPrice(p.ProductId, NULL, 'web') AS WebPrice"),
+      knex.raw('ISNULL(av.SellableQty, 0) AS SellableQty'),
+      knex.raw('ISNULL(av.DealQty, 0) AS DealQty'),
+    )
 
-    knex('vw_DealOffers as d')
-      .join('Products as p', 'p.ProductId', 'd.ProductId')
-      .whereNot('p.Status', 'paused')
-      .andWhere('d.DealQty', '>', 0)
-      .select(
-        'd.ProductId',
-        'd.Sku',
-        'd.DealPct',
-        'd.DealQty',
-        knex.raw('CONVERT(VARCHAR(10), d.NearestExpiry, 23) AS Expiry'),
-        knex.raw('DATEDIFF(DAY, CAST(SYSDATETIME() AS DATE), d.NearestExpiry) AS DaysLeft'),
-      )
-      .orderBy([
-        { column: 'DaysLeft', order: 'asc' },
-        { column: 'd.DealPct', order: 'desc' },
-        { column: 'd.ProductId', order: 'asc' },
-      ]),
-  ])
+  const optionRows = await knex('ProductOptions as o')
+    .join('Products as p', 'p.ProductId', 'o.ProductId')
+    .where('o.IsActive', 1)
+    .whereNot('p.Status', 'paused')
+    .orderBy([
+      { column: 'o.ProductId', order: 'asc' },
+      { column: 'o.Grams', order: 'asc' },
+    ])
+    .select(
+      'o.OptionId',
+      'o.ProductId',
+      'o.Grams',
+      'o.OptionLabel',
+      knex.raw("dbo.fn_ListPrice(o.ProductId, o.OptionId, 'web') AS WebPrice"),
+    )
+
+  const comboRows = await knex('ComboComponents as cc')
+    .join('Products as p', 'p.ProductId', 'cc.ComboId')
+    .whereNot('p.Status', 'paused')
+    .orderBy([
+      { column: 'cc.ComboId', order: 'asc' },
+      { column: 'cc.ComponentId', order: 'asc' },
+    ])
+    .select('cc.ComboId', 'cc.ComponentId', 'cc.Grams', 'cc.Qty')
+
+  const dealRows = await knex('vw_DealOffers as d')
+    .join('Products as p', 'p.ProductId', 'd.ProductId')
+    .whereNot('p.Status', 'paused')
+    .andWhere('d.DealQty', '>', 0)
+    .select(
+      'd.ProductId',
+      'd.Sku',
+      'd.DealPct',
+      'd.DealQty',
+      knex.raw('CONVERT(VARCHAR(10), d.NearestExpiry, 23) AS Expiry'),
+      knex.raw('DATEDIFF(DAY, CAST(SYSDATETIME() AS DATE), d.NearestExpiry) AS DaysLeft'),
+    )
+    .orderBy([
+      { column: 'DaysLeft', order: 'asc' },
+      { column: 'd.DealPct', order: 'desc' },
+      { column: 'd.ProductId', order: 'asc' },
+    ])
 
   // 1. Thông tin cửa hàng & khu vực giao
   const store = storeRow

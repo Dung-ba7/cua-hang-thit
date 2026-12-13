@@ -42,13 +42,31 @@ export function buildQuery(params = {}) {
   return qs ? `?${qs}` : ''
 }
 
+const REQUEST_TIMEOUT_MS = 25000
+
 async function request(method, path, { body, signal } = {}) {
   const token = customerTokenStore.get()
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, REQUEST_TIMEOUT_MS)
+  const onExternalAbort = () => controller.abort()
+  if (signal) {
+    if (signal.aborted) {
+      clearTimeout(timer)
+      controller.abort()
+    } else {
+      signal.addEventListener('abort', onExternalAbort, { once: true })
+    }
+  }
+
   let res
   try {
     res = await fetch(`${BASE}${path}`, {
       method,
-      signal,
+      signal: controller.signal,
       headers: {
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: `Bearer ${token}` }),
@@ -56,8 +74,16 @@ async function request(method, path, { body, signal } = {}) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch (err) {
-    if (err?.name === 'AbortError') throw err
+    if (err?.name === 'AbortError') {
+      if (timedOut) {
+        throw new ApiError(0, { code: 0, message: 'Yêu cầu quá thời gian chờ. Kiểm tra Source_BE (cổng 4000) hoặc kết nối SQL Server.' })
+      }
+      throw err
+    }
     throw new ApiError(0, { code: 0, message: 'Không kết nối được máy chủ. Kiểm tra Source_BE (cổng 4000) đã chạy chưa.' })
+  } finally {
+    clearTimeout(timer)
+    if (signal) signal.removeEventListener('abort', onExternalAbort)
   }
 
   const text = await res.text()
@@ -65,11 +91,15 @@ async function request(method, path, { body, signal } = {}) {
   try {
     data = text ? JSON.parse(text) : null
   } catch {
-    data = { message: text }
+    data = text?.trim() ? { message: text.trim() } : null
   }
 
   if (!res.ok) {
-    throw new ApiError(res.status, data)
+    const fallbackMsg =
+      res.status >= 500
+        ? 'Không kết nối được máy chủ API (Source_BE cổng 4000) hoặc máy chủ đang khởi động lại.'
+        : undefined
+    throw new ApiError(res.status, data?.message ? data : { ...data, message: fallbackMsg })
   }
   return data
 }

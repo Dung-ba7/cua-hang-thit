@@ -85,7 +85,7 @@ let inflightCatalog = null
 export async function loadShopCatalog({ force = false } = {}) {
   const cur = catalogStore.get()
   if (cur.loaded && !force) return cur
-  if (inflightCatalog && !force) return inflightCatalog
+  if (inflightCatalog) return inflightCatalog
 
   catalogStore.set((s) => ({ ...s, loading: true, error: null }))
   inflightCatalog = api
