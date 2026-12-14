@@ -15,6 +15,7 @@ export const ROLES = {
 export const PERMISSIONS = {
   'cost.view': 'Xem giá vốn / lợi nhuận',
   'price.edit': 'Sửa giá bán',
+  'product.edit': 'Thêm / sửa sản phẩm',
   'promo.edit': 'Tạo / sửa khuyến mãi',
   'order.cancel': 'Hủy đơn hàng',
   'refund.create': 'Hoàn tiền',
@@ -27,7 +28,7 @@ export const PERMISSIONS = {
 
 export const ROLE_PERMS = {
   admin: ['store.config', 'staff.manage', 'catalog.config'],
-  owner: ['cost.view', 'price.edit', 'promo.edit', 'order.cancel', 'refund.create', 'customer.view', 'stock.adjust'],
+  owner: ['cost.view', 'price.edit', 'product.edit', 'promo.edit', 'order.cancel', 'refund.create', 'customer.view', 'stock.adjust'],
   staff: ['customer.view'],
   shipper: [],
 }

@@ -221,6 +221,9 @@ export const saveStorageType = (type) =>
     storageTypes: s.storageTypes.some((t) => t.id === type.id) ? s.storageTypes.map((t) => (t.id === type.id ? { ...t, ...type } : t)) : [...s.storageTypes, type],
   }))
 
+/** Thay toàn bộ kiểu bảo quản bằng danh sách lấy từ API (id = mã kiểu: chilled, frozen…) để các trang tồn kho dùng chung */
+export const setStorageTypes = (list) => stockStore.set((s) => ({ ...s, storageTypes: list }))
+
 /** Xóa kiểu bảo quản — chỉ gọi khi không sản phẩm nào dùng (xem productsUsing) */
 export const deleteStorageType = (id) => stockStore.set((s) => ({ ...s, storageTypes: s.storageTypes.filter((t) => t.id !== id) }))
 
