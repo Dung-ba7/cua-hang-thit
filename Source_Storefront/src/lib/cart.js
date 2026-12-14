@@ -1,26 +1,109 @@
-// Giỏ hàng (lưu localStorage). Dòng giỏ cùng dạng dòng đơn: { key, productId, qty, optionId?, prep?, deal?: { pct, expiry } }.
+// Giỏ hàng (lưu localStorage, tách riêng theo từng SĐT tài khoản & khách vãng lai).
+// - Khi đang đăng nhập: mọi thay đổi lưu vào giỏ riêng của SĐT đó (`byUser[phone]`).
+// - Khi đăng xuất (logout): xóa sạch giỏ hiển thị & giỏ guest để người sau không xem được, nhưng vẫn giữ `byUser[phone]`.
+// - Khi đăng nhập lại: tự khôi phục giỏ của SĐT đó (nếu lúc chưa đăng nhập khách vừa chọn sẵn món thì gộp vào luôn).
 import { createStore, useStore } from '@/lib/store'
+import { sessionStore } from '@/lib/session'
 import { lineAmount, lineBaseAmount, productOf } from '@/lib/catalog'
 import { ZONES, FREE_SHIP_FROM, PROMO_CODES } from '@/mocks/shop'
 
-export const cartStore = createStore({ lines: [] }, { persist: 'fm.shop.cart' })
+const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal?.pct ?? '', l.deal?.expiry ?? ''].join('|')
+
+function mergeLines(base = [], incoming = []) {
+  if (!incoming.length) return base
+  const out = [...base]
+  for (const line of incoming) {
+    const key = line.key || keyOf(line)
+    const idx = out.findIndex((x) => x.key === key)
+    if (idx >= 0) out[idx] = { ...out[idx], qty: out[idx].qty + (line.qty ?? 1) }
+    else out.push({ ...line, qty: line.qty ?? 1, key })
+  }
+  return out
+}
+
+export const cartStore = createStore(
+  { lines: [], guestLines: [], byUser: {}, owner: null },
+  { persist: 'fm.shop.cart' },
+)
+
+// Đồng bộ trạng thái khởi tạo (tương thích cả dữ liệu localStorage bản cũ chỉ có { lines })
+;(function initCartOwner() {
+  const curPhone = sessionStore.get()?.phone ?? null
+  const s = cartStore.get()
+  const hasBuckets = s && typeof s === 'object' && 'byUser' in s
+  if (!hasBuckets) {
+    const legacy = Array.isArray(s?.lines) ? s.lines : []
+    cartStore.set({
+      lines: legacy,
+      guestLines: curPhone ? [] : legacy,
+      byUser: curPhone ? { [curPhone]: legacy } : {},
+      owner: curPhone,
+    })
+    return
+  }
+  const byUser = s.byUser ?? {}
+  const guestLines = Array.isArray(s.guestLines) ? s.guestLines : []
+  const activeLines = curPhone ? (byUser[curPhone] ?? []) : guestLines
+  if (s.owner !== curPhone || s.lines !== activeLines) {
+    cartStore.set({ lines: activeLines, guestLines, byUser, owner: curPhone })
+  }
+})()
+
+// Theo dõi đăng nhập / đăng xuất để tách giỏ hàng theo tài khoản
+let lastPhone = sessionStore.get()?.phone ?? null
+sessionStore.subscribe(() => {
+  const nextPhone = sessionStore.get()?.phone ?? null
+  if (nextPhone === lastPhone) return
+  const prevPhone = lastPhone
+  lastPhone = nextPhone
+
+  cartStore.set((s) => {
+    const byUser = { ...s.byUser }
+    if (prevPhone) {
+      byUser[prevPhone] = s.lines ?? byUser[prevPhone] ?? []
+    }
+
+    // Đăng xuất → xóa sạch giỏ hiển thị & giỏ guest để guest không xem được giỏ của user vừa thoát
+    if (!nextPhone) {
+      return { lines: [], guestLines: [], byUser, owner: null }
+    }
+
+    // Đăng nhập → khôi phục giỏ đã lưu của SĐT đó (+ gộp món guest vừa chọn trước lúc bấm đăng nhập nếu có)
+    const guestPending = !prevPhone ? (s.guestLines ?? s.lines ?? []) : []
+    const restored = mergeLines(byUser[nextPhone] ?? [], guestPending)
+    byUser[nextPhone] = restored
+    return { lines: restored, guestLines: [], byUser, owner: nextPhone }
+  })
+})
+
+function updateActiveLines(updater) {
+  cartStore.set((s) => {
+    const owner = sessionStore.get()?.phone ?? null
+    const nextLines = updater(s.lines ?? [])
+    const byUser = { ...s.byUser }
+    if (owner) {
+      byUser[owner] = nextLines
+      return { ...s, lines: nextLines, byUser, owner }
+    }
+    return { ...s, lines: nextLines, guestLines: nextLines, byUser, owner: null }
+  })
+}
+
 export const useCart = () => useStore(cartStore).lines
 export const cartCount = (lines) => lines.reduce((s, l) => s + l.qty, 0)
-
-const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal?.pct ?? '', l.deal?.expiry ?? ''].join('|')
 
 /** Thêm dòng (gộp nếu trùng sản phẩm + quy cách + sơ chế + mức giá tốt) */
 export function addToCart(line) {
   const key = keyOf(line)
-  cartStore.set((s) => {
-    const hit = s.lines.find((l) => l.key === key)
-    if (hit) return { lines: s.lines.map((l) => (l.key === key ? { ...l, qty: l.qty + (line.qty ?? 1) } : l)) }
-    return { lines: [...s.lines, { ...line, qty: line.qty ?? 1, key }] }
+  updateActiveLines((lines) => {
+    const hit = lines.find((l) => l.key === key)
+    if (hit) return lines.map((l) => (l.key === key ? { ...l, qty: l.qty + (line.qty ?? 1) } : l))
+    return [...lines, { ...line, qty: line.qty ?? 1, key }]
   })
 }
-export const setQty = (key, qty) => cartStore.set((s) => ({ lines: s.lines.map((l) => (l.key === key ? { ...l, qty } : l)) }))
-export const removeLine = (key) => cartStore.set((s) => ({ lines: s.lines.filter((l) => l.key !== key) }))
-export const clearCart = () => cartStore.set({ lines: [] })
+export const setQty = (key, qty) => updateActiveLines((lines) => lines.map((l) => (l.key === key ? { ...l, qty } : l)))
+export const removeLine = (key) => updateActiveLines((lines) => lines.filter((l) => l.key !== key))
+export const clearCart = () => updateActiveLines(() => [])
 
 /** Kiểm tra mã giảm giá với giỏ → { promo } hoặc { error } */
 export function checkPromo(code, lines) {

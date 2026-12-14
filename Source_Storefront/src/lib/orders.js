@@ -1,81 +1,151 @@
-// Đơn hàng phía khách (mock, lưu localStorage). Đơn mẫu cùng dữ liệu back-office; đơn đặt trong trình duyệt có `local: true`.
+// Đơn hàng phía khách: đồng bộ với Backend (/api/storefront/orders) và giữ cache localStorage để hiển thị tức thì.
+import { useEffect } from 'react'
+import { api } from '@/lib/api'
+import { refreshCatalog, lineAmount } from '@/lib/catalog'
 import { createStore, useStore } from '@/lib/store'
-import { nowIso, todayIso } from '@/lib/clock'
+import { nowIso } from '@/lib/clock'
 import { normalizePhone } from '@/lib/format'
 import { seedOrders } from '@/mocks/customers'
-import { lineAmount } from '@/lib/catalog'
 import { products } from '@/mocks/catalog'
 
 export const ordersStore = createStore({ orders: seedOrders }, { persist: 'fm.shop.orders' })
 
 export const useOrders = () => useStore(ordersStore).orders
 
+function upsertOrder(order) {
+  if (!order?.id) return order
+  ordersStore.set((s) => {
+    const exists = s.orders.some((o) => o.id === order.id)
+    const next = exists ? s.orders.map((o) => (o.id === order.id ? { ...o, ...order } : o)) : [order, ...s.orders]
+    return { ...s, orders: next }
+  })
+  return order
+}
+
+function upsertManyOrders(list = []) {
+  if (!list.length) return
+  ordersStore.set((s) => {
+    const byId = new Map(list.map((o) => [o.id, o]))
+    const updated = s.orders.map((o) => (byId.has(o.id) ? { ...o, ...byId.get(o.id) } : o))
+    const existingIds = new Set(updated.map((o) => o.id))
+    const added = list.filter((o) => !existingIds.has(o.id))
+    return { ...s, orders: [...added, ...updated] }
+  })
+}
+
 /** Tổng tiền hàng của đơn */
-export const orderSubtotal = (o) => (typeof o.subtotal === 'number' ? o.subtotal : o.lines.reduce((s, l) => s + lineAmount(l), 0))
+export const orderSubtotal = (o) =>
+  typeof o?.subtotal === 'number'
+    ? o.subtotal
+    : (o?.lines ?? []).reduce((s, l) => s + (typeof l.lineTotal === 'number' ? l.lineTotal : lineAmount(l)), 0)
+
 /** Khách phải trả = hàng + phí giao − giảm giá */
-export const orderTotal = (o) => (typeof o.total === 'number' ? o.total : Math.max(0, orderSubtotal(o) + (o.fee ?? 0) - (o.discount ?? 0)))
+export const orderTotal = (o) =>
+  typeof o?.total === 'number' ? o.total : Math.max(0, orderSubtotal(o) + (o?.fee ?? 0) - (o?.discount ?? 0))
 
 export const getOrder = (id) => ordersStore.get().orders.find((o) => o.id === id)
-/** Tra cứu đơn: mã đơn + SĐT phải khớp */
+
+/** Tra cứu đơn cục bộ */
 export const findOrder = (id, phone) => {
   const o = getOrder(String(id ?? '').trim().toUpperCase())
   return o && normalizePhone(o.customer.phone) === normalizePhone(phone) ? o : null
 }
+
+/** Tra cứu đơn qua Backend (fallback sang cache cục bộ cho đơn mẫu cũ) */
+export async function lookupOrderApi(code, phone) {
+  const normCode = String(code ?? '').trim().toUpperCase()
+  const normPhone = normalizePhone(phone)
+  try {
+    const order = await api.get(`/storefront/orders/${encodeURIComponent(normCode)}?phone=${encodeURIComponent(normPhone)}`)
+    return upsertOrder(order)
+  } catch (err) {
+    if (err?.status === 404) {
+      return findOrder(normCode, normPhone)
+    }
+    throw err
+  }
+}
+
+/** Tải chi tiết một đơn từ Backend (ví dụ tại trang Đặt hàng thành công) */
+export async function fetchOrderByCode(code) {
+  const normCode = String(code ?? '').trim().toUpperCase()
+  if (!normCode) return null
+  try {
+    const order = await api.get(`/storefront/orders/${encodeURIComponent(normCode)}`)
+    return upsertOrder(order)
+  } catch {
+    return getOrder(normCode) ?? null
+  }
+}
+
+/** Hook tự động đồng bộ danh sách đơn của SĐT khách đang đăng nhập từ Backend */
+export function useSyncCustomerOrders(phone) {
+  useEffect(() => {
+    const clean = normalizePhone(phone)
+    if (!/^0\d{9}$/.test(clean)) return
+    let cancelled = false
+    api
+      .get(`/storefront/orders?phone=${encodeURIComponent(clean)}`)
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.items)) upsertManyOrders(res.items)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [phone])
+}
+
 /** Đơn của một SĐT, mới nhất trước */
 export const ordersOf = (orders, phone) =>
   orders.filter((o) => normalizePhone(o.customer.phone) === normalizePhone(phone)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
-/**
- * Mã đơn mới cùng dạng dữ liệu mẫu back-office: 'DH-24' + mmdd + số thứ tự (vd DH-24120341).
- * Đơn web đánh số từ 41 để không trùng đơn back-office tạo trong demo (bắt đầu từ 26).
- */
-const nextId = (orders) => {
-  const d = todayIso()
-  const prefix = `DH-24${d.slice(5, 7)}${d.slice(8, 10)}`
-  const nums = orders.filter((o) => o.id.startsWith(prefix)).map((o) => Number(o.id.slice(prefix.length)))
-  return `${prefix}${String(Math.max(40, ...nums) + 1).padStart(2, '0')}`
-}
-
-/**
- * Tạo đơn. draft = { customer: { name, phone }, fulfillment, address?, zoneId?, date, slot, payMethod, lines, fee, discount, promo?, note? }
- * Trả về mã đơn. Đơn mới ở trạng thái 'new' (chờ cửa hàng xác nhận).
- */
-export function placeOrder(draft) {
-  const at = nowIso()
-  let id
-  ordersStore.set((s) => {
-    id = nextId(s.orders)
-    const payment = draft.payMethod === 'cod' ? 'cod_pending' : 'unpaid'
-    const order = { ...draft, id, createdAt: at, status: 'new', payment, local: true, history: [{ at, title: 'Đặt hàng thành công' }] }
-    return { ...s, orders: [order, ...s.orders] }
-  })
-  return id
+/** Đặt đơn hàng thật xuống SQL Server qua POST /api/storefront/orders (sp_Order_Place) */
+export async function placeStorefrontOrder(payload) {
+  const created = await api.post('/storefront/orders', payload)
+  upsertOrder(created)
+  // Làm mới tồn kho Storefront ngay sau khi sp_Order_Place trừ kho FEFO
+  refreshCatalog().catch(() => {})
+  return created
 }
 
 /** Khách tự hủy — chỉ khi đơn còn 'new' (chưa xác nhận) */
 export const canCancel = (o) => o?.status === 'new'
-export function cancelOrder(id, reason = 'Khách hủy') {
-  ordersStore.set((s) => ({
-    ...s,
-    orders: s.orders.map((o) =>
-      o.id === id && canCancel(o)
-        ? { ...o, status: 'cancelled', cancelReason: reason, payment: o.payment === 'paid' ? 'refunded' : o.payment, history: [...o.history, { at: nowIso(), title: 'Đã hủy đơn', description: reason }] }
-        : o,
-    ),
-  }))
+
+export async function cancelOrder(id, reason = 'Khách hủy', note = null) {
+  const cur = getOrder(id)
+  if (cur && !cur.orderId && id.startsWith('DH-')) {
+    // Đơn mẫu cũ trong localStorage
+    ordersStore.set((s) => ({
+      ...s,
+      orders: s.orders.map((o) =>
+        o.id === id && canCancel(o)
+          ? { ...o, status: 'cancelled', cancelReason: reason, payment: o.payment === 'paid' ? 'refunded' : o.payment, history: [...(o.history ?? []), { at: nowIso(), title: 'Đã hủy đơn', description: reason }] }
+          : o,
+      ),
+    }))
+    return getOrder(id)
+  }
+  const updated = await api.post(`/storefront/orders/${encodeURIComponent(id)}/cancel`, {
+    phone: cur?.customer?.phone ?? '',
+    reason,
+    note,
+  })
+  upsertOrder(updated)
+  refreshCatalog().catch(() => {})
+  return updated
 }
 
 /** Mô phỏng: khách báo đã chuyển khoản / thanh toán ví → đơn ghi nhận đã thanh toán */
 export function markPaid(id, method = 'VietQR') {
   ordersStore.set((s) => ({
     ...s,
-    orders: s.orders.map((o) => (o.id === id && o.payment === 'unpaid' ? { ...o, payment: 'paid', history: [...o.history, { at: nowIso(), title: `Đã thanh toán ${method}` }] } : o)),
+    orders: s.orders.map((o) => (o.id === id && o.payment === 'unpaid' ? { ...o, payment: 'paid', history: [...(o.history ?? []), { at: nowIso(), title: `Đã thanh toán ${method}` }] } : o)),
   }))
 }
 
 /**
- * Đồng bộ đơn hàng trả về từ Source_BE vào ordersStore cục bộ để các màn TrackOrder / OrderDetail / Account
- * (khi chưa làm BE riêng) vẫn tra cứu và hiển thị khớp 100% đơn vừa đặt trong SQL Server.
+ * Đồng bộ đơn hàng trả về từ Source_BE (Checkout / OrderSuccess / PayOS) vào ordersStore cục bộ.
  */
 export function upsertServerOrder(srv) {
   if (!srv?.orderCode) return

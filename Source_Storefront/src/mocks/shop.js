@@ -14,6 +14,9 @@ export const FREE_SHIP_FROM = 500000
 
 /** Khung giờ giao / nhận trong ngày. Hôm nay chỉ đặt được khung bắt đầu sau "bây giờ" + LEAD_MINUTES. */
 export const SLOTS = [
+  { id: '05', label: '05:00 – 06:00', start: '05:00' },
+  { id: '06', label: '06:00 – 07:00', start: '06:00' },
+  { id: '07', label: '07:00 – 08:00', start: '07:00' },
   { id: '08', label: '08:00 – 09:00', start: '08:00' },
   { id: '10', label: '10:00 – 11:00', start: '10:00' },
   { id: '11', label: '11:00 – 12:00', start: '11:00' },

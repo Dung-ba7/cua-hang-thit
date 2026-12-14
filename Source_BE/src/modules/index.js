@@ -1,7 +1,11 @@
 // Danh s?ch module c?a API. Th?m module m?i: t?o th? m?c modules/<t?n>/ r?i th?m m?t d?ng v?o ??y.
 import auth from './auth/auth.routes.js'
-import shop from './shop/shop.routes.js'
+import cart from './cart/cart.routes.js'
 import catalog from './catalog/catalog.routes.js'
+import { backofficeOrdersRouter, storefrontOrdersRouter } from './orders/orders.routes.js'
+import promotions from './promotions/promotions.routes.js'
+import reports from './reports/reports.routes.js'
+import shop from './shop/shop.routes.js'
 import storefront from './storefront/storefront.routes.js'
 import payments from './payments/payments.routes.js'
 
@@ -9,6 +13,11 @@ export default [
   { path: '/auth', router: auth },
   { path: '/shop', router: shop },
   { path: '/catalog', router: catalog },
+  { path: '/storefront/cart', router: cart },
+  { path: '/storefront/orders', router: storefrontOrdersRouter },
   { path: '/storefront', router: storefront },
+  { path: '/orders', router: backofficeOrdersRouter },
+  { path: '/promotions', router: promotions },
+  { path: '/reports', router: reports },
   { path: '/payments', router: payments },
 ]

@@ -4,9 +4,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Tag } from 'lucide-react'
 import { Alert, Badge, Button, Card, CardHeader, Checkbox, EmptyState, Field, Money, PageHeader, ProductThumb, Progress, Textarea, useToast } from '@/components/ui'
 import { orderTotal, productOf } from '@/mocks/data'
-import { useSession } from '@/lib/session'
 import { formatStock, stockStore } from '@/modules/inventory/store'
-import { updateOrder, useOrder, useStore } from '../store'
+import { markItemPickedApi, markOrderReadyApi, startPickingApi, useOrder, useStore } from '../store'
 import { orderCustomer, orderPickLines, paidAmount, pickAmount, pickItems, shortAmount } from '../mocks'
 import { OrderBadges, PickSources, SlotTag } from '../components/OrderBits'
 
@@ -22,14 +21,16 @@ export default function FulfillPage() {
   const order = useOrder(id)
   const navigate = useNavigate()
   const toast = useToast()
-  const { user } = useSession()
   const stockState = useStore(stockStore)
   const [done, setDone] = useState([])
-  const [packNote, setPackNote] = useState(order?.packNote ?? '')
+  const [packNote, setPackNote] = useState(order?.packingNote ?? order?.packNote ?? '')
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (order?.status === 'confirmed') updateOrder(order.id, { status: 'preparing' }, { title: 'Bắt đầu soạn hàng', description: `Người soạn: ${user.name}`, tone: 'warning' }, user.name)
-  }, [order?.id, order?.status, user.name])
+    if (order?.status === 'confirmed') {
+      startPickingApi(order.id).catch(() => {})
+    }
+  }, [order?.id, order?.status])
 
   if (!order)
     return (
@@ -42,24 +43,34 @@ export default function FulfillPage() {
   const locked = ['ready', 'delivering', 'completed', 'cancelled', 'failed', 'returned'].includes(order.status)
   const items = buildChecklist(order, stockState)
   const shortItems = items.filter((it) => shortAmount(it.picks) > 0)
-  const doneCount = locked ? items.length : items.filter((it) => done.includes(it.key)).length
+  const isItemDone = (it) => locked || done.includes(it.key) || Boolean(it.line?.picked)
+  const doneCount = locked ? items.length : items.filter(isItemDone).length
   const allDone = items.length > 0 && doneCount === items.length
   const total = orderTotal(order)
   const balance = total - paidAmount(order)
 
-  const toggle = (key, on) => setDone((d) => (on ? [...d, key] : d.filter((k) => k !== key)))
+  const toggle = async (it, on) => {
+    setDone((d) => (on ? [...d, it.key] : d.filter((k) => k !== it.key)))
+    if (it.line?.orderItemId) {
+      try {
+        await markItemPickedApi(it.line.orderItemId, on)
+      } catch (err) {
+        toast(err?.message || 'Không cập nhật được trạng thái soạn', 'danger')
+      }
+    }
+  }
 
-  const markReady = () => {
-    const pm = order.payMethod
-    const payment = pm === 'cod' ? 'cod_pending' : pm === 'debt' ? 'owe' : balance > 0 ? 'owe' : order.payment
-    updateOrder(
-      order.id,
-      { status: 'ready', packNote, payment },
-      { title: 'Soạn xong & sẵn sàng', description: `Đã soạn ${items.length} món, đóng gói`, tone: 'fresh' },
-      user.name,
-    )
-    toast(`${order.id} sẵn sàng ${order.fulfillment === 'delivery' ? 'giao' : 'cho khách nhận'}`)
-    navigate(`/app/orders/${order.id}`)
+  const markReady = async () => {
+    setBusy(true)
+    try {
+      await markOrderReadyApi(order.id, packNote)
+      toast(`${order.id} sẵn sàng ${order.fulfillment === 'delivery' ? 'giao' : 'cho khách nhận'}`)
+      navigate(`/app/orders/${order.id}`)
+    } catch (err) {
+      toast(err?.message || 'Không thể hoàn tất soạn hàng', 'danger')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -106,7 +117,7 @@ export default function FulfillPage() {
             <ul className="divide-y divide-line border-t border-line">
               {items.map((it) => {
                 const combo = it.combo
-                const checked = locked || done.includes(it.key)
+                const checked = isItemDone(it)
                 return (
                   <li key={it.key}>
                     {combo && it.first && (
@@ -132,7 +143,7 @@ export default function FulfillPage() {
                         </div>
                         <PickSources item={it} />
                       </div>
-                      <Checkbox label="Đã soạn" checked={checked} disabled={locked} onChange={(e) => toggle(it.key, e.target.checked)} />
+                      <Checkbox label="Đã soạn" checked={checked} disabled={locked} onChange={(e) => toggle(it, e.target.checked)} />
                     </div>
                   </li>
                 )
@@ -157,7 +168,7 @@ export default function FulfillPage() {
                 <Row label={<span className="font-medium text-ink">{order.payMethod === 'cod' ? 'Shipper thu COD' : 'Còn phải thu'}</span>} value={<Money value={Math.max(0, balance)} strong className="text-lg" />} />
               </div>
             </div>
-            <Button block variant="fresh" size="lg" icon={Check} className="mt-4" onClick={markReady} disabled={locked || !allDone} title={!allDone ? 'Đánh dấu "Đã soạn" cho tất cả món' : undefined}>
+            <Button block variant="fresh" size="lg" icon={Check} className="mt-4" loading={busy} onClick={markReady} disabled={locked || !allDone || busy} title={!allDone ? 'Đánh dấu "Đã soạn" cho tất cả món' : undefined}>
               Sẵn sàng
             </Button>
           </Card>

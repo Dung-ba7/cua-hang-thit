@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { PackageSearch, ChevronRight, User } from 'lucide-react'
 import { Button, Card, Field, Input, Notice } from '@/components/ui'
 import { StatusBadge } from '@/components/shop'
-import { useOrders, findOrder, ordersOf, orderTotal } from '@/lib/orders'
+import { useOrders, lookupOrderApi, ordersOf, orderTotal, useSyncCustomerOrders } from '@/lib/orders'
 import { useCustomer } from '@/lib/session'
 import { money, dateTime, normalizePhone, isPhone } from '@/lib/format'
 
@@ -12,17 +12,26 @@ export default function TrackOrder() {
   const navigate = useNavigate()
   const orders = useOrders()
   const me = useCustomer()
+  useSyncCustomerOrders(me?.phone)
   const [code, setCode] = useState('')
   const [phone, setPhone] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     if (!code.trim() || !phone.trim()) return setError('Vui lòng nhập mã đơn và số điện thoại')
     if (!isPhone(phone)) return setError('Số điện thoại gồm 10 số, bắt đầu bằng 0')
-    const o = findOrder(code, phone)
-    if (!o) return setError('Không tìm thấy đơn khớp mã và số điện thoại')
-    navigate(`/don-hang/${o.id}?sdt=${normalizePhone(phone)}`)
+    setLoading(true)
+    try {
+      const o = await lookupOrderApi(code, phone)
+      if (!o) return setError('Không tìm thấy đơn khớp mã và số điện thoại')
+      navigate(`/don-hang/${o.id}?sdt=${normalizePhone(phone)}`)
+    } catch (err) {
+      setError(err?.message || 'Không tìm thấy đơn khớp mã và số điện thoại')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const recent = me ? ordersOf(orders, me.phone).slice(0, 3) : []
@@ -44,7 +53,7 @@ export default function TrackOrder() {
             <Input value={phone} onChange={(e) => { setPhone(e.target.value); setError('') }} placeholder="0912 345 678" inputMode="tel" autoComplete="tel" />
           </Field>
           {error && <Notice tone="danger">{error}</Notice>}
-          <Button type="submit" block size="lg">Tra cứu</Button>
+          <Button type="submit" block size="lg" loading={loading}>Tra cứu</Button>
         </form>
         <p className="mt-4 text-center text-xs text-ink-subtle">
           Thử{' '}

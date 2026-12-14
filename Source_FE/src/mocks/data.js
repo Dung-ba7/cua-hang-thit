@@ -6,7 +6,7 @@ import { DEFAULT_CLEARANCE_TIERS } from '@freshmeat/clearance'
 export const TODAY = '2026-12-03'
 
 // Hệ thống dùng cho MỘT cửa hàng (không đa chi nhánh). `stores` giữ dạng mảng 1 phần tử cho tương thích; dùng `store`.
-export const store = { id: 'st1', code: 'HL', name: 'FreshMeat Hòa Lạc', address: 'Km29 Đại lộ Thăng Long, Khu CNC Hòa Lạc, Thạch Thất, Hà Nội', phone: '024 3930 1122', hours: '06:00 – 20:00', status: 'active' }
+export const store = { id: 'st1', code: 'HL', name: 'FreshMeat Hòa Lạc', address: 'Km29 Đại lộ Thăng Long, Khu CNC Hòa Lạc, Thạch Thất, Hà Nội', phone: '024 3930 1122', hours: '05:00 – 20:00', status: 'active' }
 export const stores = [store]
 
 export const categories = [
@@ -184,15 +184,19 @@ export const dealPrice = (price, pct) => Math.round((price * (100 - pct)) / 100 
  * Dòng "giá tốt" (hàng cận hạn) có `deal: { pct }` — giảm theo % đã chốt lúc đặt; chỉ áp cho hàng cắt / sơ chế sẵn.
  */
 export const unitPrice = (line) => {
+  if (typeof line?.unitPrice === 'number') return line.unitPrice
   const p = productOf(line.productId)
   if (!p) return 0
   const base = p.type === 'cut' ? (optionOf(p, line.optionId)?.price ?? 0) : p.price
   return line.deal ? dealPrice(base, line.deal.pct) : base
 }
 /** Thành tiền một dòng = đơn giá × số lượng. */
-export const lineAmount = (line) => unitPrice(line) * (line.qty ?? 1)
-/** Tổng đơn (bỏ dòng đã gỡ `removed`) + phí giao. */
-export const orderTotal = (o) => o.lines.filter((l) => !l.removed).reduce((s, l) => s + lineAmount(l), 0) + (o.fee ?? 0)
+export const lineAmount = (line) => (typeof line?.lineTotal === 'number' ? line.lineTotal : unitPrice(line) * (line.qty ?? 1))
+/** Tổng đơn (bỏ dòng đã gỡ `removed`) + phí giao − giảm giá. */
+export const orderTotal = (o) =>
+  typeof o?.total === 'number'
+    ? o.total
+    : o.lines.filter((l) => !l.removed).reduce((s, l) => s + lineAmount(l), 0) + (o.fee ?? 0) - (o.discount ?? 0)
 /** Tên hiển thị của dòng: "Ba chỉ heo · 500g · Thái lát", "Set lẩu bò 2 người". */
 export const lineLabel = (line) => {
   const p = productOf(line.productId)

@@ -1,12 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Ban, CheckCheck, ClipboardCheck, FileText, MapPin, Phone, Printer, Send, Tag, Truck } from 'lucide-react'
 import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, KeyValue, Money, PageHeader, ProductThumb, ReasonModal, Table, Tabs, Textarea, Timeline, useToast } from '@/components/ui'
 import { lineAmount, optionOf, orderTotal, productOf, staffOf, unitPrice } from '@/mocks/data'
 import { dateTime } from '@/lib/format'
 import { useSession } from '@/lib/session'
-import { restoreStock } from '@/modules/inventory/store'
-import { nowIso, updateOrder, useOrder } from '../store'
+import { cancelOrderApi, confirmOrderApi, fetchOrderDetailApi, nowIso, updateOrder, useOrder } from '../store'
 import { FULFILLMENT, PAY_METHODS, activeLines, codAmount, comboParts, orderCustomer, paidAmount, pickSources, shortDate } from '../mocks'
 import { ChannelTag, OrderBadges, PrintModal, SlotTag } from '../components/OrderBits'
 
@@ -19,6 +18,11 @@ export default function OrderDetailPage() {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [print, setPrint] = useState(null)
   const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (id) fetchOrderDetailApi(id).catch(() => {})
+  }, [id])
 
   if (!order)
     return (
@@ -35,20 +39,28 @@ export default function OrderDetailPage() {
   const canFulfill = ['confirmed', 'preparing'].includes(order.status)
   const shipper = staffOf(order.shipperId)
 
-  const confirm = () => {
-    updateOrder(order.id, { status: 'confirmed' }, { title: 'Xác nhận đơn', tone: 'info' }, user.name)
-    toast(`Đã xác nhận ${order.id}`)
+  const confirm = async () => {
+    setBusy(true)
+    try {
+      await confirmOrderApi(order.id)
+      toast(`Đã xác nhận ${order.id}`)
+    } catch (err) {
+      toast(err?.message || 'Không xác nhận được đơn', 'danger')
+    } finally {
+      setBusy(false)
+    }
   }
-  const cancel = ({ reason, note: n }) => {
-    updateOrder(
-      order.id,
-      (o) => ({ status: 'cancelled', delivery: o.fulfillment === 'delivery' ? 'none' : o.delivery, payment: paidAmount(o) > 0 ? 'partial_refund' : o.payment, cancelReason: reason }),
-      { title: 'Hủy đơn', description: `${reason}${n ? ` — ${n}` : ''}. Đã hoàn tồn kho.`, tone: 'danger' },
-      user.name,
-    )
-    restoreStock(activeLines(order), { reason: `Hủy đơn ${order.id}`, by: user.name })
-    setCancelOpen(false)
-    toast(`Đã hủy đơn ${order.id}${paid > 0 ? ' — tạo yêu cầu hoàn tiền' : ''}`, 'danger')
+  const cancel = async ({ reason, note: n }) => {
+    setBusy(true)
+    try {
+      await cancelOrderApi(order.id, { reason, note: n || null })
+      setCancelOpen(false)
+      toast(`Đã hủy đơn ${order.id}${paid > 0 ? ' — tạo yêu cầu hoàn tiền' : ''}`, 'danger')
+    } catch (err) {
+      toast(err?.message || 'Không hủy được đơn', 'danger')
+    } finally {
+      setBusy(false)
+    }
   }
   const addNote = () => {
     if (!note.trim()) return
@@ -136,7 +148,7 @@ export default function OrderDetailPage() {
         actions={
           <>
             {order.status === 'new' && (
-              <Button icon={CheckCheck} onClick={confirm}>
+              <Button icon={CheckCheck} onClick={confirm} loading={busy} disabled={busy}>
                 Xác nhận đơn
               </Button>
             )}

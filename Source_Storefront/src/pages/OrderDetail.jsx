@@ -1,10 +1,10 @@
 // Chi tiết đơn: chỉ hiện khi ?sdt khớp SĐT đơn hoặc khách đăng nhập là chủ đơn. Có tiến trình, lịch sử, hủy / thanh toán / đặt lại.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, ShieldCheck, Truck, Store, CalendarDays, User, Phone, MapPin, RotateCcw, CreditCard, XCircle, ArrowLeft, Flame, MessageSquare } from 'lucide-react'
 import { Badge, Button, Card, ChoiceCard, Field, Input, Modal, Notice, ProductImage, Textarea, useToast, clsx } from '@/components/ui'
 import { StatusBadge, PaymentBadge } from '@/components/shop'
-import { useOrders, findOrder, orderSubtotal, orderTotal, canCancel, cancelOrder } from '@/lib/orders'
+import { useOrders, lookupOrderApi, fetchOrderByCode, orderSubtotal, orderTotal, canCancel, cancelOrder } from '@/lib/orders'
 import { useCustomer } from '@/lib/session'
 import { addToCart } from '@/lib/cart'
 import { money, date, dateTime, normalizePhone, isPhone } from '@/lib/format'
@@ -20,11 +20,20 @@ const fmtPhone = (p) => normalizePhone(p).replace(/^(\d{4})(\d{3})(\d+)$/, '$1 $
 function VerifyPhone({ id, onOk }) {
   const [phone, setPhone] = useState('')
   const [error, setError] = useState('')
-  const submit = (e) => {
+  const [loading, setLoading] = useState(false)
+  const submit = async (e) => {
     e.preventDefault()
     if (!isPhone(phone)) return setError('Số điện thoại gồm 10 số, bắt đầu bằng 0')
-    if (!findOrder(id, phone)) return setError('Không tìm thấy đơn khớp mã và số điện thoại')
-    onOk(normalizePhone(phone))
+    setLoading(true)
+    try {
+      const found = await lookupOrderApi(id, phone)
+      if (!found) return setError('Không tìm thấy đơn khớp mã và số điện thoại')
+      onOk(normalizePhone(phone))
+    } catch (err) {
+      setError(err?.message || 'Không tìm thấy đơn khớp mã và số điện thoại')
+    } finally {
+      setLoading(false)
+    }
   }
   return (
     <div className="mx-auto max-w-md px-4 py-10 sm:py-14">
@@ -38,7 +47,7 @@ function VerifyPhone({ id, onOk }) {
           <Field label="Số điện thoại" error={error}>
             <Input value={phone} onChange={(e) => { setPhone(e.target.value); setError('') }} placeholder="0912 345 678" inputMode="tel" autoComplete="tel" invalid={!!error} autoFocus />
           </Field>
-          <Button type="submit" block size="lg">Xem đơn hàng</Button>
+          <Button type="submit" block size="lg" loading={loading}>Xem đơn hàng</Button>
         </form>
         <p className="mt-4 text-center text-sm text-ink-muted">
           Hoặc <Link to={`/dang-nhap?next=${encodeURIComponent(`/don-hang/${id}`)}`} className="font-semibold text-primary hover:underline">đăng nhập</Link> bằng số đã đặt hàng.
@@ -79,11 +88,23 @@ function CancelModal({ order, onClose }) {
   const toast = useToast()
   const [reason, setReason] = useState(REASONS[0])
   const [other, setOther] = useState('')
-  const confirm = () => {
-    const text = reason === 'Khác' ? (other.trim() || 'Khác') : reason
-    cancelOrder(order.id, text)
-    toast({ title: 'Đã hủy đơn', description: `${order.id} · ${text}` })
-    onClose()
+  const [busy, setBusy] = useState(false)
+  const confirm = async () => {
+    if (reason === 'Khác' && !other.trim()) {
+      toast({ title: 'Vui lòng nhập lý do hủy', tone: 'danger' })
+      return
+    }
+    setBusy(true)
+    try {
+      const note = reason === 'Khác' ? other.trim() : null
+      await cancelOrder(order.id, reason, note)
+      toast({ title: 'Đã hủy đơn', description: `${order.id} · ${note || reason}` })
+      onClose()
+    } catch (err) {
+      toast({ title: 'Không hủy được đơn', description: err?.message || 'Vui lòng thử lại.', tone: 'danger' })
+    } finally {
+      setBusy(false)
+    }
   }
   return (
     <Modal
@@ -92,8 +113,8 @@ function CancelModal({ order, onClose }) {
       title={`Hủy đơn ${order.id}`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Giữ đơn</Button>
-          <Button variant="danger" onClick={confirm}>Xác nhận hủy</Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Giữ đơn</Button>
+          <Button variant="danger" onClick={confirm} loading={busy}>Xác nhận hủy</Button>
         </>
       }
     >
@@ -124,6 +145,10 @@ export default function OrderDetail() {
   const orders = useOrders()
   const me = useCustomer()
   const [cancelling, setCancelling] = useState(false)
+
+  useEffect(() => {
+    if (id) fetchOrderByCode(id)
+  }, [id])
 
   const order = orders.find((o) => o.id === id)
   const sdt = normalizePhone(params.get('sdt'))

@@ -1,29 +1,37 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   AlertTriangle, ArrowRight, Banknote, Boxes, CalendarX2, CircleDollarSign, ClipboardList, Inbox, MessageSquareWarning, Package, PackageMinus,
-  PackageX, Receipt, Scissors, ShoppingBag, Tag, TrendingUp, Truck,
+  PackageX, Receipt, RefreshCw, Scissors, ShoppingBag, Tag, TrendingUp, Truck,
 } from 'lucide-react'
-import { Badge, Button, Can, Card, CardHeader, Money, PageHeader, ProductThumb, StatCard, StatusBadge, Table, Weight } from '@/components/ui'
+import { Alert, Badge, Button, Can, Card, CardHeader, Money, PageHeader, ProductThumb, StatCard, StatusBadge, Table, Weight } from '@/components/ui'
+import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { money, number, time } from '@/lib/format'
-import { todayIso } from '@/lib/clock'
-import { CHANNELS, DELIVERY_STATUS, ORDER_STATUS, PAYMENT_STATUS, customerOf, dealPrice, orderTotal, productOf } from '@/mocks/data'
-import { useBatches, useStockMovements, useStockSummary } from '@/modules/inventory/store'
+import { CHANNELS, DELIVERY_STATUS, ORDER_STATUS, PAYMENT_STATUS } from '@/mocks/data'
 import { C, ChartTooltip, LegendRow, ShareBar, axis, grid, vndShort, xAxis, yLabel } from '../components/charts'
-import { DASHBOARD_ALERTS, LOW_STOCK, OUT_OF_STOCK, PIPELINE, RECENT_ORDERS, TOP_TODAY, UNIT_LABEL, channelSplit, revenueByHour, todayKpis } from '../mocks'
+import { UNIT_LABEL } from '../mocks'
 
 const ALERT_ICON = { 'Hàng hết hạn': CalendarX2, 'Hàng cận hạn': Tag, 'Hết hàng': PackageX, 'Sắp hết hàng': PackageMinus, 'COD chưa nộp': Banknote, 'Giao thất bại': Truck, 'Đơn mới': Inbox }
 const TONE_RING = { danger: 'bg-danger-soft text-danger', warning: 'bg-warning-soft text-warning', info: 'bg-info-soft text-info' }
+const EXPIRY_LINK = '/app/inventory?tab=expiry'
+const WEEKDAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
 
-function RevenueByHour({ data }) {
+function formatDateHeading(isoDate) {
+  if (!isoDate) return ''
+  const [y, m, d] = isoDate.split('-')
+  const dt = new Date(`${isoDate}T12:00:00`)
+  return `${WEEKDAYS[dt.getDay()]}, ${d}/${m}/${y}`
+}
+
+function RevenueByHour({ data, updatedAt }) {
   return (
     <Card className="lg:col-span-2">
       <CardHeader
         title="Doanh thu theo giờ"
-        subtitle="Hôm nay đến 09:00 · so với trung bình 7 ngày cùng giờ"
+        subtitle={`Hôm nay đến ${updatedAt || 'hiện tại'} · so với trung bình 7 ngày cùng giờ`}
         actions={<LegendRow items={[{ label: CHANNELS.web, color: C.primary }, { label: CHANNELS.social, color: C.info }, { label: CHANNELS.phone, color: C.cold }, { label: 'TB 7 ngày', color: C.neutral, line: true }]} />}
       />
       <div className="h-64">
@@ -52,10 +60,10 @@ function ChannelSplit({ data }) {
       <div className="relative h-40">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={data} dataKey="value" nameKey="name" innerRadius={52} outerRadius={72} paddingAngle={2} stroke="none">
-              {data.map((d) => <Cell key={d.key} fill={d.color} />)}
+            <Pie data={total > 0 ? data : [{ key: 'empty', name: 'Chưa có', value: 1, color: '#E7E5E4' }]} dataKey="value" nameKey="name" innerRadius={52} outerRadius={72} paddingAngle={2} stroke="none">
+              {(total > 0 ? data : [{ key: 'empty', color: '#E7E5E4' }]).map((d) => <Cell key={d.key} fill={d.color} />)}
             </Pie>
-            <Tooltip content={<ChartTooltip />} />
+            {total > 0 && <Tooltip content={<ChartTooltip />} />}
           </PieChart>
         </ResponsiveContainer>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
@@ -69,7 +77,7 @@ function ChannelSplit({ data }) {
             <span className="size-2.5 rounded-sm" style={{ background: d.color }} />
             <span className="flex-1 text-ink-muted">{d.name}</span>
             <Money value={d.value} className="text-xs" />
-            <span className="num text-xs w-12 text-right font-medium">{number((d.value / total) * 100, 1)}%</span>
+            <span className="num text-xs w-12 text-right font-medium">{number(total > 0 ? (d.value / total) * 100 : 0, 1)}%</span>
           </li>
         ))}
       </ul>
@@ -77,7 +85,7 @@ function ChannelSplit({ data }) {
   )
 }
 
-function Pipeline() {
+function Pipeline({ items }) {
   return (
     <Card padded={false} className="mb-6">
       <div className="flex items-center justify-between px-5 pt-4">
@@ -85,7 +93,7 @@ function Pipeline() {
         <Link to="/app/orders" className="text-xs text-info inline-flex items-center gap-1">Mở danh sách đơn <ArrowRight className="size-3" /></Link>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-px bg-line mt-4 border-t border-line rounded-b-lg overflow-hidden">
-        {PIPELINE.map((p, i) => {
+        {items.map((p, i) => {
           const s = ORDER_STATUS[p.status]
           return (
             <Link key={p.status} to={`/app/orders?status=${p.status}`} className="bg-surface px-4 py-3 hover:bg-surface-muted group">
@@ -95,7 +103,7 @@ function Pipeline() {
               </div>
               <div className="flex items-end justify-between mt-1">
                 <span className="num text-2xl font-bold">{p.count}</span>
-                {i < PIPELINE.length - 1 && <ArrowRight className="size-3.5 text-ink-subtle opacity-0 group-hover:opacity-100" />}
+                {i < items.length - 1 && <ArrowRight className="size-3.5 text-ink-subtle opacity-0 group-hover:opacity-100" />}
               </div>
             </Link>
           )
@@ -116,85 +124,37 @@ function AlertsPanel({ items }) {
         </div>
         <Link to="/app/notifications" className="text-xs text-info">Tất cả thông báo</Link>
       </div>
-      <ul>
-        {items.map((a) => {
-          const Icon = ALERT_ICON[a.kind] ?? AlertTriangle
-          return (
-            <li key={a.id}>
-              <Link to={a.to} className="flex gap-3 px-5 py-3 border-b border-line last:border-0 hover:bg-surface-muted group">
-                <span className={clsx('size-8 rounded-md flex items-center justify-center shrink-0', TONE_RING[a.tone])}>
-                  <Icon className="size-4" />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[11px] font-medium uppercase tracking-wide text-ink-subtle">{a.kind}</span>
-                  <span className="block text-sm font-medium text-ink leading-snug">{a.title}</span>
-                  <span className="block text-xs text-ink-muted mt-0.5 truncate">{a.meta}</span>
-                </span>
-                <span className="self-center text-xs text-info whitespace-nowrap opacity-70 group-hover:opacity-100">{a.cta} →</span>
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
+      {items.length === 0 ? (
+        <div className="px-5 py-6 text-center text-sm text-ink-muted">Không có cảnh báo nào cần xử lý.</div>
+      ) : (
+        <ul>
+          {items.map((a) => {
+            const Icon = ALERT_ICON[a.kind] ?? AlertTriangle
+            return (
+              <li key={a.id}>
+                <Link to={a.to} className="flex gap-3 px-5 py-3 border-b border-line last:border-0 hover:bg-surface-muted group">
+                  <span className={clsx('size-8 rounded-md flex items-center justify-center shrink-0', TONE_RING[a.tone])}>
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[11px] font-medium uppercase tracking-wide text-ink-subtle">{a.kind}</span>
+                    <span className="block text-sm font-medium text-ink leading-snug">{a.title}</span>
+                    <span className="block text-xs text-ink-muted mt-0.5 truncate">{a.meta}</span>
+                  </span>
+                  <span className="self-center text-xs text-info whitespace-nowrap opacity-70 group-hover:opacity-100">{a.cta} →</span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </Card>
   )
 }
 
-/* ---------------- Hàng cận hạn (dữ liệu sống từ tồn kho) ---------------- */
-const EXPIRY_LINK = '/app/inventory?tab=expiry'
-/** Lượng tồn → số "đơn vị giá": kg với hàng cắt (gram), số cái với hàng sơ chế sẵn */
-const priceUnits = (product, qty) => (product?.unit === 'kg' ? qty / 1000 : qty)
-
-function useExpiryInfo() {
-  const summary = useStockSummary()
-  const batches = useBatches()
-  const movements = useStockMovements()
-  return useMemo(() => {
-    const expired = batches.filter((b) => b.status.kind === 'expired')
-    const deals = Object.entries(summary)
-      .filter(([, s]) => s.deal > 0)
-      .map(([id, s]) => ({ product: productOf(id), pcts: [...new Set(s.deals.map((d) => d.pct))].sort((a, b) => a - b) }))
-    const today = movements.filter((m) => m.at.startsWith(todayIso()))
-    // Bán giá tốt trừ đi phần hoàn lại do hủy đơn (biến động 'return' cũng mang `deal`); delta bán âm, hoàn dương
-    const dealMoves = today.filter((m) => (m.type === 'order' || m.type === 'return') && m.deal)
-    const dealSold = dealMoves.reduce((sum, m) => {
-      const p = productOf(m.productId)
-      return sum - Math.sign(m.delta) * priceUnits(p, Math.abs(m.delta)) * dealPrice(p?.price ?? 0, m.deal)
-    }, 0)
-    const dealSoldCount = dealMoves.reduce((n, m) => n + (m.type === 'order' ? 1 : -1), 0)
-    const discarded = today.filter((m) => m.type === 'expire')
-    const discardedCost = discarded.reduce((sum, m) => {
-      const p = productOf(m.productId)
-      return sum + priceUnits(p, Math.abs(m.delta)) * (p?.cost ?? 0)
-    }, 0)
-    return { expired, deals, dealSold, dealSoldCount, discardedCount: discarded.length, discardedCost }
-  }, [summary, batches, movements])
-}
-
-/** Cảnh báo sống: hàng hết hạn chờ hủy + hàng đang bán giá tốt */
-function expiryAlerts({ expired, deals }) {
-  const out = []
-  if (expired.length) {
-    const names = [...new Set(expired.map((b) => productOf(b.productId)?.name).filter(Boolean))]
-    out.push({ id: 'live-expired', kind: 'Hàng hết hạn', tone: 'danger', title: `${expired.length} lần nhập đã quá hạn — cần hủy`, meta: names.join(' · '), to: EXPIRY_LINK, cta: 'Xử lý' })
-  }
-  if (deals.length) {
-    out.push({
-      id: 'live-deals',
-      kind: 'Hàng cận hạn',
-      tone: 'warning',
-      title: `${deals.length} sản phẩm đang bán giá tốt`,
-      meta: deals.map((d) => `${d.product?.name} ${d.pcts.map((x) => `−${x}%`).join('/')}`).join(' · '),
-      to: EXPIRY_LINK,
-      cta: 'Xử lý',
-    })
-  }
-  return out
-}
-
 function ExpiryToday({ info }) {
   const rows = [
-    { label: 'Đang bán giá tốt', value: <span className="num font-semibold">{info.deals.length} sản phẩm</span>, tone: info.deals.length ? 'text-warning' : '' },
+    { label: 'Đang bán giá tốt', value: <span className="num font-semibold">{info.dealsCount} sản phẩm</span>, tone: info.dealsCount ? 'text-warning' : '' },
     {
       label: 'Đã bán giá tốt hôm nay',
       hint: info.dealSoldCount ? `${info.dealSoldCount} lượt lấy hàng` : 'Chưa có',
@@ -203,9 +163,9 @@ function ExpiryToday({ info }) {
     {
       label: 'Hủy do hết hạn hôm nay',
       hint: info.discardedCount ? `${info.discardedCount} lần hủy · tính theo giá vốn` : 'Chưa có',
-      value: <Can perm="cost.view" mode="mask"><Money value={info.discardedCost} strong className={info.discardedCost ? 'text-danger' : ''} /></Can>,
+      value: <Can perm="cost.view" mode="mask"><Money value={info.discardedCost ?? 0} strong className={info.discardedCost ? 'text-danger' : ''} /></Can>,
     },
-    { label: 'Chờ hủy', hint: 'Lần nhập đã quá hạn, chưa hủy', value: <span className="num font-semibold">{info.expired.length} lần nhập</span>, tone: info.expired.length ? 'text-danger' : '' },
+    { label: 'Chờ hủy', hint: 'Lần nhập đã quá hạn, chưa hủy', value: <span className="num font-semibold">{info.expiredCount} lần nhập</span>, tone: info.expiredCount ? 'text-danger' : '' },
   ]
   return (
     <Card>
@@ -225,34 +185,38 @@ function ExpiryToday({ info }) {
   )
 }
 
-function TopProducts() {
-  const max = TOP_TODAY[0].revenue
+function TopProducts({ items }) {
+  const max = items[0]?.revenue || 1
   return (
     <Card>
       <CardHeader title="Bán chạy hôm nay" subtitle="Theo doanh thu" actions={<Link to="/app/reports/sales" className="text-xs text-info">Chi tiết</Link>} />
-      <ul className="space-y-3">
-        {TOP_TODAY.map((t, i) => (
-          <li key={t.productId} className="flex items-center gap-3">
-            <span className="num text-xs text-ink-subtle w-4">{i + 1}</span>
-            <ProductThumb product={t.product} size="sm" />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm truncate">{t.product.name}</span>
-                <Money value={t.revenue} className="text-xs font-medium" />
+      {items.length === 0 ? (
+        <div className="py-6 text-center text-sm text-ink-muted">Chưa có sản phẩm bán ra hôm nay.</div>
+      ) : (
+        <ul className="space-y-3">
+          {items.map((t, i) => (
+            <li key={t.productId} className="flex items-center gap-3">
+              <span className="num text-xs text-ink-subtle w-4">{i + 1}</span>
+              <ProductThumb product={t} size="sm" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm truncate">{t.name}</span>
+                  <Money value={t.revenue} className="text-xs font-medium" />
+                </div>
+                <div className="flex items-center gap-2 mt-1">
+                  <ShareBar value={t.revenue} max={max} className="flex-1" />
+                  <span className="num text-[11px] text-ink-muted w-14 text-right">{t.units ? `${t.sold} ${UNIT_LABEL[t.unit] ?? ''}` : <Weight grams={t.sold} />}</span>
+                </div>
               </div>
-              <div className="flex items-center gap-2 mt-1">
-                <ShareBar value={t.revenue} max={max} className="flex-1" />
-                <span className="num text-[11px] text-ink-muted w-14 text-right">{t.units ? `${t.sold} ${UNIT_LABEL[t.product.unit] ?? ''}` : <Weight grams={t.sold} />}</span>
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   )
 }
 
-function RecentOrders() {
+function RecentOrders({ rows }) {
   const navigate = useNavigate()
   const { can } = useSession()
   const columns = [
@@ -262,7 +226,7 @@ function RecentOrders() {
       header: 'Khách / kênh',
       render: (o) => (
         <div>
-          <div className="text-sm">{o.customerId ? (can('customer.view') ? customerOf(o.customerId)?.name : '•••') : 'Khách lẻ'}</div>
+          <div className="text-sm">{o.customerId ? (can('customer.view') ? o.customerName : '•••') : o.customerName || 'Khách lẻ'}</div>
           <div className="text-xs text-ink-subtle">{CHANNELS[o.channel]} · {time(o.createdAt)}{o.slot ? ` · giao ${o.slot}` : ''}</div>
         </div>
       ),
@@ -271,7 +235,7 @@ function RecentOrders() {
       key: 'total',
       header: 'Tổng',
       align: 'right',
-      render: (o) => <Money value={orderTotal(o)} strong />,
+      render: (o) => <Money value={o.total} strong />,
     },
     { key: 'status', header: 'Đơn', render: (o) => <StatusBadge map={ORDER_STATUS} value={o.status} /> },
     { key: 'payment', header: 'Thanh toán', render: (o) => <StatusBadge map={PAYMENT_STATUS} value={o.payment} /> },
@@ -283,18 +247,18 @@ function RecentOrders() {
         <h3 className="text-base font-semibold">Đơn gần đây</h3>
         <Link to="/app/orders" className="text-xs text-info inline-flex items-center gap-1">Xem tất cả <ArrowRight className="size-3" /></Link>
       </div>
-      <Table columns={columns} rows={RECENT_ORDERS} dense onRowClick={(o) => navigate(`/app/orders/${o.id}`)} />
+      <Table columns={columns} rows={rows} dense onRowClick={(o) => navigate(`/app/orders/${o.id}`)} />
     </Card>
   )
 }
 
-function OperationalKpis() {
+function OperationalKpis({ kpis }) {
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      <StatCard label="Đơn cần chuẩn bị" value="13" hint="6 đang chuẩn bị · 4 đã xác nhận" icon={ClipboardList} tone="info" />
-      <StatCard label="Dòng chờ sơ chế" value="5" hint="Ưu tiên khung 10:00 – 11:00" icon={Scissors} tone="warning" />
-      <StatCard label="Sẵn sàng / đang giao" value="8" hint="3 chờ khách nhận tại tiệm" icon={Truck} tone="fresh" />
-      <StatCard label="Hết / sắp hết hàng" value={OUT_OF_STOCK.length + LOW_STOCK.length} hint={`${OUT_OF_STOCK.length} hết hàng · ${LOW_STOCK.length} sắp hết`} icon={PackageMinus} tone="warning" />
+      <StatCard label="Đơn cần chuẩn bị" value={kpis.toPrepare} hint={`${kpis.preparingCount} đang chuẩn bị · ${kpis.confirmedCount} đã xác nhận`} icon={ClipboardList} tone="info" />
+      <StatCard label="Dòng chờ sơ chế" value={kpis.prepLinesPending} hint="Món có yêu cầu sơ chế chưa soạn" icon={Scissors} tone="warning" />
+      <StatCard label="Sẵn sàng / đang giao" value={kpis.readyOrDelivering} hint={`${kpis.pickupReadyCount} chờ khách nhận tại tiệm`} icon={Truck} tone="fresh" />
+      <StatCard label="Hết / sắp hết hàng" value={kpis.outOfStockCount + kpis.lowStockCount} hint={`${kpis.outOfStockCount} hết hàng · ${kpis.lowStockCount} sắp hết`} icon={PackageMinus} tone="warning" />
     </div>
   )
 }
@@ -303,18 +267,59 @@ export default function Dashboard() {
   const { role, can, user, store } = useSession()
   const navigate = useNavigate()
   const operationalOnly = role === 'staff' || role === 'shipper'
-  const k = todayKpis()
-  const expiry = useExpiryInfo()
-  const alerts = [...expiryAlerts(expiry), ...DASHBOARD_ALERTS].filter((a) => !operationalOnly || !['COD chưa nộp', 'Giao thất bại'].includes(a.kind))
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await api.get('/reports/dashboard')
+      setData(res)
+    } catch (err) {
+      setError(err.message || 'Không tải được dữ liệu Dashboard')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .get('/reports/dashboard')
+      .then((res) => {
+        if (!cancelled) {
+          setData(res)
+          setError(null)
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || 'Không tải được dữ liệu Dashboard')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const firstName = user.name.split(' ').slice(-1)[0]
+  const k = data?.kpis
 
   return (
     <>
       <PageHeader
         title={`Chào buổi sáng, ${firstName}`}
-        subtitle={`${store.name} · Thứ Năm, 03/12/2026 · số liệu cập nhật lúc 09:00`}
+        subtitle={
+          data
+            ? `${store.name} · ${formatDateHeading(data.date)} · số liệu cập nhật lúc ${data.updatedAt}`
+            : `${store.name} · Đang tải số liệu...`
+        }
         actions={
           <>
+            <Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>Làm mới</Button>
             {role === 'shipper' && (
               <Button icon={Truck} onClick={() => navigate('/shipper')}>Mở ứng dụng giao hàng</Button>
             )}
@@ -325,59 +330,69 @@ export default function Dashboard() {
         }
       />
 
-      {operationalOnly ? (
-        <OperationalKpis />
-      ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-          <StatCard label="Doanh thu hôm nay" value={vndShort(k.revenue) + ' ₫'} delta={k.revenueDelta} hint="so với T5 tuần trước" icon={CircleDollarSign} tone="primary" />
-          <StatCard label="Số đơn" value={k.orders} delta={k.ordersDelta} hint="Website + Zalo / Facebook + điện thoại" icon={ShoppingBag} tone="info" />
-          <StatCard label="Giá trị đơn TB" value={money(k.aov)} delta={k.aovDelta} icon={Receipt} />
-          <StatCard
-            label="Lãi gộp ước tính"
-            value={<Can perm="cost.view" mode="mask">{vndShort(k.grossProfit)} ₫</Can>}
-            hint={can('cost.view') ? `Biên ${number(k.grossMargin, 1)}%` : 'Cần quyền xem giá vốn'}
-            icon={TrendingUp}
-            tone="fresh"
-          />
-          <StatCard label="Giao thành công" value={`${number(k.deliveredRate, 1)}%`} delta={k.deliveredDelta} hint={`${k.delivered} đơn đã giao hôm nay`} icon={Truck} tone="cold" />
-        </div>
+      {error && (
+        <Alert tone="danger" className="mb-6" title="Không tải được dữ liệu Dashboard" action={<Button size="sm" variant="secondary" onClick={load}>Thử lại</Button>}>
+          {error}
+        </Alert>
       )}
 
-      {!operationalOnly && (
-        <div className="grid lg:grid-cols-3 gap-6 mb-6">
-          <RevenueByHour data={revenueByHour()} />
-          <ChannelSplit data={channelSplit()} />
-        </div>
-      )}
-
-      <Pipeline />
-
-      <div className="grid lg:grid-cols-3 gap-6">
-        <RecentOrders />
-        <div className="space-y-6">
-          <AlertsPanel items={alerts} />
-          <ExpiryToday info={expiry} />
-          {!operationalOnly ? (
-            <TopProducts />
+      {data && (
+        <>
+          {operationalOnly ? (
+            <OperationalKpis kpis={data.operationalKpis} />
           ) : (
-            <Card>
-              <CardHeader title="Lối tắt" />
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { to: '/app/orders', label: 'Đơn hàng', icon: ClipboardList },
-                  { to: '/app/inventory', label: 'Tồn kho', icon: Boxes },
-                  { to: '/app/products', label: 'Sản phẩm', icon: Package },
-                  { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning },
-                ].map((s) => (
-                  <Link key={s.to} to={s.to} className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-sm hover:bg-surface-muted">
-                    <s.icon className="size-4 text-ink-muted" /> {s.label}
-                  </Link>
-                ))}
-              </div>
-            </Card>
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+              <StatCard label="Doanh thu hôm nay" value={vndShort(k.revenue) + ' ₫'} delta={k.revenueDelta} hint="so với cùng thứ tuần trước" icon={CircleDollarSign} tone="primary" />
+              <StatCard label="Số đơn" value={k.orders} delta={k.ordersDelta} hint="Website + Zalo / Facebook + điện thoại" icon={ShoppingBag} tone="info" />
+              <StatCard label="Giá trị đơn TB" value={money(k.aov)} delta={k.aovDelta} icon={Receipt} />
+              <StatCard
+                label="Lãi gộp ước tính"
+                value={<Can perm="cost.view" mode="mask">{vndShort(k.grossProfit)} ₫</Can>}
+                hint={can('cost.view') ? `Biên ${number(k.grossMargin, 1)}%` : 'Cần quyền xem giá vốn'}
+                icon={TrendingUp}
+                tone="fresh"
+              />
+              <StatCard label="Giao thành công" value={`${number(k.deliveredRate, 1)}%`} delta={k.deliveredDelta} hint={`${k.delivered} đơn đã giao hôm nay`} icon={Truck} tone="cold" />
+            </div>
           )}
-        </div>
-      </div>
+
+          {!operationalOnly && (
+            <div className="grid lg:grid-cols-3 gap-6 mb-6">
+              <RevenueByHour data={data.revenueByHour} updatedAt={data.updatedAt} />
+              <ChannelSplit data={data.channelSplit} />
+            </div>
+          )}
+
+          <Pipeline items={data.pipeline} />
+
+          <div className="grid lg:grid-cols-3 gap-6">
+            <RecentOrders rows={data.recentOrders} />
+            <div className="space-y-6">
+              <AlertsPanel items={data.alerts} />
+              <ExpiryToday info={data.expiryToday} />
+              {!operationalOnly ? (
+                <TopProducts items={data.topProducts} />
+              ) : (
+                <Card>
+                  <CardHeader title="Lối tắt" />
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { to: '/app/orders', label: 'Đơn hàng', icon: ClipboardList },
+                      { to: '/app/inventory', label: 'Tồn kho', icon: Boxes },
+                      { to: '/app/products', label: 'Sản phẩm', icon: Package },
+                      { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning },
+                    ].map((s) => (
+                      <Link key={s.to} to={s.to} className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-sm hover:bg-surface-muted">
+                        <s.icon className="size-4 text-ink-muted" /> {s.label}
+                      </Link>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </>
   )
 }
