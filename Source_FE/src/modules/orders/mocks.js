@@ -63,7 +63,7 @@ export const pickSources = (picks = []) =>
   picks.reduce((out, p) => {
     const g = out.find((x) => x.batchId === p.batchId)
     if (g) g.amount += p.amount
-    else out.push({ batchId: p.batchId, amount: p.amount, expiry: p.batchId ? batchOf(p.batchId)?.expiry : null })
+    else out.push({ batchId: p.batchId, amount: p.amount, expiry: p.expiry ?? (p.batchId ? batchOf(p.batchId)?.expiry : null) })
     return out
   }, [])
 
@@ -193,6 +193,6 @@ export const seedOrders = [...baseOrders, ...extraOrders]
   })
   .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
 
-export const SLOTS = ['06:00 – 07:00', '07:00 – 08:00', '08:00 – 09:00', '09:00 – 10:00', '10:00 – 11:00', '11:00 – 12:00', '13:00 – 14:00', '14:00 – 15:00', '15:00 – 16:00', '16:00 – 17:00', '17:00 – 18:00', '18:00 – 19:00']
+export const SLOTS = ['05:00 – 06:00', '06:00 – 07:00', '07:00 – 08:00', '08:00 – 09:00', '09:00 – 10:00', '10:00 – 11:00', '11:00 – 12:00', '13:00 – 14:00', '14:00 – 15:00', '15:00 – 16:00', '16:00 – 17:00', '17:00 – 18:00', '18:00 – 19:00']
 
 export const sellableProducts = products.filter((p) => p.status === 'selling')

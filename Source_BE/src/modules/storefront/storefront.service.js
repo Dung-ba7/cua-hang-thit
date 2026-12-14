@@ -12,8 +12,11 @@ import {
 } from '../../utils/payos.js'
 import { recordGatewayCallback } from '../payments/payments.service.js'
 
-// Khung giờ giao / nhận tiêu chuẩn trên Storefront (nằm trong giờ mở cửa 06:00 – 20:00 của cửa hàng)
+// Khung giờ giao / nhận tiêu chuẩn trên Storefront (nằm trong giờ mở cửa 05:00 – 20:00 của cửa hàng)
 const DEFAULT_SLOTS = [
+  { id: '05', label: '05:00 – 06:00', start: '05:00', end: '06:00' },
+  { id: '06', label: '06:00 – 07:00', start: '06:00', end: '07:00' },
+  { id: '07', label: '07:00 – 08:00', start: '07:00', end: '08:00' },
   { id: '08', label: '08:00 – 09:00', start: '08:00', end: '09:00' },
   { id: '10', label: '10:00 – 11:00', start: '10:00', end: '11:00' },
   { id: '11', label: '11:00 – 12:00', start: '11:00', end: '12:00' },

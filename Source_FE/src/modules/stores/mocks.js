@@ -22,7 +22,7 @@ const CFG = {
   taxCode: '0316 551 228-001',
   lat: 21.0124,
   lng: 105.5253,
-  weekly: hours('06:00', '20:00', ['06:30', '18:00']),
+  weekly: hours('05:00', '20:00', ['05:00', '18:00']),
   zoneMode: 'radius',
   zones: [
     { id: 'z1', name: 'Vùng 1 — trung tâm Hòa Lạc', type: 'radius', from: 0, to: 2, areas: 'Khu CNC Hòa Lạc, Thạch Hòa, Tân Xã', fee: 15000, minOrder: 150000, freeShip: 400000, eta: 30, active: true },
@@ -31,6 +31,9 @@ const CFG = {
   ],
   cutoff: { sameDayUntil: '15:00', leadMinutes: 90, maxDaysAhead: 3, prepMinutes: 45 },
   deliverySlots: [
+    { id: 'd0a', from: '05:00', to: '06:00', capacity: 8, booked: 2 },
+    { id: 'd0b', from: '06:00', to: '07:00', capacity: 8, booked: 4 },
+    { id: 'd0c', from: '07:00', to: '08:00', capacity: 8, booked: 5 },
     { id: 'd1', from: '08:00', to: '09:00', capacity: 8, booked: 6 },
     { id: 'd2', from: '09:00', to: '10:00', capacity: 8, booked: 3 },
     { id: 'd3', from: '10:00', to: '11:00', capacity: 10, booked: 9 },

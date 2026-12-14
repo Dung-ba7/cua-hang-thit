@@ -1991,7 +1991,7 @@ INSERT dbo.Roles (RoleCode, RoleName, Permissions) VALUES
 
 INSERT dbo.Stores (StoreCode, StoreName, Address, Phone, OpenTime, CloseTime, SameDayCutoff, MinLeadMinutes, MaxAdvanceDays,
                    SlotCapacity, ServiceRadiusKm, FreeShipFrom, ReturnWindowHours, BankName, BankAccount, BankHolder, NotificationConfig)
-VALUES ('HL', N'FreshMeat Hòa Lạc', N'Km29 Đại lộ Thăng Long, Khu CNC Hòa Lạc, Thạch Thất, Hà Nội', '02439301122', '06:00', '20:00', '15:00', 90, 3,
+VALUES ('HL', N'FreshMeat Hòa Lạc', N'Km29 Đại lộ Thăng Long, Khu CNC Hòa Lạc, Thạch Thất, Hà Nội', '02439301122', '05:00', '20:00', '15:00', 90, 3,
         8, 4.0, 500000, 24, N'Vietcombank', '0071001234567', N'CONG TY TNHH FRESHMEAT',
         N'{"order_new":["app","zalo"],"delivery":["app"],"low_stock":["app"],"cod":["app"]}');
 DECLARE @store INT = SCOPE_IDENTITY();
