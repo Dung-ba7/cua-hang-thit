@@ -221,6 +221,9 @@ export const saveStorageType = (type) =>
     storageTypes: s.storageTypes.some((t) => t.id === type.id) ? s.storageTypes.map((t) => (t.id === type.id ? { ...t, ...type } : t)) : [...s.storageTypes, type],
   }))
 
+/** Thay danh sách kiểu bảo quản bằng dữ liệu API; giữ mã kiểu làm id để các màn mock còn tương thích. */
+export const setStorageTypes = (list) => stockStore.set((s) => ({ ...s, storageTypes: list }))
+
 /** Xóa kiểu bảo quản — chỉ gọi khi không sản phẩm nào dùng (xem productsUsing) */
 export const deleteStorageType = (id) => stockStore.set((s) => ({ ...s, storageTypes: s.storageTypes.filter((t) => t.id !== id) }))
 
