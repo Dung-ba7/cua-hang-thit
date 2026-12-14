@@ -7,7 +7,7 @@ import { sessionStore } from '@/lib/session'
 import { lineAmount, lineBaseAmount, productOf } from '@/lib/catalog'
 import { ZONES, FREE_SHIP_FROM, PROMO_CODES } from '@/mocks/shop'
 
-const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal ? l.deal.pct : ''].join('|')
+const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal?.pct ?? '', l.deal?.expiry ?? ''].join('|')
 
 function mergeLines(base = [], incoming = []) {
   if (!incoming.length) return base

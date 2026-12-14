@@ -13,14 +13,18 @@ export const knex = knexFactory({
     database: db.database,
     user: db.user,
     password: db.password,
+    connectionTimeout: 10000,
+    requestTimeout: 30000,
     options: {
       instanceName: db.instanceName,
       encrypt: db.encrypt,
       trustServerCertificate: true, // SQL Server cài trên máy dùng chứng chỉ tự ký
       useUTC: false, // database lưu giờ Việt Nam (SYSDATETIME), đọc ra giữ nguyên giờ
-      connectTimeout: 30000,
-      requestTimeout: 60000,
+      multiSubnetFailover: !db.instanceName,
+      connectTimeout: 10000,
+      requestTimeout: 30000,
     },
   },
-  pool: { min: 0, max: 6, idleTimeoutMillis: 30000 },
+  acquireConnectionTimeout: 12000,
+  pool: { min: 0, max: 12, idleTimeoutMillis: 25000 },
 })

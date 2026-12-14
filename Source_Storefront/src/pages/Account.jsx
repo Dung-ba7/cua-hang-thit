@@ -159,7 +159,7 @@ function AddressModal({ initial, me, onClose }) {
 
 function AddressesTab({ me }) {
   const toast = useToast()
-  const [editing, setEditing] = useState(null) // null | {} (thêm) | địa chỉ
+  const [editing, setEditing] = useState(null)
   const [removing, setRemoving] = useState(null)
   return (
     <div className="space-y-3">

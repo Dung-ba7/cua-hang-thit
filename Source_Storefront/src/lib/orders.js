@@ -6,6 +6,7 @@ import { createStore, useStore } from '@/lib/store'
 import { nowIso } from '@/lib/clock'
 import { normalizePhone } from '@/lib/format'
 import { seedOrders } from '@/mocks/customers'
+import { products } from '@/mocks/catalog'
 
 export const ordersStore = createStore({ orders: seedOrders }, { persist: 'fm.shop.orders' })
 
@@ -141,4 +142,65 @@ export function markPaid(id, method = 'VietQR') {
     ...s,
     orders: s.orders.map((o) => (o.id === id && o.payment === 'unpaid' ? { ...o, payment: 'paid', history: [...(o.history ?? []), { at: nowIso(), title: `Đã thanh toán ${method}` }] } : o)),
   }))
+}
+
+/**
+ * Đồng bộ đơn hàng trả về từ Source_BE (Checkout / OrderSuccess / PayOS) vào ordersStore cục bộ.
+ */
+export function upsertServerOrder(srv) {
+  if (!srv?.orderCode) return
+  const history = [{ at: srv.createdAt, title: 'Đặt hàng thành công' }]
+  const paidTx = srv.payments?.find((p) => p.status === 'success')
+  if (paidTx) history.push({ at: paidTx.createdAt, title: 'Đã thanh toán VietQR', description: paidTx.gatewayRef || undefined })
+  if (srv.confirmedAt) history.push({ at: srv.confirmedAt, title: 'Cửa hàng đã xác nhận' })
+  if (srv.completedAt) history.push({ at: srv.completedAt, title: 'Đã nhận hàng' })
+  if (srv.cancelledAt) history.push({ at: srv.cancelledAt, title: 'Đã hủy đơn', description: srv.cancelReason || undefined })
+
+  const mapped = {
+    id: srv.orderCode,
+    orderId: srv.id,
+    createdAt: srv.createdAt,
+    customer: { name: srv.receiverName, phone: normalizePhone(srv.receiverPhone) },
+    fulfillment: srv.fulfillment,
+    address: srv.addressText ?? undefined,
+    zoneId: srv.zoneId ?? undefined,
+    date: srv.slotDate,
+    slot: srv.slotLabel,
+    payMethod: srv.paymentMethod,
+    payment: srv.paymentStatus,
+    status: srv.status,
+    subtotal: srv.subtotal,
+    fee: srv.shippingFee,
+    discount: srv.discount,
+    total: srv.total,
+    promo: srv.couponCode ?? undefined,
+    note: srv.customerNote ?? undefined,
+    cancelReason: srv.cancelReason ?? undefined,
+    serverSynced: true,
+    lines: (srv.lines ?? []).map((it) => {
+      const mockProd = products.find((p) => p.sku === it.sku)
+      return {
+        productId: mockProd?.id ?? String(it.productId),
+        sku: it.sku,
+        productName: it.productName,
+        optionId: it.grams ? String(it.grams) : undefined,
+        optionLabel: it.optionLabel,
+        qty: it.qty,
+        prep: it.prepNote || undefined,
+        deal: it.dealPct ? { pct: it.dealPct } : undefined,
+        unitPrice: it.unitPrice,
+        lineTotal: it.lineTotal,
+        label: it.label,
+      }
+    }),
+    history,
+  }
+
+  ordersStore.set((s) => {
+    const exists = s.orders.some((o) => o.id === mapped.id)
+    return {
+      ...s,
+      orders: exists ? s.orders.map((o) => (o.id === mapped.id ? { ...o, ...mapped } : o)) : [mapped, ...s.orders],
+    }
+  })
 }

@@ -117,24 +117,18 @@ backofficeOrdersRouter.post(
 )
 
 // ---------- Router Storefront (/api/storefront/orders) ----------
+// Lưu ý: POST / và GET /:orderCode (PayOS) do storefront.routes.js xử lý;
+// router này phục vụ tra cứu danh sách đơn theo SĐT, tra cứu có xác minh SĐT (?phone=) và khách tự hủy đơn.
 export const storefrontOrdersRouter = Router()
-
-storefrontOrdersRouter.get('/checkout-meta', async (req, res) => {
-  res.json(await getCheckoutMeta())
-})
 
 storefrontOrdersRouter.get('/', async (req, res) => {
   const phone = req.query.phone ? String(req.query.phone) : ''
   res.json({ items: await listCustomerOrdersByPhone(phone) })
 })
 
-storefrontOrdersRouter.post('/', validate({ body: placeStorefrontOrderSchema }), async (req, res) => {
-  const created = await placeOrderInDb(req.valid.body, { channel: 'web' })
-  res.status(201).json(created)
-})
-
-storefrontOrdersRouter.get('/:code', validate({ params: orderCodeParamSchema }), async (req, res) => {
-  const phone = req.query.phone ? String(req.query.phone) : undefined
+storefrontOrdersRouter.get('/:code', validate({ params: orderCodeParamSchema }), async (req, res, next) => {
+  if (!req.query.phone) return next('router')
+  const phone = String(req.query.phone)
   res.json(await getOrderDetailByCode(req.valid.params.code, { verifyPhone: phone }))
 })
 

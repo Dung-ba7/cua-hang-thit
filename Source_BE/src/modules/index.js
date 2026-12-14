@@ -1,4 +1,4 @@
-// Danh sách module của API. Thêm module mới: tạo thư mục modules/<tên>/ rồi thêm một dòng vào đây.
+// Danh s?ch module c?a API. Th?m module m?i: t?o th? m?c modules/<t?n>/ r?i th?m m?t d?ng v?o ??y.
 import auth from './auth/auth.routes.js'
 import cart from './cart/cart.routes.js'
 import catalog from './catalog/catalog.routes.js'
@@ -7,6 +7,7 @@ import promotions from './promotions/promotions.routes.js'
 import reports from './reports/reports.routes.js'
 import shop from './shop/shop.routes.js'
 import storefront from './storefront/storefront.routes.js'
+import payments from './payments/payments.routes.js'
 
 export default [
   { path: '/auth', router: auth },
@@ -18,4 +19,5 @@ export default [
   { path: '/orders', router: backofficeOrdersRouter },
   { path: '/promotions', router: promotions },
   { path: '/reports', router: reports },
+  { path: '/payments', router: payments },
 ]

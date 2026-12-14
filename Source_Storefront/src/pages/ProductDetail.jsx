@@ -1,7 +1,7 @@
 // Chi tiết sản phẩm (/san-pham/:id) — nối trực tiếp Backend GET /api/shop/products/:id.
 // Chọn giá thường / giá tốt cận hạn, quy cách + sơ chế (hàng cắt), số lượng theo tồn kho SQL Server còn lại (trừ phần đã có trong giỏ).
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   PackageX, ChevronRight, Clock3, Truck, RotateCcw, Users, PiggyBank,
   ShoppingBag, Zap, Flame, AlertTriangle, RotateCw,
@@ -12,6 +12,7 @@ import {
 } from '@/components/ui'
 import { ProductCard, StorageTag } from '@/components/shop'
 import { useAvailability } from '@/lib/availability'
+import { useCustomer } from '@/lib/session'
 import { addToCart, useCart } from '@/lib/cart'
 import { money, weight, number, dayMonth, expiryLabel, stockText } from '@/lib/format'
 import {
@@ -114,8 +115,10 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
   const catalog = useShopCatalog()
   const av = useAvailability()
   const cart = useCart()
+  const me = useCustomer()
   const toast = useToast()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const activeStore = storeInfo ?? catalog.store
   const freeShipFrom = activeStore?.freeShipFrom ?? 500000
@@ -159,17 +162,25 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
   const unit = unitPrice(line)
   const baseUnit = p.type === 'combo' ? comboRetail(p) : unitPrice({ ...line, deal: undefined })
 
+  const requireLogin = (title) => {
+    if (me) return true
+    toast({ title, description: p.name })
+    navigate(`/dang-nhap?next=${encodeURIComponent(location.pathname + location.search)}`)
+    return false
+  }
   const put = () => {
     if (max <= 0) return false
     addToCart({ ...line, qty: q })
     return true
   }
   const onAdd = () => {
+    if (!requireLogin('Vui lòng đăng nhập để thêm vào giỏ hàng')) return
     if (!put()) return
     toast({ title: deal ? 'Đã thêm hàng giá tốt vào giỏ' : 'Đã thêm vào giỏ', description: `${lineLabel(line)} ×${q}` })
     setQty(1)
   }
   const onBuyNow = () => {
+    if (!requireLogin('Vui lòng đăng nhập để đặt hàng')) return
     if (put()) navigate('/gio-hang')
   }
 
