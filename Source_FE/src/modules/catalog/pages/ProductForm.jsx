@@ -1,22 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { BadgePercent, Calculator, CalendarClock, ImagePlus, Lock, PackageSearch, Plus, Save, Shapes, Trash2, X } from 'lucide-react'
+import { BadgePercent, Calculator, ImagePlus, Lock, PackageSearch, Plus, Save, Shapes, Trash2, X } from 'lucide-react'
 import {
   Alert, Badge, Button, Can, Card, CardHeader, EmptyState, Field, IconButton, Input, KeyValue, Money, PageHeader, ProductThumb, Select,
-  StatusBadge, StorageTag, Switch, Table, Tabs, Textarea, unitLabel, useToast,
+  StatusBadge, StorageTag, Switch, Tabs, Textarea, unitLabel, useToast,
 } from '@/components/ui'
-import { date, dateTime, diffPct, money, number, pct, weight } from '@/lib/format'
+import { diffPct, money, number, pct, weight } from '@/lib/format'
 import { saveProductEmoji } from '@/lib/look'
 import { useSession } from '@/lib/session'
 import { useLoad } from '@/lib/useLoad'
-import { dealPrice, productOf } from '@/mocks/data'
 import { storageTypesApi } from '@/modules/inventory/api'
 import { expiryText, formatStock, STOCK_LEVEL, stockLevel } from '@/modules/inventory/store'
 import { categoriesApi, productsApi } from '../api'
 import {
-  minOptionPrice, optionLabel, optionPrice, PACK_UNITS, PREP_SUGGESTIONS, priceHistoryOf, PRODUCT_STATUS, PRODUCT_TYPES, UNIT_SHORT,
+  minOptionPrice, optionLabel, optionPrice, PACK_UNITS, PREP_SUGGESTIONS, PRODUCT_STATUS, PRODUCT_TYPES, UNIT_SHORT,
 } from '../mocks'
 
 const EMOJIS = ['🥩', '🥓', '🍖', '🍗', '🐓', '🫀', '🧊', '🍲', '🍱', '🧂', '🔥']
@@ -68,6 +66,7 @@ const CLEARANCE_MODES = [
   { id: 'none', label: 'Không giảm' },
 ]
 const MAX_TIERS = 2
+const dealPrice = (price, discountPct) => Math.round((price * (100 - discountPct)) / 100 / 1000) * 1000
 const clearanceFrom = (rule) =>
   rule?.mode === 'custom' ? { mode: 'custom', tiers: rule.tiers.map((t) => ({ ...t })) } : { mode: rule?.mode === 'none' ? 'none' : 'store', tiers: [] }
 
@@ -102,7 +101,7 @@ export default function ProductForm() {
   const isNew = !id
   const navigate = useNavigate()
   // Link cũ từ dữ liệu mẫu ở trang khác (p01…) → tra theo SKU
-  const key = isNew ? null : /^\d+$/.test(id) ? id : (productOf(id)?.sku ?? id)
+  const key = isNew ? null : id
   const prod = useLoad(() => (key ? productsApi.get(key) : Promise.resolve(null)), [key])
   const all = useLoad(() => productsApi.list(), [])
   const cats = useLoad(() => categoriesApi.list(), [])
@@ -154,7 +153,6 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
   const [form, setForm] = useState(() => (loaded ? fromProduct(loaded) : { ...blankForm, storage: defaultStorage ? String(defaultStorage.id) : '' }))
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  const history = useMemo(() => priceHistoryOf(loaded), [loaded])
   const [dirty, setDirty] = useState(false)
   const patch = (p) => {
     setForm((f) => ({ ...f, ...p }))
@@ -326,7 +324,7 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
             </fieldset>
           ),
         },
-        ...(isNew ? [] : [{ id: 'history', label: 'Lịch sử giá', count: history.length || undefined, content: <HistoryTab history={history} unit={form.unit} /> }]),
+        ...(isNew ? [] : [{ id: 'history', label: 'Lịch sử giá', content: <HistoryTab /> }]),
       ]
     : []
 
@@ -1084,80 +1082,11 @@ function ComboTab({ form, set, patch, errors, lock, products, validComponents, c
 }
 
 /* ---------------- Tab: Lịch sử giá ---------------- */
-function HistoryTab({ history, unit }) {
-  const chart = useMemo(
-    () =>
-      [...history]
-        .filter((h) => h.scope === 'Mọi kênh' || h.scope === 'Website')
-        .sort((a, b) => a.at.localeCompare(b.at))
-        .map((h) => ({ d: date(h.at).slice(0, 5), price: h.newPrice })),
-    [history],
-  )
-  if (!history.length) return <EmptyState icon={CalendarClock} title="Chưa có lịch sử giá" description="Lịch sử sẽ được ghi lại mỗi khi giá bán thay đổi." />
+function HistoryTab() {
   return (
-    <div className="space-y-5">
-      <Alert tone="info">Lịch sử giá đang là dữ liệu mẫu — hệ thống chưa lưu lịch sử đổi giá.</Alert>
-      {chart.length > 1 && (
-        <div className="h-48 -ml-3">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chart}>
-              <CartesianGrid stroke="#E7E5E4" vertical={false} />
-              <XAxis dataKey="d" tick={{ fontSize: 11, fill: '#57534E' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: '#57534E' }} axisLine={false} tickLine={false} width={70} tickFormatter={(v) => number(v / 1000) + 'k'} domain={['dataMin - 5000', 'dataMax + 5000']} />
-              <Tooltip formatter={(v) => [money(v), 'Giá bán']} />
-              <Line type="stepAfter" dataKey="price" stroke="#B42318" strokeWidth={2} dot={{ r: 3 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      )}
-      <Table
-        dense
-        rows={history}
-        columns={[
-          {
-            key: 'at',
-            header: 'Thời điểm áp dụng',
-            render: (h) => (
-              <div className="whitespace-nowrap">
-                <span className="num text-xs">{dateTime(h.at)}</span>
-                {h.scheduled && (
-                  <Badge tone="info" className="ml-2">
-                    Sắp áp dụng
-                  </Badge>
-                )}
-              </div>
-            ),
-          },
-          { key: 'scope', header: 'Phạm vi', render: (h) => <span className="text-xs text-ink-muted">{h.scope}</span> },
-          {
-            key: 'change',
-            header: `Giá ${unitLabel(unit)}`,
-            align: 'right',
-            render: (h) => (
-              <span className="whitespace-nowrap">
-                {h.oldPrice != null && (
-                  <>
-                    <Money value={h.oldPrice} muted /> →{' '}
-                  </>
-                )}
-                <Money value={h.newPrice} strong />
-              </span>
-            ),
-          },
-          {
-            key: 'pct',
-            header: '±',
-            align: 'right',
-            render: (h) => {
-              if (h.oldPrice == null) return <span className="text-xs text-ink-subtle">Mới</span>
-              const d = diffPct(h.oldPrice, h.newPrice)
-              return <span className={clsx('num text-xs font-medium', d > 0 ? 'text-warning' : 'text-fresh')}>{pct(d)}</span>
-            },
-          },
-          { key: 'by', header: 'Người sửa', render: (h) => <span className="whitespace-nowrap">{h.by}</span> },
-          { key: 'reason', header: 'Lý do', render: (h) => <span className="text-xs text-ink-muted">{h.reason}</span> },
-        ]}
-      />
-    </div>
+    <EmptyState
+      title="Xem lịch sử tại bảng giá"
+      description="Giá bán hiện được quản lý và lưu vết theo từng bảng giá. Mở trang Bảng giá để xem và điều chỉnh."
+    />
   )
 }

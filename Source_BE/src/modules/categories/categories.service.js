@@ -8,6 +8,7 @@ const toDto = (r) => ({
   code: r.CategoryCode,
   parentId: r.ParentId,
   name: r.CategoryName,
+  imageUrl: r.ImageUrl,
   sortOrder: r.SortOrder,
   active: r.IsActive,
   ownCount: r.OwnCount, // sản phẩm gán thẳng vào danh mục
@@ -25,7 +26,6 @@ export async function listCategories() {
     return [{ ...r, productCount: r.ownCount + kids.reduce((s, k) => s + k.ownCount, 0) }, ...kids.map((k) => ({ ...k, productCount: k.ownCount }))]
   })
 }
-
 async function findRow(id, trx = knex) {
   const row = await trx('Categories').where({ CategoryId: id }).first()
   if (!row) throw new HttpError(404, 'Không tìm thấy danh mục')
@@ -57,13 +57,19 @@ const nextSort = async (parentId, trx) => {
   return ((await q.first()).m ?? 0) + 1
 }
 
-export async function createCategory({ name, parentId }) {
+export async function createCategory({ name, parentId, imageUrl }) {
   const id = await knex.transaction(async (trx) => {
     await checkParent(parentId, trx)
     await checkNameFree(name, parentId, null, trx)
     const taken = new Set((await trx('Categories').pluck('CategoryCode')).map((c) => c.toLowerCase()))
     const [row] = await trx('Categories')
-      .insert({ ParentId: parentId ?? null, CategoryCode: uniqueCode(slugOf(name), taken), CategoryName: name, SortOrder: await nextSort(parentId, trx) })
+      .insert({
+        ParentId: parentId ?? null,
+        CategoryCode: uniqueCode(slugOf(name), taken),
+        CategoryName: name,
+        ImageUrl: imageUrl ?? null,
+        SortOrder: await nextSort(parentId, trx),
+      })
       // bảng có trigger: OUTPUT phải đi qua bảng tạm
       .returning('CategoryId', { includeTriggerModifications: true })
     return row.CategoryId
@@ -87,6 +93,7 @@ export async function updateCategory(id, body) {
     }
     if (body.name !== undefined || parentChanged) await checkNameFree(body.name ?? row.CategoryName, parentId, id, trx)
     if (body.name !== undefined) patch.CategoryName = body.name
+    if (body.imageUrl !== undefined) patch.ImageUrl = body.imageUrl
     if (body.active !== undefined) patch.IsActive = body.active
     if (Object.keys(patch).length) await trx('Categories').where({ CategoryId: id }).update(patch)
   })

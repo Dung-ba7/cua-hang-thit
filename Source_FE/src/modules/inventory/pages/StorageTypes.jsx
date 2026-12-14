@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Ban, Info, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, IconButton, PageHeader, StorageTag, Table, useToast } from '@/components/ui'
+import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, IconButton, PageHeader, StorageTag, Table, useToast } from '@/components/ui'
 import { number } from '@/lib/format'
+import { saveStorageLook } from '@/lib/look'
 import { useSession } from '@/lib/session'
+import { useLoad } from '@/lib/useLoad'
+import { storageTypesApi } from '../api'
 import StorageTypeModal from '../components/StorageTypeModal'
-import { deleteStorageType, productsUsing, saveStorageType, useStorageTypes } from '../store'
 
 /** "còn ≤1 ngày −25% · còn 0 ngày −40%" hoặc "Không giảm" */
 const tierSummary = (tiers) =>
@@ -21,22 +23,37 @@ export default function StorageTypes() {
   const toast = useToast()
   const { can } = useSession()
   const canEdit = can('catalog.config')
-  const types = useStorageTypes()
+  const { data, error, loading, reload } = useLoad(() => storageTypesApi.list(), [])
+  const types = data ?? []
   const [modal, setModal] = useState(null) // { type: object | null }
   const [toDelete, setToDelete] = useState(null)
 
-  const onSave = (type) => {
-    saveStorageType(type)
-    setModal(null)
-    toast(SAVED_TOAST)
+  const fail = (e) => toast(e.message, 'danger')
+
+  const onSave = async (type) => {
+    const body = { name: type.name, temp: type.temp, shelfLifeDays: type.shelfLifeDays, guide: type.guide, tiers: type.tiers, active: type.active }
+    try {
+      const saved = modal.type ? await storageTypesApi.update(modal.type.id, body) : await storageTypesApi.create(body)
+      saveStorageLook(saved.code, { icon: type.icon, tone: type.tone })
+      setModal(null)
+      toast(SAVED_TOAST)
+      reload()
+    } catch (e) {
+      fail(e)
+    }
   }
-  const toggleActive = (t) => {
-    saveStorageType({ ...t, active: !t.active })
-    toast(
-      t.active
-        ? `Đã ngừng dùng “${t.name}” — không chọn được cho sản phẩm mới, sản phẩm đang dùng giữ nguyên`
-        : `Đã dùng lại “${t.name}”`,
-    )
+  const toggleActive = async (t) => {
+    try {
+      await storageTypesApi.update(t.id, { active: !t.active })
+      toast(
+        t.active
+          ? `Đã ngừng dùng “${t.name}” — không chọn được cho sản phẩm mới, sản phẩm đang dùng giữ nguyên`
+          : `Đã dùng lại “${t.name}”`,
+      )
+      reload()
+    } catch (e) {
+      fail(e)
+    }
   }
 
   const columns = [
@@ -62,14 +79,11 @@ export default function StorageTypes() {
       key: 'products',
       header: 'Sản phẩm đang dùng',
       align: 'right',
-      render: (t) => {
-        const list = productsUsing(t.id)
-        return (
-          <span className="num cursor-default" title={list.length ? list.map((p) => p.name).join(', ') : 'Chưa có sản phẩm nào'}>
-            {list.length}
-          </span>
-        )
-      },
+      render: (t) => (
+        <span className="num cursor-default" title={t.products.length ? t.products.join(', ') : 'Chưa có sản phẩm nào'}>
+          {t.productCount}
+        </span>
+      ),
     },
     {
       key: 'active',
@@ -83,7 +97,7 @@ export default function StorageTypes() {
             header: '',
             align: 'right',
             render: (t) => {
-              const used = productsUsing(t.id).length
+              const used = t.productCount
               return (
                 <div className="flex justify-end gap-0.5">
                   <IconButton size="sm" icon={Pencil} label="Sửa" onClick={() => setModal({ type: t })} />
@@ -126,7 +140,16 @@ export default function StorageTypes() {
 
       <div className="grid gap-6 xl:grid-cols-[1fr_320px] items-start">
         <Card padded={false}>
-          <Table columns={columns} rows={types} rowClassName={(t) => (t.active ? undefined : 'opacity-60')} />
+          {error ? (
+            <EmptyState title="Không tải được kiểu bảo quản" description={error.message} action={<Button size="sm" variant="secondary" onClick={reload}>Thử lại</Button>} />
+          ) : (
+            <Table
+              columns={columns}
+              rows={types}
+              rowClassName={(t) => (t.active ? undefined : 'opacity-60')}
+              empty={<EmptyState title={loading ? 'Đang tải…' : 'Chưa có kiểu bảo quản'} />}
+            />
+          )}
         </Card>
 
         <Card>
@@ -140,6 +163,7 @@ export default function StorageTypes() {
             <li>Set lẩu / combo không dùng hàng giá tốt, chỉ lấy hàng giá thường.</li>
             <li>Thay đổi áp dụng ngay: tình trạng giá tốt ở trang Tồn kho được tính lại theo quy tắc mới.</li>
             <li>Kiểu đang có sản phẩm dùng chỉ ngừng dùng được (không chọn cho sản phẩm mới), không xóa được.</li>
+            <li>Biểu tượng và màu nhãn hiện chỉ lưu trên trình duyệt này — hệ thống chưa lưu.</li>
           </ul>
         </Card>
       </div>
@@ -152,9 +176,14 @@ export default function StorageTypes() {
         title="Xóa kiểu bảo quản?"
         description={toDelete ? `Kiểu bảo quản “${toDelete.name}” sẽ bị xóa. Thao tác này không thể hoàn tác.` : ''}
         confirmLabel="Xóa"
-        onConfirm={() => {
-          deleteStorageType(toDelete.id)
-          toast(`Đã xóa kiểu bảo quản “${toDelete.name}”`)
+        onConfirm={async () => {
+          try {
+            await storageTypesApi.remove(toDelete.id)
+            toast(`Đã xóa kiểu bảo quản “${toDelete.name}”`)
+            reload()
+          } catch (e) {
+            fail(e)
+          }
           setToDelete(null)
         }}
       />

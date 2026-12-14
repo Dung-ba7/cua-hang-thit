@@ -11,7 +11,8 @@
     "seed:minio": "node scripts/seed-category-images.js",
     "seed:minio:products": "node scripts/seed-product-images.js",
     "seed:minio:retail": "node scripts/seed-retail-images.js",
-    "migrate:clearance": "node scripts/apply-clearance-policy.js"
+    "migrate:clearance": "node scripts/apply-clearance-policy.js",
+    "migrate:admin-catalog": "node scripts/apply-admin-catalog.js"
   },
   "engines": {
     "node": ">=20"

@@ -7,8 +7,8 @@ import { PACK_UNITS } from './products.schema.js'
 
 export const canSeeCost = (user) => user?.role === 'owner'
 
-const baseQuery = () =>
-  knex('Products as p')
+const baseQuery = (db = knex) =>
+  db('Products as p')
     .join('Categories as c', 'c.CategoryId', 'p.CategoryId')
     .join('StorageTypes as s', 's.StorageTypeId', 'p.StorageTypeId')
     .leftJoin('vw_ProductAvailability as a', 'a.ProductId', 'p.ProductId')
@@ -43,17 +43,32 @@ function toDto(r, { options = [], components = [] }, showCost) {
   }
 }
 
-async function withChildren(rows, showCost) {
+async function withChildren(rows, showCost, db = knex) {
   const ids = rows.map((r) => r.ProductId)
   if (!ids.length) return []
   const [options, components] = await Promise.all([
-    knex('ProductOptions').whereIn('ProductId', ids).orderBy('Grams'),
-    knex('ComboComponents').whereIn('ComboId', ids).select('ComboId', 'ComponentId', 'Grams', 'Qty'),
+    db('ProductOptions').whereIn('ProductId', ids).orderBy('Grams'),
+    db('ComboComponents').whereIn('ComboId', ids).select('ComboId', 'ComponentId', 'Grams', 'Qty'),
   ])
+  const optionsByProduct = new Map()
+  const componentsByCombo = new Map()
+  for (const option of options) {
+    const list = optionsByProduct.get(option.ProductId) ?? []
+    list.push(option)
+    optionsByProduct.set(option.ProductId, list)
+  }
+  for (const component of components) {
+    const list = componentsByCombo.get(component.ComboId) ?? []
+    list.push(component)
+    componentsByCombo.set(component.ComboId, list)
+  }
   return rows.map((r) =>
     toDto(
       r,
-      { options: options.filter((o) => o.ProductId === r.ProductId), components: components.filter((c) => c.ComboId === r.ProductId) },
+      {
+        options: optionsByProduct.get(r.ProductId) ?? [],
+        components: componentsByCombo.get(r.ProductId) ?? [],
+      },
       showCost,
     ),
   )
@@ -70,10 +85,11 @@ export async function listProducts(filters, user) {
 }
 
 /** key = mã số sản phẩm hoặc SKU */
-async function findRow(key, trx = knex) {
+async function findRow(key, trx = knex, { lock = false } = {}) {
   const q = trx('Products')
   if (/^\d+$/.test(String(key))) q.where({ ProductId: Number(key) })
   else q.where({ Sku: String(key).toUpperCase() })
+  if (lock) q.forUpdate()
   const row = await q.first()
   if (!row) throw new HttpError(404, 'Không tìm thấy sản phẩm')
   return row
@@ -131,7 +147,6 @@ async function checkComponents(comboId, components, trx) {
     return { ComponentId: c.productId, Grams: cut ? c.grams : null, Qty: cut ? null : c.qty }
   })
 }
-
 /** Danh mục / kiểu bảo quản phải tồn tại; chọn mới thì phải đang dùng */
 async function checkRefs(d, current, trx) {
   const cat = await trx('Categories').where({ CategoryId: d.categoryId }).first()
@@ -228,10 +243,11 @@ async function syncOptions(trx, productId, options) {
 }
 
 export async function updateProduct(key, body, user) {
-  const row = await findRow(key)
-  const id = row.ProductId
+  let id
   await knex.transaction(async (trx) => {
-    const current = (await withChildren(await baseQuery().where('p.ProductId', id), true))[0]
+    const row = await findRow(key, trx, { lock: true })
+    id = row.ProductId
+    const current = (await withChildren(await baseQuery(trx).where('p.ProductId', id), true, trx))[0]
     const merged = { ...current, ...body }
     // quy cách đã tắt vẫn tính khi kiểm tra trùng trọng lượng
     checkShape(row.ProductType, merged)
@@ -250,6 +266,10 @@ export async function updateProduct(key, body, user) {
 }
 
 export async function setStatus(ids, status) {
-  const n = await knex('Products').whereIn('ProductId', ids).update({ Status: status })
-  return { updated: n }
+  return knex.transaction(async (trx) => {
+    const rows = await trx('Products').whereIn('ProductId', ids).select('ProductId').forUpdate()
+    if (rows.length !== new Set(ids).size) throw new HttpError(404, 'Có sản phẩm không tồn tại')
+    const updated = await trx('Products').whereIn('ProductId', ids).update({ Status: status })
+    return { updated }
+  })
 }

@@ -30,6 +30,19 @@ const STATE = {
   out: { label: 'Tạm hết', tone: 'neutral' },
 }
 
+const showStockLimitToast = (toast, product, maxWithoutCart, dealPct) => {
+  const unavailable = maxWithoutCart <= 0
+  toast({
+    title: unavailable
+      ? dealPct
+        ? 'Suất giá tốt hiện đã hết'
+        : 'Sản phẩm hiện không còn đủ số lượng'
+      : 'Giỏ hàng đã có toàn bộ số lượng còn bán',
+    description: `${product.name}${dealPct ? ` −${dealPct}%` : ''}`,
+    tone: 'danger',
+  })
+}
+
 /** Thẻ sản phẩm (giá thường). Hàng sơ chế sẵn / combo thêm nhanh; hàng cắt mở trang chi tiết để chọn quy cách. */
 export function ProductCard({ product: p }) {
   const av = useAvailability()
@@ -40,7 +53,9 @@ export function ProductCard({ product: p }) {
   const location = useLocation()
   const paused = p.status === 'paused'
   const state = paused ? 'out' : av.stockState(p)
-  const canAdd = !paused && p.type !== 'cut' && av.maxQty({ productId: p.id, qty: 1 }, cart) > 0
+  const line = { productId: p.id, qty: 1 }
+  const maxWithoutCart = av.maxQty(line, [])
+  const canAdd = !paused && p.type !== 'cut' && av.maxQty(line, cart) > 0
   const deals = paused ? [] : (p.deals ?? av.dealsOf(p.id))
   const ProductLink = paused ? 'div' : Link
   const linkProps = paused ? {} : { to: `/san-pham/${p.id}` }
@@ -52,8 +67,8 @@ export function ProductCard({ product: p }) {
       navigate(`/dang-nhap?next=${encodeURIComponent(location.pathname + location.search)}`)
       return
     }
-    if (!canAdd) return toast({ title: 'Giỏ đã có tối đa số lượng còn lại', description: p.name, tone: 'danger' })
-    addToCart({ productId: p.id, qty: 1 })
+    if (!canAdd) return showStockLimitToast(toast, p, maxWithoutCart)
+    addToCart(line)
     toast({ title: 'Đã thêm vào giỏ', description: p.name })
   }
   return (
@@ -102,7 +117,9 @@ export function DealCard({ deal: d }) {
   const navigate = useNavigate()
   const location = useLocation()
   if (!p) return null
-  const canAdd = av.maxQty({ productId: p.id, qty: 1, deal: { pct: d.pct, expiry: d.expiry } }, cart) > 0
+  const line = { productId: p.id, qty: 1, deal: { pct: d.pct, expiry: d.expiry } }
+  const maxWithoutCart = av.maxQty(line, [])
+  const canAdd = av.maxQty(line, cart) > 0
   const base = fromPrice(p)
   const add = () => {
     if (!me) {
@@ -110,8 +127,8 @@ export function DealCard({ deal: d }) {
       navigate(`/dang-nhap?next=${encodeURIComponent(location.pathname + location.search)}`)
       return
     }
-    if (!canAdd) return toast({ title: 'Giỏ đã có tối đa số lượng còn lại', description: `${p.name} −${d.pct}%`, tone: 'danger' })
-    addToCart({ productId: p.id, qty: 1, deal: { pct: d.pct, expiry: d.expiry } })
+    if (!canAdd) return showStockLimitToast(toast, p, maxWithoutCart, d.pct)
+    addToCart(line)
     toast({ title: 'Đã thêm hàng giá tốt vào giỏ', description: `${p.name} −${d.pct}%` })
   }
   return (

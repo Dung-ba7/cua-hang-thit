@@ -1,82 +1,102 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, FolderPlus, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, FolderPlus, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
-  Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, FilterBar, IconButton, Input, MaterialIcon, Modal, PageHeader, ProductThumb,
+  Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, FilterBar, IconButton, Input, Modal, PageHeader, ProductThumb,
   Select, StatusBadge, useToast,
 } from '@/components/ui'
+import { saveCategoryIcon } from '@/lib/look'
 import { useSession } from '@/lib/session'
-import { products } from '@/mocks/data'
-import { initialCategoryTree, PRODUCT_STATUS, productCountOf, subCategoryOf } from '../mocks'
+import { useLoad } from '@/lib/useLoad'
+import { categoriesApi, productsApi, toCategory } from '../api'
+import { PRODUCT_STATUS } from '../mocks'
 import { ProductPrice } from '../components/ProductBits'
 
-// Tên icon Google Material Symbols dùng cho biểu tượng danh mục
-const ICONS = ['kebab_dining', 'outdoor_grill', 'rice_bowl', 'cardiology', 'content_cut', 'grocery', 'egg', 'set_meal', 'soup_kitchen', 'inventory_2']
+const ICONS = ['🐖', '🐄', '🐔', '🫀', '🔪', '🧂', '🦆', '🐟', '🍲', '📦']
 
 export default function Categories() {
   const toast = useToast()
   const { can } = useSession()
   const canEdit = can('catalog.config')
-  const [tree, setTree] = useState(initialCategoryTree)
-  const [expanded, setExpanded] = useState(() => tree.filter((c) => !c.parent).map((c) => c.id))
-  const [selectedId, setSelectedId] = useState('heo')
+  const cats = useLoad(() => categoriesApi.list(), [])
+  const prods = useLoad(() => productsApi.list(), [])
+  const tree = useMemo(() => cats.data ?? [], [cats.data])
+  const products = prods.data ?? []
+  const [collapsed, setCollapsed] = useState([])
+  const [pickedId, setSelectedId] = useState(null)
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState(null) // { mode:'add'|'edit', data }
   const [toDelete, setToDelete] = useState(null)
 
-  const roots = tree.filter((c) => !c.parent).sort((a, b) => a.order - b.order)
-  const childrenOf = (id) => tree.filter((c) => c.parent === id).sort((a, b) => a.order - b.order)
-  const count = (id) => productCountOf(id, tree)
+  const roots = tree.filter((c) => !c.parentId)
+  const childrenOf = (id) => tree.filter((c) => c.parentId === id)
   const q = search.trim().toLowerCase()
   const match = (c) => !q || c.name.toLowerCase().includes(q) || childrenOf(c.id).some((x) => x.name.toLowerCase().includes(q))
   const visibleRoots = roots.filter(match)
-
+  const selectedId = pickedId ?? roots[0]?.id
   const selected = tree.find((c) => c.id === selectedId)
-  const selectedProducts = useMemo(() => {
-    if (!selected) return []
-    return selected.parent ? products.filter((p) => subCategoryOf(p.id) === selected.id) : products.filter((p) => p.category === selected.id)
-  }, [selected])
+  const selectedProducts = !selected ? [] : selected.parentId ? products.filter((p) => p.categoryId === selected.id) : products.filter((p) => p.rootCategoryId === selected.id)
 
-  const toggle = (id) => setExpanded((e) => (e.includes(id) ? e.filter((x) => x !== id) : [...e, id]))
-  const patch = (id, p) => setTree((t) => t.map((c) => (c.id === id ? { ...c, ...p } : c)))
-  const move = (c, dir) => {
-    const siblings = tree.filter((x) => x.parent === c.parent).sort((a, b) => a.order - b.order)
-    const i = siblings.findIndex((x) => x.id === c.id)
-    const other = siblings[i + dir]
-    if (!other) return
-    setTree((t) => t.map((x) => (x.id === c.id ? { ...x, order: other.order } : x.id === other.id ? { ...x, order: c.order } : x)))
+  const fail = (e) => toast(e.message, 'danger')
+  const refresh = () => {
+    cats.reload()
+    prods.reload()
+  }
+  const toggle = (id) => setCollapsed((e) => (e.includes(id) ? e.filter((x) => x !== id) : [...e, id]))
+  const move = async (c, dir) => {
+    try {
+      const list = await categoriesApi.move(c.id, dir)
+      cats.setData(list.map(toCategory))
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const toggleActive = async (c) => {
+    try {
+      await categoriesApi.update(c.id, { active: !c.active })
+      toast(c.active ? `Đã ẩn “${c.name}” — khách không thấy danh mục này trên website` : `Đã hiện lại “${c.name}”`)
+      cats.reload()
+    } catch (e) {
+      fail(e)
+    }
   }
 
   const askDelete = (c) => {
-    if (count(c.id) > 0) return toast(`“${c.name}” còn ${count(c.id)} sản phẩm — chuyển sản phẩm sang danh mục khác trước khi xóa`, 'danger')
+    if (c.productCount > 0) return toast(`“${c.name}” còn ${c.productCount} sản phẩm — chuyển sản phẩm sang danh mục khác trước khi xóa`, 'danger')
     if (childrenOf(c.id).length) return toast(`“${c.name}” còn danh mục con — xóa danh mục con trước`, 'danger')
     setToDelete(c)
   }
 
-  const saveModal = (data) => {
-    if (modal.mode === 'add') {
-      const id = `cat-${Date.now()}`
-      const siblings = tree.filter((x) => x.parent === (data.parent || null))
-      setTree((t) => [...t, { ...data, id, parent: data.parent || null, order: siblings.length + 1 }])
-      if (data.parent) setExpanded((e) => [...new Set([...e, data.parent])])
-      setSelectedId(id)
-      toast(`Đã thêm danh mục “${data.name}”`)
-    } else {
-      patch(modal.data.id, { ...data, parent: data.parent || null })
-      toast('Đã cập nhật danh mục')
+  const saveModal = async (data) => {
+    const body = { name: data.name, parentId: data.parent ? Number(data.parent) : null }
+    try {
+      const saved = modal.mode === 'add' ? await categoriesApi.create(body) : await categoriesApi.update(modal.data.id, body)
+      if (data.icon) saveCategoryIcon(saved.code, data.icon)
+      if (modal.mode === 'add') {
+        setSelectedId(saved.id)
+        toast(`Đã thêm danh mục “${data.name}”`)
+      } else toast('Đã cập nhật danh mục')
+      setModal(null)
+      cats.reload()
+    } catch (e) {
+      fail(e)
     }
-    setModal(null)
   }
 
-  const renderRow = (c, depth) => {
+  const renderRow = (c, depth, siblings) => {
     const kids = childrenOf(c.id)
-    const open = expanded.includes(c.id)
+    const open = !collapsed.includes(c.id)
+    const i = siblings.indexOf(c)
     return (
       <Fragment key={c.id}>
         <div
           onClick={() => setSelectedId(c.id)}
-          className={clsx('group grid grid-cols-[1fr_90px_120px] items-center gap-3 px-4 py-2.5 border-b border-line cursor-pointer', selectedId === c.id ? 'bg-primary-soft/50' : 'hover:bg-surface-muted')}
+          className={clsx(
+            'group grid grid-cols-[1fr_90px_150px] items-center gap-3 px-4 py-2.5 border-b border-line cursor-pointer',
+            selectedId === c.id ? 'bg-primary-soft/50' : 'hover:bg-surface-muted',
+            !c.active && 'opacity-60',
+          )}
         >
           <div className="flex items-center gap-2 min-w-0" style={{ paddingLeft: depth * 28 }}>
             {kids.length ? (
@@ -94,16 +114,18 @@ export default function Categories() {
             ) : (
               <span className="size-6 inline-flex items-center justify-center text-line">{depth ? '└' : ''}</span>
             )}
-            {c.icon ? <MaterialIcon name={c.icon} className="size-5 text-ink-muted" /> : <Layers className="size-4 text-ink-subtle" />}
+            {c.icon ? <span className="text-lg">{c.icon}</span> : <Layers className="size-4 text-ink-subtle" />}
             <span className={clsx('truncate', depth ? 'text-ink' : 'font-medium text-ink')}>{c.name}</span>
             {kids.length > 0 && <span className="text-xs text-ink-subtle">· {kids.length} nhóm con</span>}
+            {!c.active && <Badge dot={false}>Đang ẩn</Badge>}
           </div>
-          <span className="num text-right">{count(c.id)}</span>
+          <span className="num text-right">{c.productCount}</span>
           {canEdit ? (
             <div className="flex justify-end gap-0.5 opacity-60 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
-              <IconButton size="sm" icon={ArrowUp} label="Lên" onClick={() => move(c, -1)} />
-              <IconButton size="sm" icon={ArrowDown} label="Xuống" onClick={() => move(c, 1)} />
-              {!depth && <IconButton size="sm" icon={FolderPlus} label="Thêm danh mục con" onClick={() => setModal({ mode: 'add', data: { name: '', icon: '', parent: c.id } })} />}
+              <IconButton size="sm" icon={ArrowUp} label="Lên" disabled={i === 0} onClick={() => move(c, 'up')} />
+              <IconButton size="sm" icon={ArrowDown} label="Xuống" disabled={i === siblings.length - 1} onClick={() => move(c, 'down')} />
+              {!depth && <IconButton size="sm" icon={FolderPlus} label="Thêm danh mục con" onClick={() => setModal({ mode: 'add', data: { name: '', icon: '', parent: String(c.id) } })} />}
+              <IconButton size="sm" icon={c.active ? EyeOff : Eye} label={c.active ? 'Ẩn danh mục' : 'Hiện lại'} onClick={() => toggleActive(c)} />
               <IconButton size="sm" icon={Pencil} label="Sửa" onClick={() => setModal({ mode: 'edit', data: c })} />
               <IconButton size="sm" icon={Trash2} label="Xóa" onClick={() => askDelete(c)} />
             </div>
@@ -111,7 +133,7 @@ export default function Categories() {
             <span className="text-right text-xs text-ink-subtle">—</span>
           )}
         </div>
-        {open && kids.map((k) => renderRow(k, depth + 1))}
+        {open && kids.map((k) => renderRow(k, depth + 1, kids))}
       </Fragment>
     )
   }
@@ -124,7 +146,7 @@ export default function Categories() {
         breadcrumbs={[{ label: 'Sản phẩm', to: '/app/products' }, { label: 'Danh mục' }]}
         actions={
           canEdit && (
-            <Button icon={Plus} onClick={() => setModal({ mode: 'add', data: { name: '', icon: 'inventory_2', parent: '' } })}>
+            <Button icon={Plus} onClick={() => setModal({ mode: 'add', data: { name: '', icon: '📦', parent: '' } })}>
               Thêm danh mục
             </Button>
           )
@@ -138,15 +160,19 @@ export default function Categories() {
       <div className="grid gap-6 lg:grid-cols-3 items-start">
         <Card padded={false} className="lg:col-span-2">
           <FilterBar search={search} onSearch={setSearch} placeholder="Tìm danh mục…" actions={<span className="text-xs text-ink-muted">{roots.length} danh mục gốc · {tree.length - roots.length} danh mục con</span>} />
-          <div className="grid grid-cols-[1fr_90px_120px] gap-3 px-4 py-2.5 bg-surface-muted border-b border-line text-xs font-medium text-ink-muted">
+          <div className="grid grid-cols-[1fr_90px_150px] gap-3 px-4 py-2.5 bg-surface-muted border-b border-line text-xs font-medium text-ink-muted">
             <span>Tên danh mục</span>
             <span className="text-right">Sản phẩm</span>
             <span className="text-right">Thao tác</span>
           </div>
-          {visibleRoots.length === 0 ? (
-            <EmptyState icon={Layers} title="Không tìm thấy danh mục" description={`Không có danh mục nào khớp “${search}”.`} />
+          {cats.error ? (
+            <EmptyState icon={Layers} title="Không tải được danh mục" description={cats.error.message} action={<Button size="sm" variant="secondary" onClick={refresh}>Thử lại</Button>} />
+          ) : cats.loading && !cats.data ? (
+            <EmptyState icon={Layers} title="Đang tải…" />
+          ) : visibleRoots.length === 0 ? (
+            <EmptyState icon={Layers} title="Không tìm thấy danh mục" description={search ? `Không có danh mục nào khớp “${search}”.` : 'Chưa có danh mục.'} />
           ) : (
-            visibleRoots.map((c) => renderRow(c, 0))
+            visibleRoots.map((c) => renderRow(c, 0, roots))
           )}
         </Card>
 
@@ -156,18 +182,20 @@ export default function Categories() {
               <CardHeader
                 title={
                   <span className="flex items-center gap-2">
-                    {selected.icon && <MaterialIcon name={selected.icon} className="size-6 text-primary" />}
+                    {selected.icon && <span className="text-xl">{selected.icon}</span>}
                     {selected.name}
                   </span>
                 }
-                subtitle={selected.parent ? `Thuộc: ${tree.find((x) => x.id === selected.parent)?.name}` : 'Danh mục gốc'}
+                subtitle={selected.parentId ? `Thuộc: ${tree.find((x) => x.id === selected.parentId)?.name}` : 'Danh mục gốc'}
                 actions={canEdit && <IconButton size="sm" icon={Pencil} label="Sửa" onClick={() => setModal({ mode: 'edit', data: selected })} />}
               />
               <div className="flex gap-2 mb-4">
                 <Badge dot={false}>{selectedProducts.length} sản phẩm</Badge>
+                <span className="num text-xs text-ink-subtle self-center">Mã: {selected.code}</span>
+                {!selected.active && <Badge tone="warning">Đang ẩn</Badge>}
               </div>
               {selectedProducts.length === 0 ? (
-                <EmptyState className="!py-8" title="Chưa có sản phẩm" description="Gán sản phẩm vào danh mục này trong trang chi tiết sản phẩm." action={<Link to="/app/products/new"><Button size="sm" variant="secondary" icon={Plus}>Thêm sản phẩm</Button></Link>} />
+                <EmptyState className="!py-8" title="Chưa có sản phẩm" description="Gán sản phẩm vào danh mục này trong trang chi tiết sản phẩm." action={can('product.edit') && <Link to="/app/products/new"><Button size="sm" variant="secondary" icon={Plus}>Thêm sản phẩm</Button></Link>} />
               ) : (
                 <ul className="divide-y divide-line -mx-5 border-t border-line">
                   {selectedProducts.map((p) => (
@@ -193,7 +221,7 @@ export default function Categories() {
         </Card>
       </div>
 
-      {canEdit && modal && <CategoryModal key={modal.data.id ?? 'new'} modal={modal} roots={roots} onClose={() => setModal(null)} onSave={saveModal} />}
+      {canEdit && modal && <CategoryModal key={modal.data.id ?? 'new'} modal={modal} roots={roots} hasKids={modal.data.id ? childrenOf(modal.data.id).length > 0 : false} onClose={() => setModal(null)} onSave={saveModal} />}
       <ConfirmDialog
         open={!!toDelete}
         onClose={() => setToDelete(null)}
@@ -201,10 +229,15 @@ export default function Categories() {
         title="Xóa danh mục?"
         description={toDelete ? `Danh mục “${toDelete.name}” sẽ bị xóa. Thao tác này không thể hoàn tác.` : ''}
         confirmLabel="Xóa danh mục"
-        onConfirm={() => {
-          setTree((t) => t.filter((c) => c.id !== toDelete.id))
-          if (selectedId === toDelete.id) setSelectedId(null)
-          toast(`Đã xóa danh mục “${toDelete.name}”`)
+        onConfirm={async () => {
+          try {
+            await categoriesApi.remove(toDelete.id)
+            if (selectedId === toDelete.id) setSelectedId(null)
+            toast(`Đã xóa danh mục “${toDelete.name}”`)
+            cats.reload()
+          } catch (e) {
+            fail(e)
+          }
           setToDelete(null)
         }}
       />
@@ -212,10 +245,10 @@ export default function Categories() {
   )
 }
 
-function CategoryModal({ modal, roots, onClose, onSave }) {
-  const [data, setData] = useState({ ...modal.data, parent: modal.data.parent ?? '' })
+function CategoryModal({ modal, roots, hasKids, onClose, onSave }) {
+  const [data, setData] = useState({ ...modal.data, parent: modal.data.parent ?? (modal.data.parentId ? String(modal.data.parentId) : '') })
   const [touched, setTouched] = useState(false)
-  const isRootWithKids = modal.mode === 'edit' && !modal.data.parent
+  const isRootWithKids = modal.mode === 'edit' && !modal.data.parentId && hasKids
   return (
     <Modal
       open
@@ -247,15 +280,15 @@ function CategoryModal({ modal, roots, onClose, onSave }) {
             disabled={isRootWithKids}
             onChange={(e) => setData({ ...data, parent: e.target.value })}
             placeholder="— Danh mục gốc —"
-            options={roots.filter((r) => r.id !== modal.data.id).map((r) => ({ value: r.id, label: r.name }))}
+            options={roots.filter((r) => r.id !== modal.data.id).map((r) => ({ value: String(r.id), label: `${r.icon ?? ''} ${r.name}` }))}
           />
         </Field>
         <div>
-          <p className="text-xs font-medium text-ink-muted mb-1.5">Biểu tượng</p>
+          <p className="text-xs font-medium text-ink-muted mb-1.5">Biểu tượng <span className="font-normal text-ink-subtle">· chỉ lưu trên trình duyệt này</span></p>
           <div className="flex flex-wrap gap-1.5">
             {ICONS.map((i) => (
-              <button key={i} type="button" onClick={() => setData({ ...data, icon: i })} className={clsx('size-9 rounded-md border grid place-items-center', data.icon === i ? 'border-primary bg-primary-soft text-primary' : 'border-line text-ink-muted hover:bg-canvas')}>
-                <MaterialIcon name={i} className="size-5" />
+              <button key={i} type="button" onClick={() => setData({ ...data, icon: i })} className={clsx('size-9 rounded-md text-lg border', data.icon === i ? 'border-primary bg-primary-soft' : 'border-line hover:bg-canvas')}>
+                {i}
               </button>
             ))}
           </div>
