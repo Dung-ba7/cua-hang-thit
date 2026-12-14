@@ -27,8 +27,11 @@ export const optionLabel = (grams) => (grams >= 1000 ? `${String(grams / 1000).r
 /** Giá quy cách = giá/kg × gram, làm tròn nghìn */
 export const optionPrice = (pricePerKg, grams) => Math.round((pricePerKg * grams) / 1000 / 1000) * 1000
 
-/** Giá thấp nhất trong các quy cách của hàng cắt */
-export const minOptionPrice = (p) => (p?.options?.length ? Math.min(...p.options.map((o) => o.price)) : 0)
+/** Giá thấp nhất trong các quy cách đang bán của hàng cắt */
+export const minOptionPrice = (p) => {
+  const opts = (p?.options ?? []).filter((o) => o.active !== false)
+  return opts.length ? Math.min(...opts.map((o) => o.price)) : 0
+}
 
 /** Giá lẻ của một thành phần combo: hàng cắt = giá/kg × gram, sơ chế sẵn = giá × số lượng */
 export const componentRetail = (c) => {
