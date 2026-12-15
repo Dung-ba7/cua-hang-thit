@@ -48,3 +48,7 @@ export const markPickedSchema = z.object({
 export const markReadySchema = z.object({
   packingNote: z.string().trim().max(300).nullable().optional(),
 })
+
+export const completePickupSchema = z.object({
+  cashReceived: z.coerce.number().nonnegative().nullable().optional(),
+})

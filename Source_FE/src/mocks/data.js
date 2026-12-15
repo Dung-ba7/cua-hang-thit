@@ -94,8 +94,8 @@ export const customers = [
 ]
 
 export const ORDER_STATUS = {
+  pay_pending: { label: 'Chờ thanh toán', tone: 'warning' },
   new: { label: 'Mới', tone: 'info' },
-  confirmed: { label: 'Đã xác nhận', tone: 'info' },
   preparing: { label: 'Đang chuẩn bị', tone: 'warning' },
   ready: { label: 'Sẵn sàng', tone: 'fresh' },
   delivering: { label: 'Đang giao', tone: 'info' },
@@ -156,7 +156,7 @@ export const orders = [
     ] },
   { id: 'DH-24120309', channel: 'web', customerId: 'c8', createdAt: '2026-12-02T20:15:00', slot: '08:00 – 09:00', fulfillment: 'delivery', status: 'failed', payment: 'cod_pending', delivery: 'failed', shipperId: 'u6', fee: 15000, address: 'Ngã tư Hòa Lạc, Quốc lộ 21A, Hòa Lạc', failReason: 'Khách vắng nhà, gọi không nghe máy',
     lines: [{ productId: 'p10', optionId: '1000', qty: 1, prep: 'Thái lát' }] },
-  { id: 'DH-24120308', channel: 'web', customerId: 'c6', createdAt: '2026-12-02T16:00:00', slot: '06:00 – 07:00', fulfillment: 'delivery', status: 'confirmed', payment: 'unpaid', delivery: 'assigned', shipperId: 'u7', fee: 0, address: 'Khu CNC Hòa Lạc, Thạch Thất',
+  { id: 'DH-24120308', channel: 'web', customerId: 'c6', createdAt: '2026-12-02T16:00:00', slot: '06:00 – 07:00', fulfillment: 'delivery', status: 'preparing', payment: 'unpaid', delivery: 'assigned', shipperId: 'u7', fee: 0, address: 'Khu CNC Hòa Lạc, Thạch Thất',
     lines: [
       { productId: 'p09', optionId: '1000', qty: 8, prep: 'Chặt miếng' },
       { productId: 'p02', optionId: '1000', qty: 6, prep: 'Thái lát' },

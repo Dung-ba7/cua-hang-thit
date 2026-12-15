@@ -2,7 +2,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { api, tokenStore } from '@/lib/api'
 import { nowIso } from '@/lib/clock'
-import { seedOrders } from './mocks'
 
 export function createStore(initial) {
   let state = initial
@@ -36,8 +35,12 @@ export async function reloadOrders() {
   if (inflight) return inflight
 
   ordersMetaStore.set((s) => ({ ...s, loading: true, error: null }))
+  let role = null
+  try {
+    role = JSON.parse(localStorage.getItem('fm.profile') ?? sessionStorage.getItem('fm.profile') ?? 'null')?.role
+  } catch { /* ignore corrupted cache */ }
   inflight = api
-    .get('/orders')
+    .get(role === 'shipper' ? '/delivery/orders' : '/orders')
     .then((res) => {
       const items = Array.isArray(res?.items) ? res.items : []
       ordersStore.set(items)
@@ -45,10 +48,6 @@ export async function reloadOrders() {
       return items
     })
     .catch((err) => {
-      // Nếu mất kết nối BE lần đầu, fallback về seedOrders để không trắng trang các module khác (dispatch/shipper)
-      if (!ordersMetaStore.get().loaded && ordersStore.get().length === 0) {
-        ordersStore.set(seedOrders)
-      }
       ordersMetaStore.set((s) => ({ ...s, loading: false, error: err?.message || 'Không tải được đơn hàng' }))
       throw err
     })
@@ -78,11 +77,6 @@ export async function confirmOrderApi(code) {
   return upsertOne(updated)
 }
 
-export async function startPickingApi(code) {
-  const updated = await api.post(`/orders/${encodeURIComponent(code)}/start-picking`)
-  return upsertOne(updated)
-}
-
 export async function markItemPickedApi(orderItemId, picked = true) {
   const updated = await api.post(`/orders/items/${orderItemId}/picked`, { picked })
   return upsertOne(updated)
@@ -90,6 +84,11 @@ export async function markItemPickedApi(orderItemId, picked = true) {
 
 export async function markOrderReadyApi(code, packingNote) {
   const updated = await api.post(`/orders/${encodeURIComponent(code)}/ready`, { packingNote })
+  return upsertOne(updated)
+}
+
+export async function completePickupApi(code, cashReceived = null) {
+  const updated = await api.post(`/orders/${encodeURIComponent(code)}/complete-pickup`, { cashReceived })
   return upsertOne(updated)
 }
 

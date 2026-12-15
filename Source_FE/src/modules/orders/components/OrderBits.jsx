@@ -9,7 +9,7 @@ import { useStore } from '../store'
 import { activeLines, orderCustomer, orderPickLines, pickAmount, pickItems, pickSources, shortDate, PAY_METHODS, FULFILLMENT, paidAmount } from '../mocks'
 
 /** 3 badge tách biệt: trạng thái đơn / thanh toán / giao hàng */
-export function OrderBadges({ order, className, labels }) {
+export function OrderBadges({ order, className, labels, showDelivery = true }) {
   return (
     <span className={clsx('inline-flex flex-wrap items-center gap-1.5', className)}>
       <span title="Trạng thái đơn" className="inline-flex items-center gap-1">
@@ -20,10 +20,12 @@ export function OrderBadges({ order, className, labels }) {
         {labels && <span className="text-[11px] text-ink-subtle">TT</span>}
         <StatusBadge map={PAYMENT_STATUS} value={order.payment} />
       </span>
-      <span title="Giao hàng" className="inline-flex items-center gap-1">
-        {labels && <span className="text-[11px] text-ink-subtle">Giao</span>}
-        <StatusBadge map={DELIVERY_STATUS} value={order.delivery} />
-      </span>
+      {showDelivery && (
+        <span title="Giao hàng" className="inline-flex items-center gap-1">
+          {labels && <span className="text-[11px] text-ink-subtle">Giao</span>}
+          <StatusBadge map={DELIVERY_STATUS} value={order.delivery} />
+        </span>
+      )}
     </span>
   )
 }

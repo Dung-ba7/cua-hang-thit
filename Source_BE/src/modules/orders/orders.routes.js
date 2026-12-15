@@ -1,5 +1,6 @@
 // API Đơn hàng:
-// 1) Back-office (/api/orders): danh sách, chi tiết, xác nhận, soạn hàng, hủy đơn (Chủ tiệm)
+// 1) Back-office (/api/orders): Owner theo dõi/hủy; Staff xác nhận, soạn hàng và hoàn tất pickup.
+//    Thông tin giao của shipper (trạng thái, tên, COD) chỉ Owner nhận; response cho Staff bị lọc bỏ.
 // 2) Storefront (/api/storefront/orders): cấu hình checkout, khách đặt đơn, tra cứu đơn, khách hủy đơn khi còn 'new'
 import { Router } from 'express'
 import { z } from 'zod'
@@ -7,78 +8,82 @@ import { requireAuth, requireRole } from '../../middlewares/auth.js'
 import { validate } from '../../middlewares/validate.js'
 import {
   cancelOrderSchema,
+  completePickupSchema,
   markPickedSchema,
   markReadySchema,
   orderCodeParamSchema,
 } from './orders.schema.js'
 import {
   cancelOrderByCode,
+  completePickupByCode,
   confirmOrderByCode,
   getOrderDetailByCode,
   listAllOrders,
   listCustomerOrdersByPhone,
   markItemPickedById,
   markOrderReadyByCode,
-  startPickingByCode,
 } from './orders.service.js'
 
 // ---------- Router Back-office (/api/orders) ----------
 export const backofficeOrdersRouter = Router()
 
-backofficeOrdersRouter.get('/', requireAuth, requireRole('owner', 'staff', 'shipper'), async (req, res) => {
-  res.json({ items: await listAllOrders() })
+/** Chỉ Chủ tiệm được nhận thông tin giao của shipper trong response */
+const shipperScope = (req) => ({ includeShipper: req.user?.role === 'owner' })
+
+backofficeOrdersRouter.get('/', requireAuth, requireRole('owner', 'staff'), async (req, res) => {
+  res.json({ items: await listAllOrders(shipperScope(req)) })
 })
 
 backofficeOrdersRouter.get(
   '/:code',
   requireAuth,
-  requireRole('owner', 'staff', 'shipper'),
+  requireRole('owner', 'staff'),
   validate({ params: orderCodeParamSchema }),
   async (req, res) => {
-    res.json(await getOrderDetailByCode(req.valid.params.code))
+    res.json(await getOrderDetailByCode(req.valid.params.code, shipperScope(req)))
   },
 )
 
 backofficeOrdersRouter.post(
   '/:code/confirm',
   requireAuth,
-  requireRole('owner', 'staff'),
+  requireRole('staff'),
   validate({ params: orderCodeParamSchema }),
   async (req, res) => {
-    res.json(await confirmOrderByCode(req.valid.params.code, req.user.id))
-  },
-)
-
-backofficeOrdersRouter.post(
-  '/:code/start-picking',
-  requireAuth,
-  requireRole('owner', 'staff'),
-  validate({ params: orderCodeParamSchema }),
-  async (req, res) => {
-    res.json(await startPickingByCode(req.valid.params.code, req.user.id))
+    res.json(await confirmOrderByCode(req.valid.params.code, req.user.id, shipperScope(req)))
   },
 )
 
 backofficeOrdersRouter.post(
   '/items/:itemId/picked',
   requireAuth,
-  requireRole('owner', 'staff'),
+  requireRole('staff'),
   validate({
     params: z.object({ itemId: z.coerce.number().int().positive() }),
     body: markPickedSchema,
   }),
   async (req, res) => {
-    res.json(await markItemPickedById(req.valid.params.itemId, req.user.id, req.valid.body.picked))
+    res.json(await markItemPickedById(req.valid.params.itemId, req.user.id, req.valid.body.picked, shipperScope(req)))
   },
 )
 
 backofficeOrdersRouter.post(
   '/:code/ready',
   requireAuth,
-  requireRole('owner', 'staff'),
+  requireRole('staff'),
   validate({ params: orderCodeParamSchema, body: markReadySchema }),
   async (req, res) => {
-    res.json(await markOrderReadyByCode(req.valid.params.code, req.user.id, req.valid.body.packingNote))
+    res.json(await markOrderReadyByCode(req.valid.params.code, req.user.id, req.valid.body.packingNote, shipperScope(req)))
+  },
+)
+
+backofficeOrdersRouter.post(
+  '/:code/complete-pickup',
+  requireAuth,
+  requireRole('staff'),
+  validate({ params: orderCodeParamSchema, body: completePickupSchema }),
+  async (req, res) => {
+    res.json(await completePickupByCode(req.valid.params.code, req.user.id, req.valid.body.cashReceived, shipperScope(req)))
   },
 )
 

@@ -9,7 +9,9 @@ export { orderTotal }
 /** Chính sách cửa hàng: bán kính phục vụ (km), thời gian giao tối đa cho hàng tươi (phút) */
 export const POLICY = { serviceRadiusKm: 5, freshDeliveryMaxMin: 60 }
 
-export const FLOW = ['new', 'confirmed', 'preparing', 'ready', 'delivering', 'completed']
+// Một nguồn trạng thái duy nhất cho màn Đơn hàng: bộ lọc và Kanban luôn đồng nhất.
+export const ORDER_WORKFLOW = ['new', 'preparing', 'ready', 'delivering', 'completed']
+export const FLOW = ORDER_WORKFLOW
 
 export const PAY_METHODS = {
   cash: 'Tiền mặt',
@@ -38,7 +40,7 @@ export const withPicks = (lines, stockState) => {
 }
 
 /** Trạng thái còn đang soạn — chỉ khi đó mới gợi ý lần nhập cho dòng cũ chưa có picks */
-const PICKING = ['new', 'confirmed', 'preparing']
+const PICKING = ['new', 'preparing']
 
 /** Dòng còn hiệu lực của đơn kèm nguồn lấy hàng (gợi ý FEFO chỉ khi đơn chưa soạn xong) */
 export const orderPickLines = (order, stockState) => (PICKING.includes(order.status) ? withPicks(activeLines(order), stockState) : activeLines(order))
@@ -118,7 +120,7 @@ const extraOrders = [
     lines: [{ productId: 'p10', optionId: '1000', qty: 1, prep: 'Thái lát' }] },
   { id: 'DH-24120321', channel: 'web', guest: guest('Kiều Anh Thư', '0938 201 556'), createdAt: T('07:50'), slot: '16:00 – 17:00', fulfillment: 'delivery', status: 'ready', payment: 'cod_pending', payMethod: 'cod', delivery: 'unassigned', shipperId: null, fee: 15000, address: 'Thôn 1, Thạch Hòa, Hòa Lạc', distanceKm: 1.1,
     lines: [{ productId: 'p02', optionId: '500', qty: 1, prep: 'Thái lát' }, { productId: 'p04', qty: 2 }] },
-  { id: 'DH-24120322', channel: 'web', guest: guest('Mạc Văn Lực', '0917 650 332'), createdAt: T('08:05'), slot: '16:00 – 17:00', fulfillment: 'delivery', status: 'confirmed', payment: 'unpaid', payMethod: 'cod', delivery: 'unassigned', shipperId: null, fee: 30000, address: 'Thôn 5, Phú Cát, Quốc Oai', distanceKm: 6.8,
+  { id: 'DH-24120322', channel: 'web', guest: guest('Mạc Văn Lực', '0917 650 332'), createdAt: T('08:05'), slot: '16:00 – 17:00', fulfillment: 'delivery', status: 'preparing', payment: 'unpaid', payMethod: 'cod', delivery: 'unassigned', shipperId: null, fee: 30000, address: 'Thôn 5, Phú Cát, Quốc Oai', distanceKm: 6.8,
     lines: [{ productId: 'p06', optionId: '1000', qty: 1, prep: 'Nguyên miếng' }] },
   { id: 'DH-24120323', channel: 'web', guest: { name: 'Nhà hàng Lẩu Bò Hòa Lạc', phone: '024 3820 4411', group: 'wholesale' }, createdAt: T('06:40'), slot: '09:00 – 10:00', fulfillment: 'delivery', status: 'delivering', payment: 'paid', payMethod: 'bank', delivery: 'delivering', shipperId: 'u7', fee: 0, address: 'Ngã tư Hòa Lạc, Quốc lộ 21A, Hòa Lạc', distanceKm: 3.6, pickedAt: T('08:25'), startedAt: T('08:30'),
     lines: [{ productId: 'p14', qty: 6 }, { productId: 'p06', optionId: '1000', qty: 2, prep: 'Thái lát' }] },
@@ -127,7 +129,7 @@ const extraOrders = [
       { productId: 'p17', qty: 1 },
       { productId: 'p01', optionId: '500', qty: 1, prep: 'Thái miếng' },
     ] },
-  { id: 'DH-24120325', channel: 'web', guest: guest('Lý Thanh Tâm', '0921 334 908'), createdAt: T('08:15'), slot: '10:00 – 11:00', fulfillment: 'pickup', status: 'confirmed', payment: 'paid', payMethod: 'vietqr', delivery: 'none', shipperId: null, fee: 0, address: null,
+  { id: 'DH-24120325', channel: 'web', guest: guest('Lý Thanh Tâm', '0921 334 908'), createdAt: T('08:15'), slot: '10:00 – 11:00', fulfillment: 'pickup', status: 'preparing', payment: 'paid', payMethod: 'vietqr', delivery: 'none', shipperId: null, fee: 0, address: null,
     lines: [{ productId: 'p05', optionId: '500', qty: 1, prep: 'Thái lát' }, { productId: 'p08', qty: 2 }] },
   { id: 'DH-24120305', channel: 'web', guest: guest('Vũ Thị Ngọc', '0919 662 018'), createdAt: '2026-12-02T19:40:00', slot: '07:00 – 08:00', fulfillment: 'delivery', status: 'completed', payment: 'paid', payMethod: 'cod', delivery: 'delivered', shipperId: 'u6', fee: 15000, address: 'Thôn 2, Bình Yên, Hòa Lạc', distanceKm: 1.6, pickedAt: T('07:10'), startedAt: T('07:15'), deliveredAt: T('07:48'), codCollected: true, handoverId: 'BG-0013',
     lines: [{ productId: 'p01', optionId: '500', qty: 1, prep: 'Thái lát' }, { productId: 'p09', optionId: '1000', qty: 1, prep: 'Chặt miếng' }] },
@@ -161,8 +163,7 @@ function buildHistory(o) {
   }
   const idx = FLOW.indexOf(o.status)
   const reached = (s) => idx >= FLOW.indexOf(s) || ['failed', 'returned'].includes(o.status)
-  if (reached('confirmed')) h.push({ at: at(8), title: 'Xác nhận đơn', description: 'Đã liên hệ khách, chốt khung giờ', by: by('u2'), tone: 'info' })
-  if (reached('preparing')) h.push({ at: at(20), title: 'Bắt đầu soạn hàng', description: 'Phân công: Phạm Thị Lan', by: by('u2'), tone: 'warning' })
+  if (reached('preparing')) h.push({ at: at(8), title: 'Xác nhận & bắt đầu chuẩn bị', description: 'Đã liên hệ khách, chốt khung giờ', by: by('u2'), tone: 'warning' })
   if (reached('ready')) h.push({ at: o.pickedAt ? new Date(new Date(o.pickedAt).getTime() - 15 * 60000).toISOString() : at(45), title: 'Soạn xong & sẵn sàng', description: 'Đã soạn đủ hàng, đóng gói', by: by('u3'), tone: 'fresh' })
   if (o.shipperId) h.push({ at: o.pickedAt ?? at(50), title: 'Phân công giao hàng', description: `Shipper: ${by(o.shipperId)}`, by: by('u2'), tone: 'info' })
   if (o.startedAt) h.push({ at: o.startedAt, title: 'Shipper bắt đầu giao', by: by(o.shipperId), tone: 'info' })

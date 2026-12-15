@@ -53,6 +53,27 @@ function toTimeHHMM(t) {
   return `${pad(t.getHours())}:${pad(t.getMinutes())}`
 }
 
+export function mapOrderDeliveryFields(order, latestAttempt) {
+  return {
+    shipperId: order.ShipperId ?? null,
+    shipperName: order.ShipperName ?? null,
+    deliveryAttempt: latestAttempt,
+    assignedAt: latestAttempt?.assignedAt ?? null,
+    pickedAt: latestAttempt?.pickedAt ?? null,
+    startedAt: latestAttempt?.startedAt ?? null,
+    deliveredAt: latestAttempt?.result === 'delivered' ? latestAttempt.finishedAt : null,
+    failReason: latestAttempt?.failReason ?? null,
+    proof: Boolean(latestAttempt?.proofPhotoUrl),
+    proofPhotoUrl: latestAttempt?.proofPhotoUrl ?? null,
+    codCollected: Number(latestAttempt?.codAmount || 0) > 0,
+    codCollectedAmount: Number(latestAttempt?.codAmount || 0),
+    codMethod: latestAttempt?.codMethod ?? null,
+    codHandoverId: order.CodHandoverId ?? null,
+    handoverId: order.CodHandoverId ?? null,
+    handoverCode: order.HandoverCode ?? null,
+  }
+}
+
 /** Cấu hình trang Đặt hàng (Checkout) cho Storefront: ngày/giờ server, vùng giao, khung giờ đã kín, mã khuyến mãi đang chạy */
 export async function getCheckoutMeta() {
   const [[clockRow], store, zones, promos, slotLoads] = await Promise.all([
@@ -274,14 +295,16 @@ export async function placeOrderInDb(payload) {
   return getOrderDetailByCode(output.OrderCode)
 }
 
-/** Đọc danh sách đơn hàng từ SQL Server định dạng tương thích đồng thời cho cả Source_FE và Storefront */
-async function loadOrdersWhere(modifyQuery) {
+/** Đọc danh sách đơn hàng từ SQL Server định dạng tương thích đồng thời cho cả Source_FE và Storefront.
+ * includeShipper = false sẽ lọc toàn bộ thông tin giao của shipper (trạng thái, tên, lần giao, COD) khỏi kết quả. */
+async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
   const q = knex('Orders as o')
     .leftJoin('Customers as c', 'c.CustomerId', 'o.CustomerId')
     .leftJoin('DeliveryZones as z', 'z.ZoneId', 'o.ZoneId')
     .leftJoin('Promotions as pr', 'pr.PromotionId', 'o.PromotionId')
     .leftJoin('StaffAccounts as sh', 'sh.StaffId', 'o.ShipperId')
     .leftJoin('StaffAccounts as cf', 'cf.StaffId', 'o.ConfirmedBy')
+    .leftJoin('CodHandovers as ch', 'ch.HandoverId', 'o.CodHandoverId')
     .orderBy('o.CreatedAt', 'desc')
     .select(
       'o.OrderId',
@@ -316,6 +339,8 @@ async function loadOrdersWhere(modifyQuery) {
       'o.CustomerNote',
       'o.PackingNote',
       'o.ShipperId',
+      'o.CodHandoverId',
+      'ch.HandoverCode',
       'sh.FullName as ShipperName',
       'cf.FullName as ConfirmedByName',
       'o.CreatedAt',
@@ -332,7 +357,7 @@ async function loadOrdersWhere(modifyQuery) {
   if (!orderRows.length) return []
 
   const orderIds = orderRows.map((o) => o.OrderId)
-  const [itemRows, moveRows] = await Promise.all([
+  const [itemRows, moveRows, attemptRows] = await Promise.all([
     knex('OrderItems as oi')
       .join('Products as p', 'p.ProductId', 'oi.ProductId')
       .leftJoin('ProductOptions as po', 'po.OptionId', 'oi.OptionId')
@@ -371,7 +396,47 @@ async function loadOrdersWhere(modifyQuery) {
         'p.Sku as MoveSku',
         'm.Quantity',
       ),
+    knex('DeliveryAttempts as a')
+      .join('StaffAccounts as s', 's.StaffId', 'a.ShipperId')
+      .whereIn('a.OrderId', orderIds)
+      .orderBy([{ column: 'a.OrderId', order: 'asc' }, { column: 'a.AttemptNo', order: 'asc' }])
+      .select(
+        'a.AttemptId',
+        'a.OrderId',
+        'a.AttemptNo',
+        'a.ShipperId',
+        's.FullName as ShipperName',
+        'a.AssignedAt',
+        'a.PickedAt',
+        'a.StartedAt',
+        'a.FinishedAt',
+        'a.Result',
+        'a.FailReason',
+        'a.ProofPhotoUrl',
+        'a.CodMethod',
+        'a.CodAmount',
+      ),
   ])
+
+  const attemptsByOrder = new Map()
+  for (const a of attemptRows) {
+    if (!attemptsByOrder.has(a.OrderId)) attemptsByOrder.set(a.OrderId, [])
+    attemptsByOrder.get(a.OrderId).push({
+      id: a.AttemptId,
+      attemptNo: Number(a.AttemptNo),
+      shipperId: a.ShipperId,
+      shipperName: a.ShipperName,
+      assignedAt: toIsoLocal(a.AssignedAt),
+      pickedAt: toIsoLocal(a.PickedAt),
+      startedAt: toIsoLocal(a.StartedAt),
+      finishedAt: toIsoLocal(a.FinishedAt),
+      result: a.Result,
+      failReason: a.FailReason ?? null,
+      proofPhotoUrl: a.ProofPhotoUrl ?? null,
+      codMethod: a.CodMethod ?? null,
+      codAmount: Number(a.CodAmount || 0),
+    })
+  }
 
   const picksByItem = new Map()
   for (const m of moveRows) {
@@ -422,18 +487,20 @@ async function loadOrdersWhere(modifyQuery) {
       },
     ]
     if (o.ConfirmedAt) {
-      history.push({ at: toIsoLocal(o.ConfirmedAt), title: 'Xác nhận đơn', by: o.ConfirmedByName || 'Cửa hàng', tone: 'info' })
+      history.push({ at: toIsoLocal(o.ConfirmedAt), title: 'Xác nhận & bắt đầu chuẩn bị', by: o.ConfirmedByName || 'Cửa hàng', tone: 'warning' })
     }
     if (o.ReadyAt) {
       history.push({ at: toIsoLocal(o.ReadyAt), title: 'Soạn xong & sẵn sàng', description: o.PackingNote || undefined, by: 'Cửa hàng', tone: 'fresh' })
     }
     if (o.CompletedAt) {
-      history.push({ at: toIsoLocal(o.CompletedAt), title: o.Fulfillment === 'pickup' ? 'Khách đã nhận hàng' : 'Giao thành công', by: o.ShipperName || 'Cửa hàng', tone: 'fresh' })
+      history.push({ at: toIsoLocal(o.CompletedAt), title: o.Fulfillment === 'pickup' ? 'Khách đã nhận hàng' : 'Giao thành công', by: (includeShipper && o.ShipperName) || 'Cửa hàng', tone: 'fresh' })
     }
     if (o.CancelledAt) {
       history.push({ at: toIsoLocal(o.CancelledAt), title: 'Đã hủy đơn', description: o.CancelReason || undefined, by: o.CancelledBy || 'Hệ thống', tone: 'danger' })
     }
 
+    const attempts = attemptsByOrder.get(o.OrderId) ?? []
+    const latestAttempt = attempts.at(-1) ?? null
     return {
       orderId: o.OrderId,
       id: o.OrderCode,
@@ -455,7 +522,10 @@ async function loadOrdersWhere(modifyQuery) {
       status: o.Status,
       payment: o.PaymentStatus,
       payMethod: o.PaymentMethod,
-      delivery: o.DeliveryStatus,
+      // Thông tin giao của shipper chỉ giữ khi người gọi được phép (Chủ tiệm/Shipper); Staff bị lọc bỏ
+      ...(includeShipper
+        ? { delivery: o.DeliveryStatus, attempts, ...mapOrderDeliveryFields(o, latestAttempt) }
+        : {}),
       subtotal: Number(o.Subtotal),
       fee: Number(o.ShippingFee),
       discount: Number(o.Discount),
@@ -465,7 +535,7 @@ async function loadOrdersWhere(modifyQuery) {
       promo: o.CouponCode ?? o.PromoCode ?? null,
       note: o.CustomerNote ?? null,
       packingNote: o.PackingNote ?? null,
-      shipperName: o.ShipperName ?? null,
+      packNote: o.PackingNote ?? null,
       cancelReason: o.CancelReason ?? null,
       lines: itemsByOrder.get(o.OrderId) ?? [],
       history,
@@ -474,13 +544,13 @@ async function loadOrdersWhere(modifyQuery) {
   })
 }
 
-export async function listAllOrders() {
-  return loadOrdersWhere((q) => q.limit(100))
+export async function listAllOrders({ includeShipper = true } = {}) {
+  return loadOrdersWhere((q) => q.limit(100), { includeShipper })
 }
 
-export async function getOrderDetailByCode(code, { verifyPhone } = {}) {
+export async function getOrderDetailByCode(code, { verifyPhone, includeShipper = true } = {}) {
   const normCode = String(code ?? '').trim().toUpperCase()
-  const rows = await loadOrdersWhere((q) => q.where('o.OrderCode', normCode))
+  const rows = await loadOrdersWhere((q) => q.where('o.OrderCode', normCode), { includeShipper })
   const order = rows[0]
   if (!order) throw new HttpError(404, `Không tìm thấy đơn hàng ${normCode}`)
 
@@ -506,34 +576,21 @@ async function resolveOrderIdByCode(code) {
   return row
 }
 
-export async function confirmOrderByCode(code, actorId) {
+export async function confirmOrderByCode(code, actorId, { includeShipper = true } = {}) {
   const row = await resolveOrderIdByCode(code)
   await callSp('sp_Order_Confirm', {
     input: { OrderId: [sql.Int, row.OrderId], ActorId: [sql.Int, actorId] },
   })
-  return getOrderDetailByCode(row.OrderCode)
+  return getOrderDetailByCode(row.OrderCode, { includeShipper })
 }
 
-export async function startPickingByCode(code, actorId) {
-  const row = await resolveOrderIdByCode(code)
-  await callSp('sp_Order_StartPicking', {
-    input: { OrderId: [sql.Int, row.OrderId], ActorId: [sql.Int, actorId] },
-  })
-  return getOrderDetailByCode(row.OrderCode)
-}
-
-export async function markItemPickedById(orderItemId, actorId, picked) {
+export async function markItemPickedById(orderItemId, actorId, picked, { includeShipper = true } = {}) {
   const item = await knex('OrderItems as oi')
     .join('Orders as o', 'o.OrderId', 'oi.OrderId')
     .where('oi.OrderItemId', orderItemId)
     .first('o.OrderId', 'o.OrderCode', 'o.Status')
   if (!item) throw new HttpError(404, 'Không tìm thấy dòng đơn', 51300)
 
-  if (item.Status === 'confirmed') {
-    await callSp('sp_Order_StartPicking', {
-      input: { OrderId: [sql.Int, item.OrderId], ActorId: [sql.Int, actorId] },
-    })
-  }
   await callSp('sp_Order_MarkItemPicked', {
     input: {
       OrderItemId: [sql.Int, orderItemId],
@@ -541,10 +598,10 @@ export async function markItemPickedById(orderItemId, actorId, picked) {
       Picked: [sql.Bit, picked ? 1 : 0],
     },
   })
-  return getOrderDetailByCode(item.OrderCode)
+  return getOrderDetailByCode(item.OrderCode, { includeShipper })
 }
 
-export async function markOrderReadyByCode(code, actorId, packingNote) {
+export async function markOrderReadyByCode(code, actorId, packingNote, { includeShipper = true } = {}) {
   const row = await resolveOrderIdByCode(code)
   await callSp('sp_Order_MarkReady', {
     input: {
@@ -553,7 +610,19 @@ export async function markOrderReadyByCode(code, actorId, packingNote) {
       PackingNote: [sql.NVarChar(300), packingNote || null],
     },
   })
-  return getOrderDetailByCode(row.OrderCode)
+  return getOrderDetailByCode(row.OrderCode, { includeShipper })
+}
+
+export async function completePickupByCode(code, actorId, cashReceived, { includeShipper = true } = {}) {
+  const row = await resolveOrderIdByCode(code)
+  await callSp('sp_Order_CompletePickup', {
+    input: {
+      OrderId: [sql.Int, row.OrderId],
+      ActorId: [sql.Int, actorId],
+      CashReceived: [sql.Decimal(12, 0), cashReceived ?? null],
+    },
+  })
+  return getOrderDetailByCode(row.OrderCode, { includeShipper })
 }
 
 export async function cancelOrderByCode(code, { actorId = null, customerPhone = null, reason, note = null }) {

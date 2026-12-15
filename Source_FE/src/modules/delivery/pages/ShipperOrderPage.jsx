@@ -1,13 +1,13 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CheckCircle2, Clock, Navigation, Package, Phone, PackageCheck, PlayCircle, StickyNote, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock, Package, Phone, PackageCheck, StickyNote, XCircle } from 'lucide-react'
 import { Alert, Badge, Button, EmptyState, Field, Money, ProductThumb, Select, StatusBadge, Steps, Textarea, useToast } from '@/components/ui'
 import { time } from '@/lib/format'
 import { DELIVERY_STATUS, lineLabel, productOf } from '@/mocks/data'
-import { minutesSince, nowIso, updateOrder, useOrder } from '@/modules/orders/store'
+import { minutesSince, useOrder } from '@/modules/orders/store'
 import { POLICY, codAmount, orderCustomer } from '@/modules/orders/mocks'
-import { ME, shipperOf } from '../mocks'
+import { completeDeliveryApi, failDeliveryApi, startDeliveryApi } from '../store'
 import { BottomSheet, MobileTopBar, PhotoProof, StickyCta } from '../components/MobileBits'
 
 const STEP = { assigned: 0, picked: 1, delivering: 1, delivered: 3, failed: 2 }
@@ -20,7 +20,6 @@ export default function ShipperOrderPage() {
   const navigate = useNavigate()
   const toast = useToast()
   const [sheet, setSheet] = useState(null) // 'success' | 'fail'
-  const me = shipperOf(ME)
 
   if (!order)
     return (
@@ -36,12 +35,10 @@ export default function ShipperOrderPage() {
   const lines = order.lines.filter((l) => !l.removed)
   const mins = order.delivery === 'delivering' ? minutesSince(order.pickedAt ?? order.startedAt) : null
 
-  const act = (patch, log, msg) => {
-    updateOrder(order.id, patch, log, me.name)
-    toast(msg)
+  const start = async () => {
+    try { await startDeliveryApi(order.id); toast('Đã nhận hàng và bắt đầu giao') }
+    catch (err) { toast(err.message, 'danger') }
   }
-  const picked = () => act({ delivery: 'picked', pickedAt: nowIso() }, { title: 'Shipper đã nhận hàng', description: 'Đã kiểm đủ kiện, tem đơn', tone: 'info' }, 'Đã xác nhận nhận hàng')
-  const start = () => act({ delivery: 'delivering', status: 'delivering', startedAt: nowIso() }, { title: 'Shipper bắt đầu giao', tone: 'info' }, 'Bắt đầu giao — chúc thượng lộ bình an')
 
   return (
     <>
@@ -83,14 +80,6 @@ export default function ShipperOrderPage() {
           </div>
           <div className="mt-3 pt-3 border-t border-line">
             <p className="text-sm">{order.address}</p>
-            <div className="flex items-center gap-2 mt-2">
-              <Button size="md" variant="secondary" icon={Navigation} className="flex-1 h-11" onClick={() => toast('Đang mở ứng dụng bản đồ…')}>
-                Chỉ đường
-              </Button>
-              <Button size="md" variant="ghost" className="h-11" onClick={() => navigate('/shipper/map')}>
-                Xem tuyến
-              </Button>
-            </div>
           </div>
           {c.note && (
             <p className="mt-3 text-xs rounded-md bg-warning-soft text-[#B54708] px-3 py-2 flex gap-1.5">
@@ -144,15 +133,8 @@ export default function ShipperOrderPage() {
 
       {order.delivery === 'assigned' && (
         <StickyCta>
-          <Button size="touch" block icon={PackageCheck} onClick={picked} disabled={order.status !== 'ready'} title={order.status !== 'ready' ? 'Cửa hàng chưa soạn xong đơn' : undefined}>
-            {order.status === 'ready' ? 'Đã nhận hàng' : 'Chờ cửa hàng soạn xong'}
-          </Button>
-        </StickyCta>
-      )}
-      {order.delivery === 'picked' && (
-        <StickyCta>
-          <Button size="touch" block icon={PlayCircle} onClick={start}>
-            Bắt đầu giao
+          <Button size="touch" block icon={PackageCheck} onClick={start} disabled={order.status !== 'ready'} title={order.status !== 'ready' ? 'Cửa hàng chưa soạn xong đơn' : undefined}>
+            {order.status === 'ready' ? 'Nhận hàng & bắt đầu đi giao' : 'Chờ cửa hàng soạn xong'}
           </Button>
         </StickyCta>
       )}
@@ -188,17 +170,13 @@ function SuccessSheet({ open, order, cod, onClose, onDone }) {
   const [method, setMethod] = useState('cash')
   const [confirmed, setConfirmed] = useState(false)
   const valid = photo && (cod === 0 || confirmed)
-  const submit = () => {
+  const submit = async () => {
     const transfer = cod > 0 && method === 'transfer'
-    updateOrder(
-      order.id,
-      { delivery: 'delivered', status: 'completed', payment: 'paid', deliveredAt: nowIso(), proof: true, codCollected: cod > 0 && !transfer, payMethod: transfer ? 'vietqr' : order.payMethod, ...(transfer && { paid: (order.paid ?? 0) + cod }) },
-      { title: 'Giao thành công', description: cod > 0 ? (transfer ? 'Khách chuyển khoản VietQR tại nơi giao' : `Đã thu COD ${cod.toLocaleString('vi-VN')} ₫ tiền mặt`) : 'Có ảnh bằng chứng giao hàng', tone: 'fresh' },
-      'Võ Minh Tuấn',
-    )
-    toast(cod > 0 && !transfer ? `Đã giao ${order.id} · thu ${cod.toLocaleString('vi-VN')} ₫` : `Đã giao ${order.id}`)
-    onClose()
-    onDone()
+    try {
+      await completeDeliveryApi(order.id, { hasProof: photo, codMethod: cod > 0 ? method : null, codConfirmed: cod === 0 || confirmed })
+      toast(cod > 0 && !transfer ? `Đã giao ${order.id} · thu ${cod.toLocaleString('vi-VN')} ₫` : `Đã giao ${order.id}`)
+      onClose(); onDone()
+    } catch (err) { toast(err.message, 'danger') }
   }
   return (
     <BottomSheet
@@ -250,17 +228,13 @@ function FailSheet({ open, order, onClose, onDone }) {
   const [note, setNote] = useState('')
   const [photo, setPhoto] = useState(false)
   const reasons = kind === 'failed' ? FAIL_REASONS : REFUSE_REASONS
-  const submit = () => {
+  const submit = async () => {
     const text = `${reason}${note ? ` — ${note}` : ''}`
-    updateOrder(
-      order.id,
-      { delivery: 'failed', status: kind === 'failed' ? 'failed' : 'returned', failReason: text, proof: photo },
-      { title: kind === 'failed' ? 'Giao thất bại' : 'Khách từ chối nhận', description: text, tone: 'danger' },
-      'Võ Minh Tuấn',
-    )
-    toast(kind === 'failed' ? `Đã báo giao thất bại ${order.id}` : `Đã ghi nhận khách từ chối ${order.id}`, 'danger')
-    onClose()
-    onDone()
+    try {
+      await failDeliveryApi(order.id, { reason: text, retryable: kind === 'failed' })
+      toast(kind === 'failed' ? `Đã báo giao thất bại ${order.id}` : `Đã ghi nhận khách từ chối ${order.id}`, 'danger')
+      onClose(); onDone()
+    } catch (err) { toast(err.message, 'danger') }
   }
   return (
     <BottomSheet

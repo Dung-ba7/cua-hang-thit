@@ -6,6 +6,7 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
+    "test": "node --test",
     "dev": "node --watch-path=src src/server.js",
     "start": "node src/server.js",
     "seed:minio": "node scripts/seed-category-images.js",
@@ -16,7 +17,8 @@
     "migrate:stock-requests": "node scripts/apply-stock-requests.js",
     "migrate:stock-requests-multi": "node scripts/apply-stock-requests-multi.js",
     "migrate:stock-requests-full": "node scripts/apply-stock-requests-full.js",
-    "migrate:stock-requests-strict-mc": "node scripts/apply-stock-requests-strict-mc.js"
+    "migrate:stock-requests-strict-mc": "node scripts/apply-stock-requests-strict-mc.js",
+    "migrate:order-delivery": "node scripts/apply-order-delivery-flow.js"
   },
   "engines": {
     "node": ">=20"

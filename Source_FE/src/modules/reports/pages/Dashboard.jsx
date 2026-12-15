@@ -254,7 +254,7 @@ function RecentOrders({ rows }) {
 function OperationalKpis({ kpis }) {
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      <StatCard label="Đơn cần chuẩn bị" value={kpis.toPrepare} hint={`${kpis.preparingCount} đang chuẩn bị · ${kpis.confirmedCount} đã xác nhận`} icon={ClipboardList} tone="info" />
+      <StatCard label="Đơn cần chuẩn bị" value={kpis.toPrepare} hint={`${kpis.preparingCount} đang chuẩn bị`} icon={ClipboardList} tone="info" />
       <StatCard label="Dòng chờ sơ chế" value={kpis.prepLinesPending} hint="Món có yêu cầu sơ chế chưa soạn" icon={Scissors} tone="warning" />
       <StatCard label="Sẵn sàng / đang giao" value={kpis.readyOrDelivering} hint={`${kpis.pickupReadyCount} chờ khách nhận tại tiệm`} icon={Truck} tone="fresh" />
       <StatCard label="Hết / sắp hết hàng" value={kpis.outOfStockCount + kpis.lowStockCount} hint={`${kpis.outOfStockCount} hết hàng · ${kpis.lowStockCount} sắp hết`} icon={PackageMinus} tone="warning" />

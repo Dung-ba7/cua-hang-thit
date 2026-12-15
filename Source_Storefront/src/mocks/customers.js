@@ -13,8 +13,8 @@ export const customers = [
 
 /** Trạng thái đơn theo cách khách hiểu */
 export const ORDER_STATUS = {
+  pay_pending: { label: 'Chờ thanh toán', tone: 'warning' },
   new: { label: 'Chờ xác nhận', tone: 'info' },
-  confirmed: { label: 'Đã xác nhận', tone: 'info' },
   preparing: { label: 'Đang chuẩn bị', tone: 'warning' },
   ready: { label: 'Đã sẵn sàng', tone: 'fresh' },
   delivering: { label: 'Đang giao', tone: 'info' },
@@ -24,8 +24,8 @@ export const ORDER_STATUS = {
 }
 /** Các bước hiển thị trên thanh tiến trình (giao hàng / nhận tại tiệm) */
 export const ORDER_STEPS = {
-  delivery: ['new', 'confirmed', 'preparing', 'delivering', 'completed'],
-  pickup: ['new', 'confirmed', 'preparing', 'ready', 'completed'],
+  delivery: ['pay_pending', 'new', 'preparing', 'delivering', 'completed'],
+  pickup: ['pay_pending', 'new', 'preparing', 'ready', 'completed'],
 }
 export const PAYMENT_STATUS = {
   unpaid: { label: 'Chưa thanh toán', tone: 'warning' },
