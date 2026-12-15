@@ -29,7 +29,7 @@ export const NOTIFICATIONS = [
   { id: 'n6', cat: 'low_stock', at: '2026-12-03T06:30:00', title: 'Gầu bò đã hết hàng', body: 'Tồn khả dụng 0 g · 2 khách đang chờ hàng về', to: '/app/products', read: true },
   { id: 'n7', cat: 'delivery', at: '2026-12-03T06:20:00', title: '4 đơn sẵn sàng chờ gán shipper', body: 'Khung 14:00 – 17:00 · DH-24120316, DH-24120317, DH-24120319, DH-24120320', to: '/app/dispatch', read: true },
   { id: 'n8', cat: 'cod', at: '2026-12-02T21:00:00', title: 'Võ Minh Tuấn còn 1.245.000 ₫ COD chưa nộp', body: '4 đơn giao chiều 02/12 · quá hạn nộp 12 giờ', to: '/app/cod', read: false },
-  { id: 'n9', cat: 'order_new', at: '2026-12-02T20:45:00', title: 'Đơn điện thoại mới DH-24120309', body: `${customerOf('c8').name} · giao 08:00 – 09:00 ngày 03/12`, to: '/app/orders/DH-24120309', read: true },
+  { id: 'n9', cat: 'order_new', at: '2026-12-02T20:45:00', title: 'Đơn website mới DH-24120309', body: `${customerOf('c8').name} · giao 08:00 – 09:00 ngày 03/12`, to: '/app/orders/DH-24120309', read: true },
   { id: 'n10', cat: 'cod', at: '2026-12-02T19:10:00', title: 'Huỳnh Gia Bảo đã nộp đủ COD', body: 'BG-0011 · 1.845.000 ₫ · Phạm Thị Lan xác nhận đã nhận', to: '/app/cod', read: true },
   { id: 'n11', cat: 'delivery', at: '2026-12-02T20:15:00', title: 'DH-24120309 giao thất bại', body: o('DH-24120309').failReason, to: '/app/orders/DH-24120309', read: true },
   { id: 'n12', cat: 'order_new', at: '2026-12-03T05:30:00', title: 'Đơn website mới DH-24120310', body: `${customerOf('c7').name} · giao 18:00 – 19:00`, to: '/app/orders/DH-24120310', read: true },

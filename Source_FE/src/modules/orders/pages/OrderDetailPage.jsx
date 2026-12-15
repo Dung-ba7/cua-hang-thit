@@ -249,7 +249,7 @@ export default function OrderDetailPage() {
 
         <div className="space-y-5">
           <Card>
-            <CardHeader title="Khách hàng & giao nhận" actions={order.customerId && <Link to={`/app/customers/${order.customerId}`} className="text-xs text-primary hover:underline">Hồ sơ</Link>} />
+            <CardHeader title="Khách hàng & giao nhận" />
             <div className="flex items-center gap-3 mb-4">
               <Avatar name={cust.name} />
               <div className="min-w-0">

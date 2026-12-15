@@ -3,10 +3,11 @@ import clsx from 'clsx'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
-  AlertTriangle, ArrowRight, Banknote, Boxes, CalendarX2, CircleDollarSign, ClipboardList, Inbox, MessageSquareWarning, Package, PackageMinus,
+  AlertTriangle, ArrowRight, Banknote, Boxes, CalendarX2, CircleDollarSign, ClipboardList, Inbox, Package, PackageMinus,
   PackageX, Receipt, RefreshCw, Scissors, ShoppingBag, Tag, TrendingUp, Truck,
 } from 'lucide-react'
 import { Alert, Badge, Button, Can, Card, CardHeader, Money, PageHeader, ProductThumb, StatCard, StatusBadge, Table, Weight } from '@/components/ui'
+import { canAccess } from '@/app/navigation'
 import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { money, number, time } from '@/lib/format'
@@ -32,7 +33,7 @@ function RevenueByHour({ data, updatedAt }) {
       <CardHeader
         title="Doanh thu theo giờ"
         subtitle={`Hôm nay đến ${updatedAt || 'hiện tại'} · so với trung bình 7 ngày cùng giờ`}
-        actions={<LegendRow items={[{ label: CHANNELS.web, color: C.primary }, { label: CHANNELS.social, color: C.info }, { label: CHANNELS.phone, color: C.cold }, { label: 'TB 7 ngày', color: C.neutral, line: true }]} />}
+        actions={<LegendRow items={[{ label: 'Giao tận nơi', color: C.primary }, { label: 'Nhận tại tiệm', color: C.info }, { label: 'TB 7 ngày', color: C.neutral, line: true }]} />}
       />
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
@@ -41,9 +42,8 @@ function RevenueByHour({ data, updatedAt }) {
             <XAxis dataKey="hour" {...xAxis} />
             <YAxis {...axis} width={56} tickFormatter={vndShort} label={yLabel('Doanh thu (₫)')} />
             <Tooltip content={<ChartTooltip labelPrefix="Khung " />} cursor={{ fill: '#F5F5F4' }} />
-            <Bar dataKey="web" name={CHANNELS.web} stackId="a" fill={C.primary} />
-            <Bar dataKey="social" name={CHANNELS.social} stackId="a" fill={C.info} />
-            <Bar dataKey="phone" name={CHANNELS.phone} stackId="a" fill={C.cold} radius={[3, 3, 0, 0]} />
+            <Bar dataKey="delivery" name="Giao tận nơi" stackId="a" fill={C.primary} />
+            <Bar dataKey="pickup" name="Nhận tại tiệm" stackId="a" fill={C.info} radius={[3, 3, 0, 0]} />
             <Line dataKey="avg" name="TB 7 ngày" stroke={C.neutral} strokeDasharray="4 4" strokeWidth={1.5} dot={false} />
           </ComposedChart>
         </ResponsiveContainer>
@@ -52,11 +52,11 @@ function RevenueByHour({ data, updatedAt }) {
   )
 }
 
-function ChannelSplit({ data }) {
+function FulfillmentSplit({ data }) {
   const total = data.reduce((s, d) => s + d.value, 0)
   return (
     <Card>
-      <CardHeader title="Cơ cấu kênh bán" subtitle="Doanh thu hôm nay" />
+      <CardHeader title="Cơ cấu hình thức nhận" subtitle="Doanh thu hôm nay" />
       <div className="relative h-40">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -113,7 +113,7 @@ function Pipeline({ items }) {
   )
 }
 
-function AlertsPanel({ items }) {
+function AlertsPanel({ items, showAllLink }) {
   return (
     <Card padded={false}>
       <div className="flex items-center justify-between px-5 py-4 border-b border-line">
@@ -122,7 +122,7 @@ function AlertsPanel({ items }) {
           <h3 className="text-base font-semibold">Cần xử lý</h3>
           <Badge tone="danger" dot={false}>{items.length}</Badge>
         </div>
-        <Link to="/app/notifications" className="text-xs text-info">Tất cả thông báo</Link>
+        {showAllLink && <Link to="/app/notifications" className="text-xs text-info">Tất cả thông báo</Link>}
       </div>
       {items.length === 0 ? (
         <div className="px-5 py-6 text-center text-sm text-ink-muted">Không có cảnh báo nào cần xử lý.</div>
@@ -218,7 +218,6 @@ function TopProducts({ items }) {
 
 function RecentOrders({ rows }) {
   const navigate = useNavigate()
-  const { can } = useSession()
   const columns = [
     { key: 'id', header: 'Mã đơn', render: (o) => <span className="num font-medium text-ink">{o.id}</span> },
     {
@@ -226,7 +225,7 @@ function RecentOrders({ rows }) {
       header: 'Khách / kênh',
       render: (o) => (
         <div>
-          <div className="text-sm">{o.customerId ? (can('customer.view') ? o.customerName : '•••') : o.customerName || 'Khách lẻ'}</div>
+          <div className="text-sm">{o.customerName || 'Khách lẻ'}</div>
           <div className="text-xs text-ink-subtle">{CHANNELS[o.channel]} · {time(o.createdAt)}{o.slot ? ` · giao ${o.slot}` : ''}</div>
         </div>
       ),
@@ -343,7 +342,7 @@ export default function Dashboard() {
           ) : (
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
               <StatCard label="Doanh thu hôm nay" value={vndShort(k.revenue) + ' ₫'} delta={k.revenueDelta} hint="so với cùng thứ tuần trước" icon={CircleDollarSign} tone="primary" />
-              <StatCard label="Số đơn" value={k.orders} delta={k.ordersDelta} hint="Website + Zalo / Facebook + điện thoại" icon={ShoppingBag} tone="info" />
+              <StatCard label="Số đơn" value={k.orders} delta={k.ordersDelta} hint="Đơn đặt qua website" icon={ShoppingBag} tone="info" />
               <StatCard label="Giá trị đơn TB" value={money(k.aov)} delta={k.aovDelta} icon={Receipt} />
               <StatCard
                 label="Lãi gộp ước tính"
@@ -359,7 +358,7 @@ export default function Dashboard() {
           {!operationalOnly && (
             <div className="grid lg:grid-cols-3 gap-6 mb-6">
               <RevenueByHour data={data.revenueByHour} updatedAt={data.updatedAt} />
-              <ChannelSplit data={data.channelSplit} />
+              <FulfillmentSplit data={data.fulfillmentSplit ?? []} />
             </div>
           )}
 
@@ -368,7 +367,7 @@ export default function Dashboard() {
           <div className="grid lg:grid-cols-3 gap-6">
             <RecentOrders rows={data.recentOrders} />
             <div className="space-y-6">
-              <AlertsPanel items={data.alerts} />
+              <AlertsPanel items={data.alerts} showAllLink={canAccess(role, '/app/notifications')} />
               <ExpiryToday info={data.expiryToday} />
               {!operationalOnly ? (
                 <TopProducts items={data.topProducts} />
@@ -380,7 +379,6 @@ export default function Dashboard() {
                       { to: '/app/orders', label: 'Đơn hàng', icon: ClipboardList },
                       { to: '/app/inventory', label: 'Tồn kho', icon: Boxes },
                       { to: '/app/products', label: 'Sản phẩm', icon: Package },
-                      { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning },
                     ].map((s) => (
                       <Link key={s.to} to={s.to} className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-sm hover:bg-surface-muted">
                         <s.icon className="size-4 text-ink-muted" /> {s.label}

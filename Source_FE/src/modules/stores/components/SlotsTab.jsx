@@ -83,7 +83,7 @@ export default function SlotsTab({ cfg, setCfg, canEdit, onSave }) {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader title="Nhận đơn & giờ chốt" subtitle="Khung giờ nhân viên được chọn khi nhận đơn điện thoại / Zalo / Facebook" />
+        <CardHeader title="Nhận đơn & giờ chốt" subtitle="Khung giờ khách được chọn khi đặt hàng trên website" />
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Field label="Chốt đơn giao trong ngày lúc" hint="Sau giờ này chỉ đặt cho hôm sau">
             <Input type="time" value={c.sameDayUntil} disabled={!canEdit} onChange={(e) => setCut('sameDayUntil', e.target.value)} className="num" />

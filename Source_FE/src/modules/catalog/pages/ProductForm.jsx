@@ -16,6 +16,7 @@ import { categoriesApi, productsApi } from '../api'
 import {
   minOptionPrice, optionLabel, optionPrice, PACK_UNITS, PREP_SUGGESTIONS, PRODUCT_STATUS, PRODUCT_TYPES, UNIT_SHORT,
 } from '../mocks'
+import { CategoryIcon, isEmojiIcon } from '../components/ProductBits'
 
 const EMOJIS = ['🥩', '🥓', '🍖', '🍗', '🐓', '🫀', '🧊', '🍲', '🍱', '🧂', '🔥']
 const LOCK_TITLE = 'Chỉ Chủ tiệm được sửa sản phẩm và giá bán'
@@ -487,7 +488,7 @@ function TypePicker({ value, locked, onPick }) {
               )}
             >
               <div className="flex items-center gap-2">
-                <span className="text-xl">{t.icon}</span>
+                <CategoryIcon icon={t.icon} className="size-5 text-ink-muted shrink-0" emojiClassName="text-xl leading-none" />
                 <span className={clsx('font-medium text-sm', active ? 'text-primary' : 'text-ink')}>{t.label}</span>
                 {locked && active && <Lock className="size-3 text-ink-subtle ml-auto" />}
               </div>
@@ -516,7 +517,7 @@ function GeneralTab({ form, set, patch, errors, categories, storageOptions, stor
               <ProductThumb product={{ imageUrl: form.imageUrl.trim() }} size="xl" className="!size-full !rounded-none" />
             ) : (
               <>
-                <span className="text-5xl">{form.image}</span>
+                <CategoryIcon icon={form.image} className="size-10 text-ink-muted shrink-0" emojiClassName="text-5xl leading-none" />
                 <span className="text-[11px] text-ink-subtle inline-flex items-center gap-1">
                   <ImagePlus className="size-3" /> Chưa có ảnh
                 </span>
@@ -546,7 +547,7 @@ function GeneralTab({ form, set, patch, errors, categories, storageOptions, stor
               value={form.category}
               onChange={(e) => patch({ category: e.target.value, subCategory: '' })}
               placeholder="Chọn danh mục"
-              options={roots.map((c) => ({ value: String(c.id), label: `${c.icon ?? ''} ${c.name}${c.active ? '' : ' — đang ẩn'}`.trim() }))}
+              options={roots.map((c) => ({ value: String(c.id), label: `${isEmojiIcon(c.icon) ? `${c.icon} ` : ''}${c.name}${c.active ? '' : ' — đang ẩn'}` }))}
             />
           </Field>
           <Field label="Danh mục con">

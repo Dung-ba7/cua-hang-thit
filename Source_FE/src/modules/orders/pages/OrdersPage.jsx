@@ -1,14 +1,13 @@
 import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { CheckCheck, ClipboardList, Columns3, MapPin, Plus, Printer, RefreshCw, Rows3, Store as StoreIcon, Truck } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { CheckCheck, ClipboardList, Columns3, MapPin, Printer, RefreshCw, Rows3, Store as StoreIcon, Truck } from 'lucide-react'
 import { Badge, Button, Card, EmptyState, FilterBar, PageHeader, Select, StatCard, StatusBadge, Table, useToast } from '@/components/ui'
-import { CHANNELS, ORDER_STATUS, productOf } from '@/mocks/data'
+import { ORDER_STATUS, productOf } from '@/mocks/data'
 import { time } from '@/lib/format'
 import { confirmOrderApi, reloadOrders, useOrders, useOrdersMeta } from '../store'
 import { FLOW, FULFILLMENT, activeLines, orderCustomer, orderTotal } from '../mocks'
-import { ChannelTag, OrderBadges, OrderTotal, PrintModal, SlotTag } from '../components/OrderBits'
-import CreateOrderModal from '../components/CreateOrderModal'
+import { OrderBadges, OrderTotal, PrintModal, SlotTag } from '../components/OrderBits'
 
 const COL_TONE = { new: 'border-t-info', confirmed: 'border-t-info', preparing: 'border-t-warning', ready: 'border-t-fresh', delivering: 'border-t-info', completed: 'border-t-fresh' }
 
@@ -17,18 +16,23 @@ export default function OrdersPage() {
   const { loading } = useOrdersMeta()
   const navigate = useNavigate()
   const toast = useToast()
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') ?? ''
+  const setQ = (v) => {
+    const next = new URLSearchParams(params)
+    if (v) next.set('q', v)
+    else next.delete('q')
+    setParams(next, { replace: true })
+  }
 
   useEffect(() => {
     reloadOrders().catch(() => {})
   }, [])
   const [view, setView] = useState('kanban')
-  const [q, setQ] = useState('')
-  const [channel, setChannel] = useState('')
   const [status, setStatus] = useState('')
   const [slot, setSlot] = useState('')
   const [ful, setFul] = useState('')
   const [selected, setSelected] = useState([])
-  const [createOpen, setCreateOpen] = useState(false)
   const [printQueue, setPrintQueue] = useState([])
 
   const slots = useMemo(() => [...new Set(orders.map((o) => o.slot).filter(Boolean))].sort(), [orders])
@@ -36,7 +40,6 @@ export default function OrdersPage() {
   const filtered = useMemo(() => {
     const kw = q.trim().toLowerCase()
     return orders.filter((o) => {
-      if (channel && o.channel !== channel) return false
       if (status && o.status !== status) return false
       if (slot && o.slot !== slot) return false
       if (ful === 'delivery' && o.fulfillment !== 'delivery') return false
@@ -48,7 +51,7 @@ export default function OrdersPage() {
       }
       return true
     })
-  }, [orders, q, channel, status, slot, ful])
+  }, [orders, q, status, slot, ful])
 
   const counts = useMemo(() => {
     const active = orders.filter((o) => !['completed', 'cancelled', 'failed', 'returned'].includes(o.status))
@@ -89,7 +92,6 @@ export default function OrdersPage() {
         </div>
       ),
     },
-    { key: 'channel', header: 'Kênh', render: (o) => <ChannelTag channel={o.channel} /> },
     {
       key: 'customer',
       header: 'Khách hàng',
@@ -118,28 +120,22 @@ export default function OrdersPage() {
   ]
 
   const resetFilters = () => {
-    setQ('')
-    setChannel('')
     setStatus('')
     setSlot('')
     setFul('')
+    setQ('')
   }
 
   return (
     <>
       <PageHeader
         title="Đơn hàng"
-        subtitle="Đơn khách đặt trên website và đơn qua điện thoại, Zalo / Facebook do nhân viên ghi nhận"
+        subtitle="Đơn khách đặt qua website"
         breadcrumbs={[{ label: 'Bán hàng' }, { label: 'Đơn hàng' }]}
         actions={
-          <>
-            <Button variant="secondary" icon={RefreshCw} loading={loading} onClick={() => reloadOrders().catch(() => {})}>
-              Làm mới
-            </Button>
-            <Button icon={Plus} onClick={() => setCreateOpen(true)}>
-              Ghi nhận đơn đặt
-            </Button>
-          </>
+          <Button variant="secondary" icon={RefreshCw} loading={loading} onClick={() => reloadOrders().catch(() => {})}>
+            Làm mới
+          </Button>
         }
       />
 
@@ -168,7 +164,6 @@ export default function OrdersPage() {
             </div>
           }
         >
-          <Select size="sm" className="w-36" value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="Tất cả kênh" options={Object.entries(CHANNELS).map(([value, label]) => ({ value, label }))} />
           <Select size="sm" className="w-44" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Tất cả trạng thái" options={Object.entries(ORDER_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
           <Select size="sm" className="w-40" value={slot} onChange={(e) => setSlot(e.target.value)} placeholder="Mọi khung giờ" options={slots} />
           <Select size="sm" className="w-40" value={ful} onChange={(e) => setFul(e.target.value)} placeholder="Giao & nhận tại tiệm" options={[{ value: 'delivery', label: 'Giao hàng' }, { value: 'pickup', label: 'Nhận tại tiệm' }]} />
@@ -204,7 +199,6 @@ export default function OrdersPage() {
         )}
       </Card>
 
-      <CreateOrderModal open={createOpen} onClose={() => setCreateOpen(false)} onCreated={(id) => navigate(`/app/orders/${id}`)} />
       <PrintModal open={printQueue.length > 0} onClose={() => setPrintQueue((q2) => q2.slice(1))} order={orders.find((o) => o.id === printQueue[0])} type="picklist" />
     </>
   )
@@ -265,7 +259,6 @@ function KanbanCard({ order: o, checked, onToggle, onOpen }) {
         <input type="checkbox" className="size-4 accent-primary mt-0.5" checked={checked} onClick={(e) => e.stopPropagation()} onChange={onToggle} aria-label={`Chọn ${o.id}`} />
       </div>
       <div className="flex items-center gap-2 mt-2 flex-wrap">
-        <ChannelTag channel={o.channel} />
         <SlotTag slot={o.slot} />
         {o.fulfillment === 'delivery' ? <MapPin className="size-3.5 text-ink-subtle" aria-label="Giao hàng" /> : <Badge tone="neutral" dot={false}>Tại tiệm</Badge>}
       </div>

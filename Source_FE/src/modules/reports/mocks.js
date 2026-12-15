@@ -23,24 +23,23 @@ const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 export const NOW_HOUR = 9
 export const HOURS = Array.from({ length: 15 }, (_, i) => i + 6) // 6h → 20h
 
-/** Doanh thu theo giờ hôm nay (đến 9h) theo kênh + trung bình 7 ngày cùng giờ */
+/** Doanh thu theo giờ hôm nay (đến 9h) theo hình thức nhận + trung bình 7 ngày cùng giờ */
 export function revenueByHour() {
-  const webShape = [0.6, 1.1, 1, 0.8, 0.6, 0.7, 0.5, 0.35, 0.4, 0.6, 1, 1.3, 1.1, 0.7, 0.3]
-  const socialShape = [0.3, 0.55, 0.7, 0.6, 0.5, 0.55, 0.35, 0.3, 0.4, 0.6, 0.95, 1.2, 0.9, 0.45, 0.15]
-  const phoneShape = [0.4, 0.6, 0.5, 0.35, 0.25, 0.3, 0.2, 0.15, 0.2, 0.3, 0.45, 0.5, 0.4, 0.2, 0.1]
+  const deliveryShape = [0.95, 1.7, 1.75, 1.4, 1.0, 1.2, 0.8, 0.45, 0.75, 1.1, 1.85, 2.35, 1.9, 1.05, 0.45]
+  const pickupShape = [0.35, 0.55, 0.45, 0.35, 0.35, 0.35, 0.25, 0.2, 0.25, 0.4, 0.55, 0.65, 0.5, 0.3, 0.1]
   const r = seeded(31)
   return HOURS.map((h, i) => {
-    const avg = Math.round(webShape[i] * 1.4e6 + socialShape[i] * 1.2e6 + phoneShape[i] * 0.8e6)
+    const avg = Math.round(deliveryShape[i] * 1.4e6 + pickupShape[i] * 1.2e6)
     const done = h <= NOW_HOUR
     const part = h === NOW_HOUR ? 0.35 : 1
     const at = (shape, base) => (done ? Math.round(shape[i] * base * (0.85 + r() * 0.3) * part) : null)
-    return { hour: `${h}h`, web: at(webShape, 1.5e6), social: at(socialShape, 1.3e6), phone: at(phoneShape, 0.85e6), avg }
+    return { hour: `${h}h`, delivery: at(deliveryShape, 1.5e6), pickup: at(pickupShape, 1.2e6), avg }
   })
 }
 
 export function todayKpis() {
   const rows = revenueByHour()
-  const revenue = rows.reduce((s, r) => s + (r.web ?? 0) + (r.social ?? 0) + (r.phone ?? 0), 0)
+  const revenue = rows.reduce((s, r) => s + (r.delivery ?? 0) + (r.pickup ?? 0), 0)
   const ordersCount = 52
   return {
     revenue,
@@ -57,11 +56,10 @@ export function todayKpis() {
   }
 }
 
-export function channelSplit() {
+export function fulfillmentSplit() {
   return [
-    { key: 'web', name: 'Website', value: Math.round(5.12e6), color: '#B42318' },
-    { key: 'social', name: 'Zalo / Facebook', value: Math.round(3.3e6), color: '#1570EF' },
-    { key: 'phone', name: 'Điện thoại', value: Math.round(2.45e6), color: '#0BA5EC' },
+    { key: 'delivery', name: 'Giao tận nơi', value: Math.round(8.42e6), color: '#B42318' },
+    { key: 'pickup', name: 'Nhận tại tiệm', value: Math.round(2.45e6), color: '#1570EF' },
   ]
 }
 
@@ -100,25 +98,24 @@ export const DASHBOARD_ALERTS = [
   { id: 'a2', tone: 'warning', kind: 'Sắp hết hàng', title: `${LOW_STOCK.length} sản phẩm sắp hết hàng`, meta: LOW_STOCK.map((p) => p.name).join(' · '), to: '/app/inventory', cta: 'Xem tồn kho' },
   { id: 'a4', tone: 'danger', kind: 'COD chưa nộp', title: 'Shipper Võ Minh Tuấn còn 1.245.000 ₫ COD', meta: 'Quá hạn nộp 14 giờ', to: '/app/cod', cta: 'Xem tiền COD' },
   { id: 'a5', tone: 'warning', kind: 'Giao thất bại', title: 'DH-24120309 giao không thành công', meta: 'Khách vắng nhà, gọi không nghe máy · cần xếp giao lại', to: '/app/dispatch', cta: 'Điều phối' },
-  { id: 'a6', tone: 'info', kind: 'Đơn mới', title: '3 đơn mới chờ xác nhận', meta: 'Website · Zalo / Facebook · Điện thoại', to: '/app/orders?status=new', cta: 'Xem đơn' },
+  { id: 'a6', tone: 'info', kind: 'Đơn mới', title: '3 đơn mới chờ xác nhận', meta: 'Đơn website chờ xác nhận', to: '/app/orders?status=new', cta: 'Xem đơn' },
 ]
 
 export const RECENT_ORDERS = [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 7)
 
 // ===== Báo cáo doanh thu =====
-/** Chuỗi ngày theo kênh */
+/** Chuỗi ngày theo hình thức nhận */
 export function dailySales(days, to = TODAY) {
   const r = seeded(days * 7 + 3)
   return Array.from({ length: days }, (_, i) => {
     const d = addDays(to, i - days + 1)
     const wk = d.getDay()
     const boost = wk === 0 || wk === 6 ? 1.28 : wk === 5 ? 1.1 : 1
-    const web = Math.round((9.5e6 + r() * 3e6) * boost)
-    const social = Math.round((5.2e6 + r() * 2.4e6) * boost)
-    const phone = Math.round((3.1e6 + r() * 1.6e6))
-    const total = web + social + phone
+    const delivery = Math.round((1.35e7 + r() * 4.5e6) * boost)
+    const pickup = Math.round((4.3e6 + r() * 2.1e6) * boost)
+    const total = delivery + pickup
     const ordersN = Math.round((58 + r() * 22) * boost)
-    return { day: ddmm(d), weekday: WEEKDAY[wk], web, social, phone, total, orders: ordersN, aov: Math.round(total / ordersN) }
+    return { day: ddmm(d), weekday: WEEKDAY[wk], delivery, pickup, total, orders: ordersN, aov: Math.round(total / ordersN) }
   })
 }
 
@@ -127,16 +124,15 @@ export function hourlySales() {
   const r = seeded(77)
   const shape = [0.9, 1.7, 1.5, 1.05, 0.8, 1, 0.7, 0.45, 0.5, 0.7, 1.2, 1.6, 1.4, 0.85, 0.4]
   return HOURS.map((h, i) => {
-    const web = Math.round(shape[i] * 0.8e6 * (0.85 + r() * 0.3))
-    const social = Math.round(shape[i] * 0.48e6 * (0.85 + r() * 0.3))
-    const phone = Math.round(shape[i] * 0.3e6)
+    const delivery = Math.round(shape[i] * 1.18e6 * (0.85 + r() * 0.3))
+    const pickup = Math.round(shape[i] * 0.4e6 * (0.85 + r() * 0.3))
     const ordersN = Math.max(1, Math.round(shape[i] * 5))
-    const total = web + social + phone
-    return { day: `${h}h`, web, social, phone, total, orders: ordersN, aov: Math.round(total / ordersN) }
+    const total = delivery + pickup
+    return { day: `${h}h`, delivery, pickup, total, orders: ordersN, aov: Math.round(total / ordersN) }
   })
 }
 
-/** Đơn do nhân viên tiếp nhận / xử lý (đơn điện thoại, Zalo / Facebook và xác nhận đơn website) */
+/** Đơn do nhân viên xác nhận / soạn hàng trên website */
 export const salesByStaff = (total) => {
   const sellers = staff.filter((s) => ['staff', 'owner'].includes(s.role) && s.status === 'active')
   const shares = [0.29, 0.24, 0.21, 0.16, 0.1]

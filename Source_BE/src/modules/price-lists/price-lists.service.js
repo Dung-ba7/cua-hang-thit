@@ -1,4 +1,4 @@
-// Nghiệp vụ bảng giá theo kênh (web / đơn đặt). Đổi giá có hiệu lực ngay.
+// Nghiệp vụ bảng giá trên website (kênh web). Đổi giá có hiệu lực ngay.
 // Giá đã lên lịch (cột Scheduled* của PriceListItems) và trạng thái 'scheduled' chưa dùng ở bản này.
 import { knex } from '../../db/knex.js'
 import { dateOnly } from '../../utils/dates.js'
