@@ -7,7 +7,7 @@ export const idParams = z.object({ id })
 
 export const createSchema = z.object({
   name: z.string({ error: 'Nhập tên bảng giá' }).trim().min(1, 'Nhập tên bảng giá').max(100),
-  channel: z.enum(['web', 'order'], { error: 'Kênh bán là web hoặc order' }),
+  channel: z.enum(['web'], { error: 'Chỉ hỗ trợ kênh web' }).default('web'),
   effectiveFrom: z.iso.date('Ngày hiệu lực không hợp lệ (YYYY-MM-DD)'),
   sourceId: id.nullish(), // sao chép giá từ bảng này; bỏ trống = lấy giá niêm yết của mọi sản phẩm
   adjustPct: z.coerce.number().min(-90, 'Điều chỉnh từ -90% đến +300%').max(300, 'Điều chỉnh từ -90% đến +300%').default(0),

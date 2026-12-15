@@ -13,7 +13,7 @@ import { storageTypesApi } from '@/modules/inventory/api'
 import { formatStock, stockLevel } from '@/modules/inventory/store'
 import { categoriesApi, productsApi } from '../api'
 import { PRODUCT_STATUS, PRODUCT_TYPES, UNIT_SHORT } from '../mocks'
-import { ProductPrice, TypeBadge } from '../components/ProductBits'
+import { CategoryIcon, ProductPrice, TypeBadge } from '../components/ProductBits'
 
 const PAGE_SIZE = 10
 
@@ -197,17 +197,19 @@ export default function ProductList() {
         }
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className={clsx('grid gap-4 mb-6', can('cost.view') ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3')}>
         <StatCard label="Tổng sản phẩm" value={items.length} icon={Package} hint={`${categories.length} danh mục gốc`} />
         <StatCard label="Đang bán" value={items.filter((p) => p.status === 'selling').length} icon={PlayCircle} tone="fresh" />
         <StatCard label="Hết hàng / Tạm ngừng" value={items.filter((p) => p.status !== 'selling').length} icon={PackageX} tone="warning" />
-        <StatCard
-          label="Biên lợi nhuận TB"
-          value={can('cost.view') ? `${number(avgMargin, 1)}%` : '••••'}
-          icon={TrendingUp}
-          tone="primary"
-          hint={can('cost.view') ? 'theo giá niêm yết' : 'Cần quyền xem giá vốn'}
-        />
+        {can('cost.view') && (
+          <StatCard
+            label="Biên lợi nhuận TB"
+            value={`${number(avgMargin, 1)}%`}
+            icon={TrendingUp}
+            tone="primary"
+            hint="theo giá niêm yết"
+          />
+        )}
       </div>
 
       <Card padded={false}>
@@ -215,7 +217,19 @@ export default function ProductList() {
           <Tabs
             value={cat}
             onChange={resetPage(setCat)}
-            tabs={[{ id: 'all', label: 'Tất cả', count: counts.all }, ...categories.map((c) => ({ id: c.id, label: `${c.icon ?? ''} ${c.name}`.trim(), count: counts[c.id] }))]}
+            tabs={[
+              { id: 'all', label: 'Tất cả', count: counts.all },
+              ...categories.map((c) => ({
+                id: c.id,
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <CategoryIcon icon={c.icon} className="size-4 shrink-0" emojiClassName="text-sm leading-none" />
+                    <span>{c.name}</span>
+                  </span>
+                ),
+                count: counts[c.id],
+              })),
+            ]}
           />
         </div>
         <FilterBar

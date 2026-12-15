@@ -11,7 +11,7 @@ import { productEmoji } from '@/lib/look'
 import { useSession } from '@/lib/session'
 import { useLoad } from '@/lib/useLoad'
 import { priceListsApi } from '../api'
-import { CHANNEL_OPTIONS, channelLabel, PRICE_LIST_STATUS, PRICE_REASONS } from '../mocks'
+import { channelLabel, PRICE_LIST_STATUS, PRICE_REASONS } from '../mocks'
 
 const roundK = (v) => Math.max(1000, Math.round(v / 1000) * 1000)
 /** Ngày hôm nay theo máy (YYYY-MM-DD) — bảng giá dùng ngày thật như database */
@@ -34,7 +34,6 @@ export default function PriceLists() {
   const detail = useLoad(() => (selectedId ? priceListsApi.get(selectedId) : Promise.resolve(null)), [selectedId])
   const list = detail.data?.id === selectedId ? detail.data : null
 
-  const [channelFilter, setChannelFilter] = useState('')
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState({})
   const [reasonOpen, setReasonOpen] = useState(false)
@@ -43,7 +42,7 @@ export default function PriceLists() {
   const [confirm, setConfirm] = useState(null) // 'activate' | 'archive'
   const [busy, setBusy] = useState(false)
 
-  const visibleLists = all.filter((l) => !channelFilter || l.channel === channelFilter)
+  const visibleLists = all
   const editable = canPrice && list && list.status !== 'archived'
 
   const rows = useMemo(() => {
@@ -111,7 +110,7 @@ export default function PriceLists() {
     <div>
       <PageHeader
         title="Bảng giá"
-        subtitle="Giá bán theo kênh — thịt cắt theo từng quy cách, hàng đóng sẵn / set theo sản phẩm. Sửa giá có hiệu lực ngay."
+        subtitle="Giá bán trên website — thịt cắt theo từng quy cách, hàng đóng sẵn / set theo sản phẩm. Sửa giá có hiệu lực ngay."
         breadcrumbs={[{ label: 'Sản phẩm', to: '/app/products' }, { label: 'Bảng giá' }]}
         actions={
           <Button icon={Plus} disabled={!canPrice} title={lockTitle} onClick={() => setCreateOpen({})}>
@@ -130,14 +129,11 @@ export default function PriceLists() {
         <StatCard label="Bảng giá đang áp dụng" value={count('active')} icon={Tags} tone="fresh" />
         <StatCard label="Bảng giá nháp" value={count('draft')} icon={Tags} />
         <StatCard label="Ngừng dùng" value={count('archived')} icon={Archive} />
-        <StatCard label="Kênh bán" value={CHANNEL_OPTIONS.length} icon={Percent} hint="Website / Đơn đặt (ĐT, Zalo, FB)" />
+        <StatCard label="Kênh bán" value="Website" icon={Percent} hint="Áp dụng duy nhất cho website" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3 items-start">
         <Card padded={false}>
-          <div className="p-4 border-b border-line">
-            <Select size="sm" value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)} placeholder="Mọi kênh" options={CHANNEL_OPTIONS} />
-          </div>
           {lists.error ? (
             <EmptyState icon={Tags} title="Không tải được bảng giá" description={lists.error.message} action={<Button size="sm" variant="secondary" onClick={lists.reload}>Thử lại</Button>} />
           ) : visibleLists.length === 0 ? (
@@ -437,7 +433,7 @@ function BulkAdjustModal({ list, onClose, onApply }) {
 function CreateListModal({ lists, source, busy, onClose, onCreate }) {
   const [f, setF] = useState(() => ({
     name: source ? `${source.name} (bản sao)` : '',
-    channel: source?.channel ?? 'web',
+    channel: 'web',
     effectiveFrom: today(),
     source: source ? String(source.id) : '',
     adjust: 0,
@@ -445,7 +441,7 @@ function CreateListModal({ lists, source, busy, onClose, onCreate }) {
   }))
   const [touched, setTouched] = useState(false)
   const s = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
-  const dup = lists.find((l) => l.status === 'active' && l.channel === f.channel)
+  const dup = lists.find((l) => l.status === 'active' && l.channel === 'web')
   return (
     <Modal
       open
@@ -483,7 +479,7 @@ function CreateListModal({ lists, source, busy, onClose, onCreate }) {
           <Input autoFocus value={f.name} maxLength={100} onChange={s('name')} placeholder="VD: Giá Tết 2027" />
         </Field>
         <Field label="Kênh bán">
-          <Select value={f.channel} onChange={s('channel')} options={CHANNEL_OPTIONS} />
+          <Input value="Website" disabled />
         </Field>
         <Field label="Hiệu lực từ" hint="Ghi nhận ngày dự kiến; kích hoạt thì áp dụng ngay">
           <Input type="date" value={f.effectiveFrom} onChange={s('effectiveFrom')} />

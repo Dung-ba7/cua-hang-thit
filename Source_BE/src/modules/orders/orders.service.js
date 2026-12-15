@@ -3,7 +3,7 @@ import { knex } from '../../db/knex.js'
 import { callSp, sql } from '../../db/sp.js'
 import { HttpError } from '../../utils/httpError.js'
 
-// Ánh xạ SKU -> mã mock 'p01'..'p19' của Source_FE để các component cũ (ProductThumb, pickItems, CreateOrderModal) tương thích 100%
+// Ánh xạ SKU -> mã mock 'p01'..'p19' của Source_FE để các component (ProductThumb, pickItems) tương thích 100%
 const FE_PID_BY_SKU = {
   'HEO-BACHI': 'p01',
   'HEO-NAC': 'p02',
@@ -228,17 +228,17 @@ async function buildItemsTvp(items) {
   return tvp
 }
 
-/** Đặt đơn hàng mới qua sp_Order_Place (dùng cho cả Storefront kênh 'web' và Back-office 'phone'/'social') */
-export async function placeOrderInDb(payload, { channel = 'web', actorId = null } = {}) {
+/** Đặt đơn hàng mới qua sp_Order_Place (chỉ nhận đơn từ website kênh 'web') */
+export async function placeOrderInDb(payload) {
   const cleanPhone = payload.receiverPhone.replace(/\s+/g, '')
   const customer = await knex('Customers').where('Phone', cleanPhone).first('CustomerId')
   const zoneId = payload.fulfillment === 'delivery' ? await resolveZoneId(payload.zoneId) : null
 
   // Chuẩn hóa phương thức thanh toán theo quy tắc sp_Order_Place:
-  // - Đơn web: chỉ 'cod' (khi giao) hoặc 'vietqr'; nếu khách chọn pickup + trả khi nhận -> chuyển sang 'vietqr' hoặc 'cash' tùy kênh
+  // Đơn web chỉ hỗ trợ 'cod' (khi giao) hoặc 'vietqr'; nếu khách chọn pickup + trả khi nhận -> chuyển sang 'vietqr'
   let payMethod = payload.payMethod
   if (payload.fulfillment === 'pickup' && payMethod === 'cod') {
-    payMethod = channel === 'web' ? 'vietqr' : 'cash'
+    payMethod = 'vietqr'
   }
 
   const slotStart = payload.slotStart.length === 5 ? `${payload.slotStart}:00` : payload.slotStart
@@ -247,7 +247,7 @@ export async function placeOrderInDb(payload, { channel = 'web', actorId = null 
 
   const { output } = await callSp('sp_Order_Place', {
     input: {
-      Channel: [sql.VarChar(10), channel],
+      Channel: [sql.VarChar(10), 'web'],
       CustomerId: [sql.Int, customer?.CustomerId ?? null],
       ReceiverName: [sql.NVarChar(120), payload.receiverName.trim()],
       ReceiverPhone: [sql.VarChar(20), cleanPhone],
@@ -261,7 +261,7 @@ export async function placeOrderInDb(payload, { channel = 'web', actorId = null 
       PaymentMethod: [sql.VarChar(10), payMethod],
       CouponCode: [sql.VarChar(12), payload.couponCode ? payload.couponCode.trim().toUpperCase() : null],
       CustomerNote: [sql.NVarChar(300), payload.customerNote ? payload.customerNote.trim() : null],
-      CreatedBy: [sql.Int, channel === 'web' ? null : actorId],
+      CreatedBy: [sql.Int, null],
       Items: tvp,
       Quiet: [sql.Bit, 1],
     },
@@ -416,8 +416,8 @@ async function loadOrdersWhere(modifyQuery) {
       {
         at: createdAt,
         title: 'Tạo đơn',
-        description: { web: 'Khách đặt trên website', phone: 'Nhận đơn qua điện thoại', social: 'Nhận đơn qua Zalo / Facebook' }[o.Channel],
-        by: o.Channel === 'web' ? 'Khách hàng' : 'Nhân viên',
+        description: 'Khách đặt trên website',
+        by: 'Khách hàng',
         tone: 'neutral',
       },
     ]

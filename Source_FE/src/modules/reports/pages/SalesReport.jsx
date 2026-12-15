@@ -1,18 +1,16 @@
 import { useMemo, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { CircleDollarSign, Globe, Receipt, ShoppingBag } from 'lucide-react'
+import { CircleDollarSign, Receipt, ShoppingBag, Truck } from 'lucide-react'
 import { Avatar, Badge, Can, Card, CardHeader, Money, PageHeader, ProductThumb, Select, StatCard, Table, Tabs, Weight } from '@/components/ui'
 import { ROLES } from '@/lib/permissions'
 import { money, number } from '@/lib/format'
-import { CHANNELS } from '@/mocks/data'
 import { C, ChartTooltip, Heatmap, LegendRow, ShareBar, axis, grid, vndShort, xAxis, yLabel } from '../components/charts'
 import { ExportButton, ReportFilterBar, useReportFilters } from '../components/ReportFilters'
 import { UNIT_LABEL, bestSellers, dailySales, hourlySales, peakHeatmap, salesByStaff } from '../mocks'
 
-const CHANNEL_SERIES = [
-  { key: 'web', name: CHANNELS.web, color: C.primary },
-  { key: 'social', name: CHANNELS.social, color: C.info },
-  { key: 'phone', name: CHANNELS.phone, color: C.cold },
+const FULFILLMENT_SERIES = [
+  { key: 'delivery', name: 'Giao tận nơi', color: C.primary },
+  { key: 'pickup', name: 'Nhận tại tiệm', color: C.info },
 ]
 
 function BreakdownTable({ rows, total, nameHeader, extra = [] }) {
@@ -43,11 +41,11 @@ function BreakdownTable({ rows, total, nameHeader, extra = [] }) {
 
 export default function SalesReport() {
   const f = useReportFilters('7d')
-  const [dim, setDim] = useState('channel')
+  const [dim, setDim] = useState('fulfillment')
   const [sortBy, setSortBy] = useState('revenue')
   const series = useMemo(() => (f.days === 1 ? hourlySales() : dailySales(f.days, f.range.to)), [f.days, f.range.to])
   const totals = useMemo(() => {
-    const t = { web: 0, social: 0, phone: 0, total: 0, orders: 0 }
+    const t = { delivery: 0, pickup: 0, total: 0, orders: 0 }
     series.forEach((d) => Object.keys(t).forEach((k) => (t[k] += d[k])))
     return t
   }, [series])
@@ -61,11 +59,11 @@ export default function SalesReport() {
   const sellersTotal = sellers.reduce((s, x) => s + x.revenue, 0)
 
   const dimTables = {
-    channel: (
+    fulfillment: (
       <BreakdownTable
-        nameHeader="Kênh bán"
+        nameHeader="Hình thức nhận"
         total={totals.total}
-        rows={CHANNEL_SERIES.map((c) => ({ id: c.key, name: c.name, nameNode: <span className="inline-flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ background: c.color }} />{c.name}</span>, revenue: totals[c.key], color: c.color }))}
+        rows={FULFILLMENT_SERIES.map((c) => ({ id: c.key, name: c.name, nameNode: <span className="inline-flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ background: c.color }} />{c.name}</span>, revenue: totals[c.key], color: c.color }))}
       />
     ),
     staff: (
@@ -94,14 +92,14 @@ export default function SalesReport() {
       <PageHeader
         title="Báo cáo doanh thu"
         breadcrumbs={[{ label: 'Báo cáo' }, { label: 'Doanh thu' }]}
-        subtitle="Doanh thu theo ngày, kênh bán và nhân viên; sản phẩm bán chạy và giờ cao điểm."
+        subtitle="Doanh thu theo ngày, hình thức nhận và nhân viên; sản phẩm bán chạy và giờ cao điểm."
         actions={
           <ExportButton
             report="Báo cáo doanh thu"
             rangeLabel={f.label}
             sections={[
               { id: 'trend', label: 'Doanh thu theo thời gian' },
-              { id: 'breakdown', label: 'Theo kênh / nhân viên' },
+              { id: 'breakdown', label: 'Theo hình thức nhận / nhân viên' },
               { id: 'best', label: 'Sản phẩm bán chạy' },
               { id: 'margin', label: 'Biên lãi gộp theo sản phẩm', perm: 'cost.view' },
             ]}
@@ -114,15 +112,15 @@ export default function SalesReport() {
         <StatCard label="Doanh thu" value={`${vndShort(totals.total)} ₫`} delta={6.8} hint="so với kỳ trước" icon={CircleDollarSign} tone="primary" />
         <StatCard label="Số đơn" value={number(totals.orders)} delta={4.2} icon={ShoppingBag} tone="info" />
         <StatCard label="Giá trị đơn trung bình" value={money(aov)} delta={2.5} icon={Receipt} />
-        <StatCard label="Tỷ trọng website" value={`${number((totals.web / totals.total) * 100, 1)}%`} delta={1.9} hint="Phần còn lại: Zalo / Facebook + điện thoại" icon={Globe} tone="cold" />
+        <StatCard label="Tỷ trọng giao tận nơi" value={`${number((totals.delivery / totals.total) * 100, 1)}%`} delta={1.9} hint="Phần còn lại: nhận tại tiệm" icon={Truck} tone="cold" />
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6 mb-6">
         <Card className="lg:col-span-2">
           <CardHeader
             title={f.days === 1 ? 'Doanh thu theo giờ' : 'Doanh thu theo ngày'}
-            subtitle="Xếp chồng theo kênh bán"
-            actions={<LegendRow items={CHANNEL_SERIES.map((c) => ({ label: c.name, color: c.color }))} />}
+            subtitle="Xếp chồng theo hình thức nhận"
+            actions={<LegendRow items={FULFILLMENT_SERIES.map((c) => ({ label: c.name, color: c.color }))} />}
           />
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
@@ -131,8 +129,8 @@ export default function SalesReport() {
                 <XAxis dataKey="day" {...xAxis} interval="preserveStartEnd" minTickGap={12} />
                 <YAxis {...axis} width={56} tickFormatter={vndShort} label={yLabel('Doanh thu (₫)')} />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: '#F5F5F4' }} />
-                {CHANNEL_SERIES.map((c, i) => (
-                  <Bar key={c.key} dataKey={c.key} name={c.name} stackId="s" fill={c.color} radius={i === CHANNEL_SERIES.length - 1 ? [3, 3, 0, 0] : 0} />
+                {FULFILLMENT_SERIES.map((c, i) => (
+                  <Bar key={c.key} dataKey={c.key} name={c.name} stackId="s" fill={c.color} radius={i === FULFILLMENT_SERIES.length - 1 ? [3, 3, 0, 0] : 0} />
                 ))}
               </BarChart>
             </ResponsiveContainer>
@@ -171,7 +169,7 @@ export default function SalesReport() {
           value={dim}
           onChange={setDim}
           tabs={[
-            { id: 'channel', label: 'Kênh bán' },
+            { id: 'fulfillment', label: 'Hình thức nhận' },
             { id: 'staff', label: 'Nhân viên' },
           ]}
         />

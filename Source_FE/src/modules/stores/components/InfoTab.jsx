@@ -26,7 +26,7 @@ export default function InfoTab({ info, setInfo, cfg, setCfg, canEdit, onSave })
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
           <div>
             <h3 className="text-base font-semibold">Giờ mở cửa theo ngày</h3>
-            <p className="text-xs text-ink-muted">Ngoài giờ mở cửa, nhân viên vẫn nhận đơn điện thoại / Zalo cho khung giờ hôm sau.</p>
+            <p className="text-xs text-ink-muted">Ngoài giờ mở cửa, khách vẫn đặt đơn trên website cho khung giờ hôm sau.</p>
           </div>
           <Button variant="secondary" size="sm" icon={CopyCheck} disabled={!canEdit} onClick={copyMonday}>Áp dụng giờ Thứ 2 cho cả tuần</Button>
         </div>

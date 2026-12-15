@@ -31,10 +31,6 @@ export const placeStorefrontOrderSchema = z.object({
   items: z.array(orderItemSchema).min(1, 'Giỏ hàng đang trống').max(50),
 })
 
-export const createBackofficeOrderSchema = placeStorefrontOrderSchema.extend({
-  channel: z.enum(['phone', 'social', 'web']).default('phone'),
-})
-
 export const orderCodeParamSchema = z.object({
   code: z.string().trim().min(3).max(20),
 })

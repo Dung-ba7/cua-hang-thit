@@ -9,7 +9,7 @@ import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { money } from '@/lib/format'
 import { lineLabel, productOf } from '@/mocks/data'
-import { CUSTOMER_GROUPS, PROMO_CHANNELS, PROMO_TYPES, SAMPLE_SHIP_FEE, STACK_RULES, sampleCart } from '../mocks'
+import { CUSTOMER_GROUPS, PROMO_TYPES, SAMPLE_SHIP_FEE, STACK_RULES, sampleCart } from '../mocks'
 import PromoTicket from '../components/PromoTicket'
 
 const VALUE_TYPES = {
@@ -32,7 +32,7 @@ const initial = {
   minOrder: 200000,
   applyCategoryId: null,
   requiresCombo: false,
-  channels: ['web', 'phone', 'social'],
+  channels: ['web'],
   customerGroup: null,
   start: '2026-12-11T00:00',
   end: '2026-12-31T23:59',
@@ -107,8 +107,6 @@ function Chip({ active, disabled, onClick, children }) {
     </button>
   )
 }
-
-const toggleIn = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
 
 export default function PromotionBuilder() {
   const navigate = useNavigate()
@@ -197,7 +195,7 @@ export default function PromotionBuilder() {
     <>
       <PageHeader
         title="Tạo khuyến mãi"
-        breadcrumbs={[{ label: 'Khách hàng' }, { label: 'Khuyến mãi', to: '/app/promotions' }, { label: 'Tạo mới' }]}
+        breadcrumbs={[{ label: 'Khuyến mãi', to: '/app/promotions' }, { label: 'Tạo mới' }]}
         actions={
           <>
             <Button variant="ghost" onClick={() => navigate('/app/promotions')}>Hủy</Button>
@@ -249,7 +247,7 @@ export default function PromotionBuilder() {
                 <Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="VD: Giảm 10% cho khách mới" />
               </Field>
               {f.type === 'coupon' && (
-                <Field label="Mã giảm giá" required error={err('code')} hint="Khách nhập mã khi đặt trên website hoặc nhắn khi đặt qua điện thoại / Zalo / Facebook">
+                <Field label="Mã giảm giá" required error={err('code')} hint="Khách nhập mã khi đặt hàng trên website">
                   <div className="flex gap-2">
                     <Input className="flex-1 num uppercase" value={f.code} onChange={(e) => set({ code: e.target.value.toUpperCase().replace(/\s/g, '') })} placeholder="VD: CHAO10" />
                     <Button variant="secondary" icon={Shuffle} onClick={() => set({ code: genCode() })}>Tạo mã</Button>
@@ -300,13 +298,8 @@ export default function PromotionBuilder() {
                 </>
               )}
               <div>
-                <p className="text-xs font-medium text-ink-muted mb-2">Kênh bán <span className="text-danger">*</span></p>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(PROMO_CHANNELS).map(([id, label]) => (
-                    <Chip key={id} active={f.channels.includes(id)} onClick={() => set({ channels: toggleIn(f.channels, id) })}>{label}</Chip>
-                  ))}
-                </div>
-                {err('channels') && <p className="text-xs text-danger mt-1">{err('channels')}</p>}
+                <p className="text-xs font-medium text-ink-muted mb-2">Kênh bán</p>
+                <Badge tone="info" dot={false}>Website</Badge>
               </div>
               <div>
                 <p className="text-xs font-medium text-ink-muted mb-2">Nhóm khách <span className="font-normal text-ink-subtle">(bỏ trống = tất cả khách)</span></p>

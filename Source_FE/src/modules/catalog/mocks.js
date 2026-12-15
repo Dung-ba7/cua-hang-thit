@@ -42,7 +42,6 @@ export const componentRetail = (c) => {
 
 export const CHANNEL_OPTIONS = [
   { value: 'web', label: 'Website' },
-  { value: 'order', label: 'Đơn đặt (ĐT / Zalo / FB)' },
 ]
 export const GROUP_OPTIONS = [
   { value: 'retail', label: 'Khách lẻ' },
@@ -86,7 +85,7 @@ export const priceHistoryOf = (p) => {
   return [
     { id: 1, at: '2026-12-10T00:00:00', scope: 'Website · Khách lẻ', oldPrice: p.price, newPrice: p.price + 2 * d, by: STAFF[0], reason: 'Giá nhập tăng', scheduled: true },
     { id: 2, at: '2026-11-15T06:00:00', scope: 'Mọi kênh', oldPrice: p.price - d, newPrice: p.price, by: STAFF[0], reason: 'Điều chỉnh theo giá thị trường' },
-    { id: 3, at: '2026-11-01T06:00:00', scope: 'Đơn đặt · Khách lẻ', oldPrice: p.price - 2 * d, newPrice: p.price - d, by: STAFF[2], reason: 'Điều chỉnh giá đơn đặt' },
+    { id: 3, at: '2026-11-01T06:00:00', scope: 'Website · Khách lẻ', oldPrice: p.price - 2 * d, newPrice: p.price - d, by: STAFF[2], reason: 'Điều chỉnh giá theo thị trường' },
     { id: 4, at: '2026-10-12T06:00:00', scope: 'Website · Khách sỉ', oldPrice: p.price - d, newPrice: p.price - 2 * d, by: STAFF[1], reason: 'Khuyến khích khách sỉ' },
     { id: 5, at: '2026-09-20T06:00:00', scope: 'Mọi kênh', oldPrice: p.price - 3 * d, newPrice: p.price - d, by: STAFF[0], reason: 'Giá nhập tăng' },
   ]
@@ -121,10 +120,6 @@ export const initialPriceLists = () => [
     items: itemsOf(products, (v) => v),
   },
   {
-    id: 'BG-DAT', name: 'Giá đơn đặt giao tận nơi', channel: 'order', group: 'retail', status: 'active', effectiveFrom: '2026-11-15',
-    items: itemsOf(products.filter((p) => p.status !== 'paused'), (v, p) => v + (p.type === 'cut' ? 3000 : 0)),
-  },
-  {
     id: 'BG-SI-B', name: 'Bảng giá B — Khách sỉ', channel: 'web', group: 'wholesale', status: 'active', effectiveFrom: '2026-10-12',
     items: itemsOf(products.filter((p) => ['heo', 'bo', 'ga'].includes(p.category)), (v) => roundK(v * 0.92)),
   },
@@ -138,7 +133,6 @@ export const initialPriceLists = () => [
 export const initialScheduledPrices = () => [
   { id: 'sch1', listId: 'BG-LE', productId: 'p01', optionId: '500', oldPrice: 83000, newPrice: 88000, effectiveFrom: '2026-12-10', by: 'Trần Văn Phúc', reason: 'Giá nhập tăng' },
   { id: 'sch2', listId: 'BG-LE', productId: 'p05', optionId: '1000', oldPrice: 420000, newPrice: 435000, effectiveFrom: '2026-12-15', by: 'Trần Văn Phúc', reason: 'Tỷ giá nhập khẩu' },
-  { id: 'sch3', listId: 'BG-DAT', productId: 'p10', optionId: '1000', oldPrice: 101000, newPrice: 95000, effectiveFrom: '2026-12-05', by: 'Lê Thị Hòa', reason: 'Khuyến khích khách đặt qua Zalo' },
   { id: 'sch4', listId: 'BG-SI-B', productId: 'p06', optionId: '1000', oldPrice: 262000, newPrice: 270000, effectiveFrom: '2026-12-20', by: 'Trần Văn Phúc', reason: 'Giá nhập tăng' },
   { id: 'sch5', listId: 'BG-LE', productId: 'p17', oldPrice: 299000, newPrice: 279000, effectiveFrom: '2026-12-08', by: 'Trần Văn Phúc', reason: 'Khuyến mãi' },
 ]

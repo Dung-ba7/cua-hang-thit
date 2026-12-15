@@ -86,14 +86,15 @@ export default function AppLayout() {
     if (!q.trim()) return
     const v = q.trim().toUpperCase()
     if (v.startsWith('DH-') || /^DH\d/.test(v)) navigate(`/app/orders/${v}`)
-    else navigate(`/app/customers?q=${encodeURIComponent(q.trim())}`)
+    else navigate(`/app/orders?q=${encodeURIComponent(q.trim())}`)
   }
 
   // Chặn bề mặt/route không thuộc vai trò
   if (role === 'shipper') return <Navigate to="/shipper" replace />
   if (pathname.replace(/\/+$/, '') === '/app' && roleInfo && roleInfo.home !== '/app') return <Navigate to={roleInfo.home} replace />
   const allowed = canAccess(role, pathname)
-  const notifs = BUSINESS_NOTIFS.filter((n) => canAccess(role, n.to.split('?')[0]))
+  const showNotifs = canAccess(role, '/app/notifications')
+  const notifs = showNotifs ? BUSINESS_NOTIFS.filter((n) => canAccess(role, n.to.split('?')[0])) : []
 
   return (
     <div className="flex h-full">
@@ -133,34 +134,36 @@ export default function AppLayout() {
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm mã đơn, SĐT khách…" className="w-full h-9 rounded-md border border-line bg-surface-muted pl-9 pr-3 text-sm outline-none focus:border-primary focus:bg-surface" />
             </form>
           <div className="ml-auto flex items-center gap-2">
-            <div className="relative">
-              <button onClick={() => setNotifOpen((o) => !o)} className="relative size-9 inline-flex items-center justify-center rounded-md hover:bg-canvas" aria-label="Thông báo">
-                <Bell className="size-[18px]" />
-                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-surface" />
-              </button>
-              {notifOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-96 z-40 bg-surface border border-line rounded-lg shadow-pop">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-line">
-                      <span className="font-semibold">Thông báo</span>
-                      <Link to="/app/notifications" onClick={() => setNotifOpen(false)} className="text-xs text-info">Xem tất cả</Link>
+            {showNotifs && (
+              <div className="relative">
+                <button onClick={() => setNotifOpen((o) => !o)} className="relative size-9 inline-flex items-center justify-center rounded-md hover:bg-canvas" aria-label="Thông báo">
+                  <Bell className="size-[18px]" />
+                  <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-surface" />
+                </button>
+                {notifOpen && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
+                    <div className="absolute right-0 mt-2 w-96 z-40 bg-surface border border-line rounded-lg shadow-pop">
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+                        <span className="font-semibold">Thông báo</span>
+                        <Link to="/app/notifications" onClick={() => setNotifOpen(false)} className="text-xs text-info">Xem tất cả</Link>
+                      </div>
+                      <ul className="max-h-96 overflow-y-auto">
+                        {notifs.map((n, i) => (
+                          <li key={i}>
+                            <Link to={n.to} onClick={() => setNotifOpen(false)} className="flex gap-3 px-4 py-3 hover:bg-surface-muted border-b border-line last:border-0">
+                              <span className={clsx('mt-1.5 size-2 rounded-full shrink-0', { danger: 'bg-danger', warning: 'bg-warning', info: 'bg-info' }[n.tone])} />
+                              <span className="flex-1 text-sm">{n.title}</span>
+                              <span className="text-xs text-ink-subtle whitespace-nowrap">{n.time}</span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                    <ul className="max-h-96 overflow-y-auto">
-                      {notifs.map((n, i) => (
-                        <li key={i}>
-                          <Link to={n.to} onClick={() => setNotifOpen(false)} className="flex gap-3 px-4 py-3 hover:bg-surface-muted border-b border-line last:border-0">
-                            <span className={clsx('mt-1.5 size-2 rounded-full shrink-0', { danger: 'bg-danger', warning: 'bg-warning', info: 'bg-info' }[n.tone])} />
-                            <span className="flex-1 text-sm">{n.title}</span>
-                            <span className="text-xs text-ink-subtle whitespace-nowrap">{n.time}</span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </>
-              )}
-            </div>
+                  </>
+                )}
+              </div>
+            )}
             <div className="relative">
               <button onClick={() => setUserOpen((o) => !o)} className="flex items-center gap-2 rounded-md pl-1 pr-2 h-9 hover:bg-canvas">
                 <Avatar name={user.name} size="sm" />

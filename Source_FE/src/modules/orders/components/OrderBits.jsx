@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Globe, MessageCircle, Phone } from 'lucide-react'
+import { Globe } from 'lucide-react'
 import { Badge, Button, Modal, Money, StatusBadge, useToast } from '@/components/ui'
 import { ORDER_STATUS, PAYMENT_STATUS, DELIVERY_STATUS, CHANNELS, lineAmount, lineLabel, orderTotal, productOf, unitPrice } from '@/mocks/data'
 import { dateTime } from '@/lib/format'
@@ -28,13 +28,13 @@ export function OrderBadges({ order, className, labels }) {
   )
 }
 
-const CH_ICON = { web: Globe, phone: Phone, social: MessageCircle }
+const CH_ICON = { web: Globe }
 export function ChannelTag({ channel, className }) {
-  const Icon = CH_ICON[channel] ?? Phone
+  const Icon = CH_ICON[channel] ?? Globe
   return (
     <span className={clsx('inline-flex items-center gap-1 text-xs text-ink-muted whitespace-nowrap', className)}>
       <Icon className="size-3.5" />
-      {CHANNELS[channel] ?? channel}
+      {CHANNELS[channel] ?? 'Website'}
     </span>
   )
 }

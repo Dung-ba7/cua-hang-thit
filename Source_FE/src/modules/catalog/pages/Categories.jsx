@@ -11,7 +11,7 @@ import { useSession } from '@/lib/session'
 import { useLoad } from '@/lib/useLoad'
 import { categoriesApi, productsApi, toCategory } from '../api'
 import { PRODUCT_STATUS } from '../mocks'
-import { ProductPrice } from '../components/ProductBits'
+import { CategoryIcon, isEmojiIcon, ProductPrice } from '../components/ProductBits'
 
 const ICONS = ['🐖', '🐄', '🐔', '🫀', '🔪', '🧂', '🦆', '🐟', '🍲', '📦']
 
@@ -114,7 +114,7 @@ export default function Categories() {
             ) : (
               <span className="size-6 inline-flex items-center justify-center text-line">{depth ? '└' : ''}</span>
             )}
-            {c.icon ? <span className="text-lg">{c.icon}</span> : <Layers className="size-4 text-ink-subtle" />}
+            <CategoryIcon icon={c.icon} fallback={Layers} className="size-[18px] text-ink-muted shrink-0" />
             <span className={clsx('truncate', depth ? 'text-ink' : 'font-medium text-ink')}>{c.name}</span>
             {kids.length > 0 && <span className="text-xs text-ink-subtle">· {kids.length} nhóm con</span>}
             {!c.active && <Badge dot={false}>Đang ẩn</Badge>}
@@ -182,7 +182,7 @@ export default function Categories() {
               <CardHeader
                 title={
                   <span className="flex items-center gap-2">
-                    {selected.icon && <span className="text-xl">{selected.icon}</span>}
+                    <CategoryIcon icon={selected.icon} className="size-5 text-ink-muted shrink-0" emojiClassName="text-xl leading-none" />
                     {selected.name}
                   </span>
                 }
@@ -280,7 +280,7 @@ function CategoryModal({ modal, roots, hasKids, onClose, onSave }) {
             disabled={isRootWithKids}
             onChange={(e) => setData({ ...data, parent: e.target.value })}
             placeholder="— Danh mục gốc —"
-            options={roots.filter((r) => r.id !== modal.data.id).map((r) => ({ value: String(r.id), label: `${r.icon ?? ''} ${r.name}` }))}
+            options={roots.filter((r) => r.id !== modal.data.id).map((r) => ({ value: String(r.id), label: isEmojiIcon(r.icon) ? `${r.icon} ${r.name}` : r.name }))}
           />
         </Field>
         <div>

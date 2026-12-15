@@ -132,41 +132,41 @@ export const orders = [
       { productId: 'p01', optionId: '500', qty: 1, prep: 'Thái miếng' },
       { productId: 'p14', qty: 2 },
     ] },
-  { id: 'DH-24120314', channel: 'social', customerId: 'c2', createdAt: '2026-12-03T07:20:00', slot: '10:00 – 11:00', fulfillment: 'delivery', status: 'preparing', payment: 'paid', delivery: 'unassigned', shipperId: null, fee: 15000, address: 'Thôn 4, Tân Xã, Hòa Lạc',
+  { id: 'DH-24120314', channel: 'web', customerId: 'c2', createdAt: '2026-12-03T07:20:00', slot: '10:00 – 11:00', fulfillment: 'delivery', status: 'preparing', payment: 'paid', delivery: 'unassigned', shipperId: null, fee: 15000, address: 'Thôn 4, Tân Xã, Hòa Lạc',
     lines: [
       { productId: 'p03', optionId: '1000', qty: 1, prep: 'Chặt khúc' },
       { productId: 'p09', optionId: '500', qty: 1, prep: 'Chặt miếng' },
     ] },
-  { id: 'DH-24120313', channel: 'phone', customerId: 'c5', createdAt: '2026-12-03T06:55:00', slot: '09:00 – 10:00', fulfillment: 'delivery', status: 'delivering', payment: 'cod_pending', delivery: 'delivering', shipperId: 'u6', fee: 15000, address: 'Xóm Mới, Thạch Hòa, Hòa Lạc',
+  { id: 'DH-24120313', channel: 'web', customerId: 'c5', createdAt: '2026-12-03T06:55:00', slot: '09:00 – 10:00', fulfillment: 'delivery', status: 'delivering', payment: 'cod_pending', delivery: 'delivering', shipperId: 'u6', fee: 15000, address: 'Xóm Mới, Thạch Hòa, Hòa Lạc',
     lines: [
       { productId: 'p02', optionId: '500', qty: 1, prep: 'Xay' },
       { productId: 'p16', qty: 1 },
     ] },
-  { id: 'DH-24120312', channel: 'phone', customerId: 'c3', createdAt: '2026-12-03T06:10:00', slot: '08:00 – 09:00', fulfillment: 'delivery', status: 'completed', payment: 'owe', delivery: 'delivered', shipperId: 'u7', fee: 0, address: 'Chợ Hòa Lạc, Thạch Hòa, Hòa Lạc',
+  { id: 'DH-24120312', channel: 'web', customerId: 'c3', createdAt: '2026-12-03T06:10:00', slot: '08:00 – 09:00', fulfillment: 'delivery', status: 'completed', payment: 'owe', delivery: 'delivered', shipperId: 'u7', fee: 0, address: 'Chợ Hòa Lạc, Thạch Hòa, Hòa Lạc',
     lines: [
       { productId: 'p06', optionId: '1000', qty: 5, prep: 'Nguyên miếng' },
       { productId: 'p05', optionId: '1000', qty: 3, prep: 'Thái lát' },
     ] },
-  { id: 'DH-24120311', channel: 'social', customerId: 'c4', createdAt: '2026-12-03T05:48:00', slot: '11:00 – 12:00', fulfillment: 'pickup', status: 'ready', payment: 'paid', delivery: 'none', shipperId: null, fee: 0, address: null,
+  { id: 'DH-24120311', channel: 'web', customerId: 'c4', createdAt: '2026-12-03T05:48:00', slot: '11:00 – 12:00', fulfillment: 'pickup', status: 'ready', payment: 'paid', delivery: 'none', shipperId: null, fee: 0, address: null,
     lines: [{ productId: 'p05', optionId: '1000', qty: 1, prep: 'Cắt steak' }] },
   { id: 'DH-24120310', channel: 'web', customerId: 'c7', createdAt: '2026-12-03T05:30:00', slot: '18:00 – 19:00', fulfillment: 'delivery', status: 'new', payment: 'unpaid', delivery: 'unassigned', shipperId: null, fee: 20000, address: 'Thôn 2, Bình Yên, Hòa Lạc',
     lines: [
       { productId: 'p17', qty: 1 },
       { productId: 'p11', optionId: '1500', qty: 1, prep: 'Chặt miếng' },
     ] },
-  { id: 'DH-24120309', channel: 'phone', customerId: 'c8', createdAt: '2026-12-02T20:15:00', slot: '08:00 – 09:00', fulfillment: 'delivery', status: 'failed', payment: 'cod_pending', delivery: 'failed', shipperId: 'u6', fee: 15000, address: 'Ngã tư Hòa Lạc, Quốc lộ 21A, Hòa Lạc', failReason: 'Khách vắng nhà, gọi không nghe máy',
+  { id: 'DH-24120309', channel: 'web', customerId: 'c8', createdAt: '2026-12-02T20:15:00', slot: '08:00 – 09:00', fulfillment: 'delivery', status: 'failed', payment: 'cod_pending', delivery: 'failed', shipperId: 'u6', fee: 15000, address: 'Ngã tư Hòa Lạc, Quốc lộ 21A, Hòa Lạc', failReason: 'Khách vắng nhà, gọi không nghe máy',
     lines: [{ productId: 'p10', optionId: '1000', qty: 1, prep: 'Thái lát' }] },
-  { id: 'DH-24120308', channel: 'phone', customerId: 'c6', createdAt: '2026-12-02T16:00:00', slot: '06:00 – 07:00', fulfillment: 'delivery', status: 'confirmed', payment: 'unpaid', delivery: 'assigned', shipperId: 'u7', fee: 0, address: 'Khu CNC Hòa Lạc, Thạch Thất',
+  { id: 'DH-24120308', channel: 'web', customerId: 'c6', createdAt: '2026-12-02T16:00:00', slot: '06:00 – 07:00', fulfillment: 'delivery', status: 'confirmed', payment: 'unpaid', delivery: 'assigned', shipperId: 'u7', fee: 0, address: 'Khu CNC Hòa Lạc, Thạch Thất',
     lines: [
       { productId: 'p09', optionId: '1000', qty: 8, prep: 'Chặt miếng' },
       { productId: 'p02', optionId: '1000', qty: 6, prep: 'Thái lát' },
     ] },
-  { id: 'DH-24120207', channel: 'social', customerId: 'c1', createdAt: '2026-12-02T09:00:00', slot: '17:00 – 18:00', fulfillment: 'delivery', status: 'cancelled', payment: 'refunded', delivery: 'none', shipperId: null, fee: 15000, address: 'Thôn 3, Thạch Hòa, Hòa Lạc', cancelReason: 'Khách đổi lịch',
+  { id: 'DH-24120207', channel: 'web', customerId: 'c1', createdAt: '2026-12-02T09:00:00', slot: '17:00 – 18:00', fulfillment: 'delivery', status: 'cancelled', payment: 'refunded', delivery: 'none', shipperId: null, fee: 15000, address: 'Thôn 3, Thạch Hòa, Hòa Lạc', cancelReason: 'Khách đổi lịch',
     lines: [{ productId: 'p18', qty: 1 }] },
 ]
 
-// Bán online: đơn đến từ website (storefront làm sau) hoặc nhân viên nhập hộ từ điện thoại / mạng xã hội. Không bán tại quầy.
-export const CHANNELS = { web: 'Website', phone: 'Điện thoại', social: 'Zalo / Facebook' }
+// Bán online: mọi đơn hàng đến từ website. Không nhận đơn qua điện thoại / mạng xã hội hay tại quầy.
+export const CHANNELS = { web: 'Website' }
 
 // Tiện ích tra cứu
 export const byId = (list, id) => list.find((x) => x.id === id)
