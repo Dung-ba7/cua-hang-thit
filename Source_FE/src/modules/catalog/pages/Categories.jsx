@@ -1,9 +1,9 @@
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Eye, EyeOff, FolderPlus, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
-  Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, FilterBar, IconButton, Input, Modal, PageHeader, ProductThumb,
+  Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, FilterBar, IconButton, Input, Modal, PageHeader, Pagination, ProductThumb,
   Select, StatusBadge, useToast,
 } from '@/components/ui'
 import { saveCategoryIcon } from '@/lib/look'
@@ -14,6 +14,7 @@ import { PRODUCT_STATUS } from '../mocks'
 import { CategoryIcon, isEmojiIcon, ProductPrice } from '../components/ProductBits'
 
 const ICONS = ['🐖', '🐄', '🐔', '🫀', '🔪', '🧂', '🦆', '🐟', '🍲', '📦']
+const PAGE_SIZE = 10
 
 export default function Categories() {
   const toast = useToast()
@@ -26,6 +27,7 @@ export default function Categories() {
   const [collapsed, setCollapsed] = useState([])
   const [pickedId, setSelectedId] = useState(null)
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [modal, setModal] = useState(null) // { mode:'add'|'edit', data }
   const [toDelete, setToDelete] = useState(null)
 
@@ -84,59 +86,70 @@ export default function Categories() {
     }
   }
 
-  const renderRow = (c, depth, siblings) => {
+  const renderRow = ({ c, depth, siblings }) => {
     const kids = childrenOf(c.id)
     const open = !collapsed.includes(c.id)
     const i = siblings.indexOf(c)
     return (
-      <Fragment key={c.id}>
-        <div
-          onClick={() => setSelectedId(c.id)}
-          className={clsx(
-            'group grid grid-cols-[1fr_90px_150px] items-center gap-3 px-4 py-2.5 border-b border-line cursor-pointer',
-            selectedId === c.id ? 'bg-primary-soft/50' : 'hover:bg-surface-muted',
-            !c.active && 'opacity-60',
-          )}
-        >
-          <div className="flex items-center gap-2 min-w-0" style={{ paddingLeft: depth * 28 }}>
-            {kids.length ? (
-              <button
-                type="button"
-                className="size-6 inline-flex items-center justify-center rounded hover:bg-canvas text-ink-muted"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  toggle(c.id)
-                }}
-                aria-label={open ? 'Thu gọn' : 'Mở rộng'}
-              >
-                {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-              </button>
-            ) : (
-              <span className="size-6 inline-flex items-center justify-center text-line">{depth ? '└' : ''}</span>
-            )}
-            <CategoryIcon icon={c.icon} fallback={Layers} className="size-[18px] text-ink-muted shrink-0" />
-            <span className={clsx('truncate', depth ? 'text-ink' : 'font-medium text-ink')}>{c.name}</span>
-            {kids.length > 0 && <span className="text-xs text-ink-subtle">· {kids.length} nhóm con</span>}
-            {!c.active && <Badge dot={false}>Đang ẩn</Badge>}
-          </div>
-          <span className="num text-right">{c.productCount}</span>
-          {canEdit ? (
-            <div className="flex justify-end gap-0.5 opacity-60 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
-              <IconButton size="sm" icon={ArrowUp} label="Lên" disabled={i === 0} onClick={() => move(c, 'up')} />
-              <IconButton size="sm" icon={ArrowDown} label="Xuống" disabled={i === siblings.length - 1} onClick={() => move(c, 'down')} />
-              {!depth && <IconButton size="sm" icon={FolderPlus} label="Thêm danh mục con" onClick={() => setModal({ mode: 'add', data: { name: '', icon: '', parent: String(c.id) } })} />}
-              <IconButton size="sm" icon={c.active ? EyeOff : Eye} label={c.active ? 'Ẩn danh mục' : 'Hiện lại'} onClick={() => toggleActive(c)} />
-              <IconButton size="sm" icon={Pencil} label="Sửa" onClick={() => setModal({ mode: 'edit', data: c })} />
-              <IconButton size="sm" icon={Trash2} label="Xóa" onClick={() => askDelete(c)} />
-            </div>
+      <div
+        key={c.id}
+        onClick={() => setSelectedId(c.id)}
+        className={clsx(
+          'group grid grid-cols-[1fr_90px_150px] items-center gap-3 px-4 py-2.5 border-b border-line last:border-b-0 cursor-pointer',
+          selectedId === c.id ? 'bg-primary-soft/50' : 'hover:bg-surface-muted',
+          !c.active && 'opacity-60',
+        )}
+      >
+        <div className="flex items-center gap-2 min-w-0" style={{ paddingLeft: depth * 28 }}>
+          {kids.length ? (
+            <button
+              type="button"
+              className="size-6 inline-flex items-center justify-center rounded hover:bg-canvas text-ink-muted"
+              onClick={(e) => {
+                e.stopPropagation()
+                toggle(c.id)
+              }}
+              aria-label={open ? 'Thu gọn' : 'Mở rộng'}
+            >
+              {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+            </button>
           ) : (
-            <span className="text-right text-xs text-ink-subtle">—</span>
+            <span className="size-6 inline-flex items-center justify-center text-line">{depth ? '└' : ''}</span>
           )}
+          <CategoryIcon icon={c.icon} fallback={Layers} className="size-[18px] text-ink-muted shrink-0" />
+          <span className={clsx('truncate', depth ? 'text-ink' : 'font-medium text-ink')}>{c.name}</span>
+          {kids.length > 0 && <span className="text-xs text-ink-subtle">· {kids.length} nhóm con</span>}
+          {!c.active && <Badge dot={false}>Đang ẩn</Badge>}
         </div>
-        {open && kids.map((k) => renderRow(k, depth + 1, kids))}
-      </Fragment>
+        <span className="num text-right">{c.productCount}</span>
+        {canEdit ? (
+          <div className="flex justify-end gap-0.5 opacity-60 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
+            <IconButton size="sm" icon={ArrowUp} label="Lên" disabled={i === 0} onClick={() => move(c, 'up')} />
+            <IconButton size="sm" icon={ArrowDown} label="Xuống" disabled={i === siblings.length - 1} onClick={() => move(c, 'down')} />
+            {!depth && <IconButton size="sm" icon={FolderPlus} label="Thêm danh mục con" onClick={() => setModal({ mode: 'add', data: { name: '', icon: '', parent: String(c.id) } })} />}
+            <IconButton size="sm" icon={c.active ? EyeOff : Eye} label={c.active ? 'Ẩn danh mục' : 'Hiện lại'} onClick={() => toggleActive(c)} />
+            <IconButton size="sm" icon={Pencil} label="Sửa" onClick={() => setModal({ mode: 'edit', data: c })} />
+            <IconButton size="sm" icon={Trash2} label="Xóa" onClick={() => askDelete(c)} />
+          </div>
+        ) : (
+          <span className="text-right text-xs text-ink-subtle">—</span>
+        )}
+      </div>
     )
   }
+
+  const flatRows = []
+  const collectRows = (c, depth, siblings) => {
+    flatRows.push({ c, depth, siblings })
+    if (!collapsed.includes(c.id)) {
+      const kids = childrenOf(c.id)
+      kids.forEach((k) => collectRows(k, depth + 1, kids))
+    }
+  }
+  visibleRoots.forEach((c) => collectRows(c, 0, roots))
+  const totalPages = Math.max(1, Math.ceil(flatRows.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pageRows = flatRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
   return (
     <div>
@@ -159,7 +172,7 @@ export default function Categories() {
       )}
       <div className="grid gap-6 lg:grid-cols-3 items-start">
         <Card padded={false} className="lg:col-span-2">
-          <FilterBar search={search} onSearch={setSearch} placeholder="Tìm danh mục…" actions={<span className="text-xs text-ink-muted">{roots.length} danh mục gốc · {tree.length - roots.length} danh mục con</span>} />
+          <FilterBar search={search} onSearch={(v) => { setSearch(v); setPage(1) }} placeholder="Tìm danh mục…" actions={<span className="text-xs text-ink-muted">{roots.length} danh mục gốc · {tree.length - roots.length} danh mục con</span>} />
           <div className="grid grid-cols-[1fr_90px_150px] gap-3 px-4 py-2.5 bg-surface-muted border-b border-line text-xs font-medium text-ink-muted">
             <span>Tên danh mục</span>
             <span className="text-right">Sản phẩm</span>
@@ -169,10 +182,15 @@ export default function Categories() {
             <EmptyState icon={Layers} title="Không tải được danh mục" description={cats.error.message} action={<Button size="sm" variant="secondary" onClick={refresh}>Thử lại</Button>} />
           ) : cats.loading && !cats.data ? (
             <EmptyState icon={Layers} title="Đang tải…" />
-          ) : visibleRoots.length === 0 ? (
+          ) : flatRows.length === 0 ? (
             <EmptyState icon={Layers} title="Không tìm thấy danh mục" description={search ? `Không có danh mục nào khớp “${search}”.` : 'Chưa có danh mục.'} />
           ) : (
-            visibleRoots.map((c) => renderRow(c, 0, roots))
+            <>
+              <div>{pageRows.map(renderRow)}</div>
+              {flatRows.length > PAGE_SIZE && (
+                <Pagination page={safePage} total={totalPages} count={flatRows.length} onChange={setPage} />
+              )}
+            </>
           )}
         </Card>
 

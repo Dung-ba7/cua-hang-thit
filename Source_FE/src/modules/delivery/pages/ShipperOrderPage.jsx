@@ -42,7 +42,7 @@ export default function ShipperOrderPage() {
 
   return (
     <>
-      <MobileTopBar title={order.id} subtitle={`${order.slot} · ${order.distanceKm} km`} back="/shipper" right={<StatusBadge map={DELIVERY_STATUS} value={order.delivery} />} />
+      <MobileTopBar title={order.id} subtitle={order.slot} back="/shipper" right={<StatusBadge map={DELIVERY_STATUS} value={order.delivery} />} />
 
       <div className="p-4 space-y-3">
         <div className="rounded-xl bg-surface border border-line p-4">

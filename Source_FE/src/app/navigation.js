@@ -47,7 +47,6 @@ export const NAV_BY_ROLE = {
     { group: 'Cửa hàng', items: [I.storeConfig, I.storageTypes, I.staff, I.notifications] },
   ],
   staff: [
-    { group: 'Tổng quan', items: [I.dashboard] },
     { group: 'Bán hàng', items: [I.orders, I.inventory] },
     { group: 'Sản phẩm', items: [I.products] },
   ],

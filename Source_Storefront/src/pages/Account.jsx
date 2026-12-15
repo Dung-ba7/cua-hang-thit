@@ -141,7 +141,7 @@ function AddressModal({ initial, me, onClose }) {
         <Field label="Địa chỉ" required error={err('street')}>
           <Input value={form.street} onChange={set('street')} placeholder="Số nhà, tên đường, phường" autoComplete="street-address" invalid={!!err('street')} />
         </Field>
-        <Field label="Khu vực" required error={err('zoneId')} hint="Cửa hàng giao trong bán kính ~5 km quanh Hoà Lạc">
+        <Field label="Khu vực" required error={err('zoneId')} hint="Chọn khu vực giao hàng của cửa hàng">
           <Select value={form.zoneId} onChange={set('zoneId')} className={clsx(err('zoneId') && 'border-danger')}>
             <option value="">Chọn khu vực…</option>
             {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name} — phí {money(z.fee)}</option>)}

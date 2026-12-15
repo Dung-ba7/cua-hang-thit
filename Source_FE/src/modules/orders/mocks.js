@@ -6,8 +6,8 @@ import { batchOf, formatStock, planPicks } from '@/modules/inventory/store'
 
 export { orderTotal }
 
-/** Chính sách cửa hàng: bán kính phục vụ (km), thời gian giao tối đa cho hàng tươi (phút) */
-export const POLICY = { serviceRadiusKm: 5, freshDeliveryMaxMin: 60 }
+/** Chính sách cửa hàng: thời gian giao tối đa cho hàng tươi (phút) */
+export const POLICY = { freshDeliveryMaxMin: 60 }
 
 // Một nguồn trạng thái duy nhất cho màn Đơn hàng: bộ lọc và Kanban luôn đồng nhất.
 export const ORDER_WORKFLOW = ['new', 'preparing', 'ready', 'delivering', 'completed']
@@ -60,12 +60,20 @@ export const pickItems = (line) => {
   return p.components.map((c) => ({ ...base, productId: c.productId, label: productOf(c.productId)?.name ?? c.productId, amount: (c.grams ?? c.qty ?? 1) * n, combo: p, picks: picksOf(c.productId) }))
 }
 
-/** Gộp picks theo lần nhập: [{ batchId, amount, expiry }] — batchId null = phần thiếu hàng */
+/** Gộp picks theo lần nhập: [{ batchId, amount, receivedAt, expiry }] — batchId null = phần thiếu hàng */
 export const pickSources = (picks = []) =>
   picks.reduce((out, p) => {
     const g = out.find((x) => x.batchId === p.batchId)
     if (g) g.amount += p.amount
-    else out.push({ batchId: p.batchId, amount: p.amount, expiry: p.expiry ?? (p.batchId ? batchOf(p.batchId)?.expiry : null) })
+    else {
+      const b = p.batchId ? batchOf(p.batchId) : null
+      out.push({
+        batchId: p.batchId,
+        amount: p.amount,
+        receivedAt: p.receivedAt ?? b?.receivedAt ?? null,
+        expiry: p.expiry ?? b?.expiry ?? null,
+      })
+    }
     return out
   }, [])
 
@@ -120,6 +128,8 @@ const extraOrders = [
     lines: [{ productId: 'p10', optionId: '1000', qty: 1, prep: 'Thái lát' }] },
   { id: 'DH-24120321', channel: 'web', guest: guest('Kiều Anh Thư', '0938 201 556'), createdAt: T('07:50'), slot: '16:00 – 17:00', fulfillment: 'delivery', status: 'ready', payment: 'cod_pending', payMethod: 'cod', delivery: 'unassigned', shipperId: null, fee: 15000, address: 'Thôn 1, Thạch Hòa, Hòa Lạc', distanceKm: 1.1,
     lines: [{ productId: 'p02', optionId: '500', qty: 1, prep: 'Thái lát' }, { productId: 'p04', qty: 2 }] },
+  { id: 'DH-24120326', channel: 'web', guest: guest('Đặng Quốc Huy', '0938 991 220'), createdAt: T('07:55'), slot: '16:00 – 17:00', fulfillment: 'delivery', status: 'ready', payment: 'cod_pending', payMethod: 'cod', delivery: 'unassigned', shipperId: null, fee: 15000, address: 'Thôn 4, Tân Xã, Hòa Lạc', distanceKm: 1.7,
+    lines: [{ productId: 'p01', optionId: '500', qty: 1, prep: 'Thái lát' }] },
   { id: 'DH-24120322', channel: 'web', guest: guest('Mạc Văn Lực', '0917 650 332'), createdAt: T('08:05'), slot: '16:00 – 17:00', fulfillment: 'delivery', status: 'preparing', payment: 'unpaid', payMethod: 'cod', delivery: 'unassigned', shipperId: null, fee: 30000, address: 'Thôn 5, Phú Cát, Quốc Oai', distanceKm: 6.8,
     lines: [{ productId: 'p06', optionId: '1000', qty: 1, prep: 'Nguyên miếng' }] },
   { id: 'DH-24120323', channel: 'web', guest: { name: 'Nhà hàng Lẩu Bò Hòa Lạc', phone: '024 3820 4411', group: 'wholesale' }, createdAt: T('06:40'), slot: '09:00 – 10:00', fulfillment: 'delivery', status: 'delivering', payment: 'paid', payMethod: 'bank', delivery: 'delivering', shipperId: 'u7', fee: 0, address: 'Ngã tư Hòa Lạc, Quốc lộ 21A, Hòa Lạc', distanceKm: 3.6, pickedAt: T('08:25'), startedAt: T('08:30'),
@@ -194,5 +204,20 @@ export const seedOrders = [...baseOrders, ...extraOrders]
   .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
 
 export const SLOTS = ['05:00 – 06:00', '06:00 – 07:00', '07:00 – 08:00', '08:00 – 09:00', '09:00 – 10:00', '10:00 – 11:00', '11:00 – 12:00', '13:00 – 14:00', '14:00 – 15:00', '15:00 – 16:00', '16:00 – 17:00', '17:00 – 18:00', '18:00 – 19:00']
+
+const slotMinutes = (slot) => {
+  const m = String(slot ?? '').match(/(\d{1,2})\s*:\s*(\d{2})(?:\s*[–-]\s*(\d{1,2})\s*:\s*(\d{2}))?/)
+  if (!m) return [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]
+  const start = Number(m[1]) * 60 + Number(m[2])
+  const end = m[3] != null ? Number(m[3]) * 60 + Number(m[4]) : start
+  return [start, end]
+}
+
+/** Sắp xếp khung giờ từ nhỏ tới lớn theo giờ bắt đầu, rồi giờ kết thúc */
+export function compareSlot(a, b) {
+  const [sa, ea] = slotMinutes(a)
+  const [sb, eb] = slotMinutes(b)
+  return sa - sb || ea - eb || String(a ?? '').localeCompare(String(b ?? ''))
+}
 
 export const sellableProducts = products.filter((p) => p.status === 'selling')

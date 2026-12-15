@@ -260,7 +260,7 @@ export default function Home() {
 
         {/* Khu vực giao */}
         <section>
-          <SectionTitle title="Khu vực giao hàng" subtitle="Giao trong ngày, bán kính khoảng 5 km quanh cửa hàng" />
+          <SectionTitle title="Khu vực giao hàng" subtitle="Giao trong ngày tại các khu vực quanh cửa hàng" />
           <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
             <Card className="overflow-hidden">
               <ul className="divide-y divide-line">

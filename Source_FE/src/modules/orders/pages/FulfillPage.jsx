@@ -185,7 +185,7 @@ export default function FulfillPage() {
             </ul>
           </Card>
           <Card>
-            <Field label="Ghi chú đóng gói" hint="In trên phiếu soạn và hiển thị cho shipper">
+            <Field label="Ghi chú đóng gói">
               <Textarea value={packNote} onChange={(e) => setPackNote(e.target.value)} rows={2} placeholder="VD: chia 2 túi, để riêng nội tạng, thêm đá gel…" disabled={locked} />
             </Field>
           </Card>

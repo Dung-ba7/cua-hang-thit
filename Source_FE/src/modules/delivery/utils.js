@@ -1,6 +1,11 @@
 import { codAmount } from '@/modules/orders/mocks'
 
-export const areaOf = (address = '') => address.split(',').map((s) => s.trim()).pop() || '—'
+export const areaOf = (address = '') => {
+  const seg = (address ?? '').split(',').map((s) => s.trim()).filter(Boolean).pop() || ''
+  if (!seg) return '—'
+  // Tránh sót dấu ')' lẻ khi tách địa chỉ có cụm "(A, B, C)"
+  return (seg.includes('(') ? seg : seg.replace(/\)+$/, '')).trim() || '—'
+}
 export const slotEnd = (slot = '') => slot.split('–')[1]?.trim() ?? slot
 
 export function codSummary(shipperId, orders, handovers) {

@@ -8,7 +8,7 @@
 export const ROLES = {
   admin: { label: 'Quản trị hệ thống', short: 'Admin', home: '/app/store' },
   owner: { label: 'Chủ tiệm', short: 'Chủ tiệm', home: '/app' },
-  staff: { label: 'Staff', short: 'Staff', home: '/app' },
+  staff: { label: 'Staff', short: 'Staff', home: '/app/orders' },
   shipper: { label: 'Shipper', short: 'Shipper', home: '/shipper' },
 }
 
