@@ -301,6 +301,21 @@ export async function createStockRequest(actorId, { supplierName, note, items })
 }
 
 export async function createBatchActionRequest(actorId, { type, note, items }) {
+  if (type === 'expire') {
+    const batchIds = [...new Set(items.map((i) => i.batchId))]
+    const dup = await knex('StockRequestItems as i')
+      .join('StockRequests as r', 'r.RequestId', 'i.RequestId')
+      .join('StockBatches as b', 'b.BatchId', 'i.BatchId')
+      .where('r.Status', 'pending')
+      .where('r.RequestType', 'expire')
+      .whereIn('i.BatchId', batchIds)
+      .select('b.BatchCode', 'r.RequestCode')
+      .first()
+    if (dup) {
+      throw new HttpError(409, `Lần nhập ${dup.BatchCode} đã có phiếu xuất hủy ${dup.RequestCode} đang chờ duyệt`)
+    }
+  }
+
   const tvp = new sql.Table('dbo.StockRequestBatchActionInput')
   tvp.columns.add('LineNum', sql.SmallInt, { nullable: false })
   tvp.columns.add('BatchId', sql.Int, { nullable: false })
@@ -330,6 +345,23 @@ export async function approveStockRequest(requestId, actorId) {
       ActorId: [sql.Int, actorId],
     },
   })
+
+  // Tự động hủy các phiếu xuất hủy trùng lặp còn pending nếu toàn bộ lô trong phiếu đó đã bị hủy
+  const stalePending = await knex('StockRequests as r')
+    .where({ 'r.Status': 'pending', 'r.RequestType': 'expire' })
+    .whereNotExists(
+      knex('StockRequestItems as i')
+        .join('StockBatches as b', 'b.BatchId', 'i.BatchId')
+        .whereRaw('i.RequestId = r.RequestId')
+        .where('b.Status', 'active'),
+    )
+    .select('r.RequestId')
+  if (stalePending.length > 0) {
+    await knex('StockRequests')
+      .whereIn('RequestId', stalePending.map((r) => r.RequestId))
+      .update({ Status: 'cancelled' })
+  }
+
   return getRequestById(requestId)
 }
 

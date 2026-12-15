@@ -12,6 +12,7 @@
 import { Router } from 'express'
 import { requireAuth, requireRole } from '../../middlewares/auth.js'
 import { validate } from '../../middlewares/validate.js'
+import { HttpError } from '../../utils/httpError.js'
 import {
   batchesQuerySchema,
   createBatchActionRequestSchema,
@@ -56,6 +57,9 @@ router.post('/requests', makerOnly, validate({ body: createStockRequestSchema })
 })
 
 router.post('/requests/batch-action', makerOnly, validate({ body: createBatchActionRequestSchema }), async (req, res) => {
+  if (req.user.role === 'staff' && req.valid.body.type === 'adjust') {
+    throw new HttpError(403, 'Staff không có quyền tạo yêu cầu điều chỉnh tồn kho')
+  }
   res.status(201).json(await service.createBatchActionRequest(req.user.id, req.valid.body))
 })
 

@@ -4,11 +4,11 @@ import clsx from 'clsx'
 import { calendarDaysLeft } from '@freshmeat/clearance'
 import {
   BadgePercent, Ban, Boxes, CalendarClock, Check, ClipboardCheck, Eye, Layers, PackagePlus, PackageX,
-  Plus, SlidersHorizontal, Soup, Trash2, TrendingDown, X,
+  Plus, Soup, Trash2, TrendingDown, X,
 } from 'lucide-react'
 import {
   Alert, Badge, Button, Card, ConfirmDialog, EmptyState, Field, FilterBar, Input, Modal, Money,
-  PageHeader, ProductThumb, Select, StatCard, StatusBadge, StorageTag, Table, Tabs, Textarea, unitLabel, useToast,
+  PageHeader, Pagination, ProductThumb, Select, StatCard, StatusBadge, StorageTag, Table, Tabs, Textarea, unitLabel, useToast,
 } from '@/components/ui'
 import { addDays } from '@/lib/clock'
 import { date, dateTime, number } from '@/lib/format'
@@ -17,8 +17,7 @@ import { inventoryApi, storageTypesApi } from '../api'
 import { LOW_STOCK, MOVE_TYPES, STOCK_LEVEL, UNIT_NAMES } from '../mocks'
 
 const TAB_IDS = ['stock', 'expiry', 'combo', 'requests', 'history']
-
-const DB_ADJUST_REASONS = ['Kiểm kê lệch', 'Hư hỏng', 'Hao hụt khi cắt', 'Nhập sai số lượng', 'Khác']
+const PAGE_SIZE = 10
 
 const REQUEST_TYPES = {
   in: { label: 'Nhập kho', tone: 'info' },
@@ -102,13 +101,15 @@ function ExpiryCell({ expiry, left }) {
 }
 
 function BatchStatusBadge({ batch }) {
+  if (batch.state === 'expired') return <StatusBadge map={BATCH_STATUS} value="expired" />
   if (batch.state === 'deal') return <Badge tone="warning">Giá tốt −{batch.dealPct}%</Badge>
   if (batch.discountDisabled) return <Badge tone="neutral">Giá thường (đã tắt giảm)</Badge>
   return <StatusBadge map={BATCH_STATUS} value={batch.state} />
 }
 
-function BatchActions({ batch, isOwner, isStaff, onAction, onToggleDiscount }) {
+function BatchActions({ batch, isOwner, isStaff, pendingExpireBatchIds, onAction, onToggleDiscount }) {
   const isDealOrPaused = batch.state === 'deal' || batch.discountDisabled
+  const hasPendingExpire = pendingExpireBatchIds?.has(batch.id)
   return (
     <div className="flex justify-end gap-1.5">
       {isOwner && isDealOrPaused && batch.state !== 'expired' && (
@@ -124,21 +125,12 @@ function BatchActions({ batch, isOwner, isStaff, onAction, onToggleDiscount }) {
       {isStaff && batch.state === 'expired' && (
         <Button
           size="xs"
-          variant="danger"
+          variant={hasPendingExpire ? 'ghost' : 'danger'}
           icon={Trash2}
+          disabled={hasPendingExpire}
           onClick={() => onAction({ type: 'discard', batchId: batch.id })}
         >
-          Đề xuất hủy
-        </Button>
-      )}
-      {isStaff && (
-        <Button
-          size="xs"
-          variant="ghost"
-          icon={SlidersHorizontal}
-          onClick={() => onAction({ type: 'adjust', batchId: batch.id })}
-        >
-          Đề xuất ĐC
+          {hasPendingExpire ? 'Chờ duyệt hủy' : 'Đề xuất hủy'}
         </Button>
       )}
     </div>
@@ -167,6 +159,8 @@ export default function Inventory() {
   const [cat, setCat] = useState('')
   const [reqFilter, setReqFilter] = useState('all')
   const [reqTypeFilter, setReqTypeFilter] = useState('all')
+  const [expiryFilter, setExpiryFilter] = useState('all')
+  const [page, setPage] = useState(1)
   const [modal, setModal] = useState(null) // { type: 'add' | 'batches', productId }
   const [action, setAction] = useState(null) // { type: 'adjust' | 'discard' | 'discardAll' | 'approveReq' | 'rejectReq' | 'cancelReq', ... }
   const [rejectReason, setRejectReason] = useState('')
@@ -235,6 +229,27 @@ export default function Inventory() {
 
   const attention = useMemo(() => batches.filter(needsAttention), [batches])
   const expiredBatches = useMemo(() => attention.filter((b) => b.state === 'expired'), [attention])
+  const pendingExpireBatchIds = useMemo(() => {
+    const ids = new Set()
+    for (const r of requests) {
+      if (r.status === 'pending' && r.type === 'expire') {
+        for (const it of r.items ?? []) {
+          if (it.batchId) ids.add(it.batchId)
+        }
+      }
+    }
+    return ids
+  }, [requests])
+  const discardableExpiredBatches = useMemo(
+    () => expiredBatches.filter((b) => !pendingExpireBatchIds.has(b.id)),
+    [expiredBatches, pendingExpireBatchIds],
+  )
+  const filteredAttention = useMemo(() => {
+    if (expiryFilter === 'expired') return attention.filter((b) => b.state === 'expired')
+    if (expiryFilter === 'deal') return attention.filter((b) => b.state === 'deal')
+    if (expiryFilter === 'disabled') return attention.filter((b) => b.state !== 'expired' && b.discountDisabled)
+    return attention
+  }, [attention, expiryFilter])
 
   const kpi = useMemo(() => {
     const levels = stocked.map((p) => stockLevel(p, p.sellableQty))
@@ -259,6 +274,27 @@ export default function Inventory() {
       return true
     })
   }, [requests, reqFilter, reqTypeFilter])
+
+  useEffect(() => {
+    setPage(1)
+  }, [tab, search, cat, expiryFilter, reqFilter, reqTypeFilter])
+
+  const paginate = (list) => {
+    const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+    const currentPage = Math.min(page, totalPages)
+    return {
+      rows: list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+      page: currentPage,
+      total: totalPages,
+      count: list.length,
+    }
+  }
+
+  const pagedStock = paginate(rows)
+  const pagedExpiry = paginate(filteredAttention)
+  const pagedCombo = paginate(comboRows)
+  const pagedRequests = paginate(filteredRequests)
+  const pagedHistory = paginate(movements)
 
   const clearFilters = () => {
     setSearch('')
@@ -300,21 +336,6 @@ export default function Inventory() {
     )
   }
 
-  const onAdjust = (batch, newQty, reason, note) => {
-    runAction(
-      async () => {
-        const req = await inventoryApi.createBatchActionRequest({
-          type: 'adjust',
-          note: note || null,
-          items: [{ batchId: batch.id, newQty, reason }],
-        })
-        toast(`Đã gửi phiếu điều chỉnh ${req.code} (${batch.code}) chờ Chủ tiệm duyệt`)
-        setTab('requests')
-      },
-      null,
-    )
-  }
-
   const onDiscard = (batch) => {
     runAction(
       async () => {
@@ -334,16 +355,16 @@ export default function Inventory() {
       async () => {
         const req = await inventoryApi.createBatchActionRequest({
           type: 'expire',
-          items: expiredBatches.map((b) => ({ batchId: b.id })),
+          items: discardableExpiredBatches.map((b) => ({ batchId: b.id })),
         })
-        toast(`Đã gửi phiếu xuất hủy ${req.code} (${expiredBatches.length} lần nhập) chờ Chủ tiệm duyệt`)
+        toast(`Đã gửi phiếu xuất hủy ${req.code} (${discardableExpiredBatches.length} lần nhập) chờ Chủ tiệm duyệt`)
         setTab('requests')
       },
       null,
     )
   }
 
-  const batchActionProps = { isOwner, isStaff, onAction: setAction, onToggleDiscount }
+  const batchActionProps = { isOwner, isStaff, pendingExpireBatchIds, onAction: setAction, onToggleDiscount }
 
   const stockColumns = [
     { key: 'product', header: 'Sản phẩm', render: (p) => <ProductCell product={p} /> },
@@ -398,11 +419,6 @@ export default function Inventory() {
       align: 'right',
       render: (p) => (
         <div className="flex justify-end gap-1.5">
-          {isStaff && (
-            <Button size="xs" variant="secondary" icon={PackagePlus} onClick={() => setModal({ type: 'add', productId: p.productId })}>
-              Phiếu nhập
-            </Button>
-          )}
           <Button size="xs" variant="ghost" icon={Layers} onClick={() => setModal({ type: 'batches', productId: p.productId })}>
             Lần nhập
           </Button>
@@ -699,7 +715,7 @@ export default function Inventory() {
             </FilterBar>
             <Table
               columns={stockColumns}
-              rows={rows}
+              rows={pagedStock.rows}
               rowKey="productId"
               rowClassName={(p) => clsx(p.level === 'out' && 'bg-danger-soft/30', p.level === 'low' && 'bg-warning-soft/40')}
               empty={
@@ -711,6 +727,7 @@ export default function Inventory() {
                 />
               }
             />
+            <Pagination page={pagedStock.page} total={pagedStock.total} onChange={setPage} />
           </>
         ) : tab === 'expiry' ? (
           <>
@@ -719,18 +736,33 @@ export default function Inventory() {
                 Hàng giá tốt chỉ bán như mục riêng “Giá tốt” cho khách tự chọn; đơn giá thường và set / combo không lấy phần này. Chủ tiệm có thể tắt giảm giá cho
                 từng lần nhập để bán giá thường. Hàng hết hạn không bán được, chỉ được hủy.
               </p>
-              {expiredBatches.length > 0 && isStaff && (
-                <Button size="sm" variant="danger" icon={Trash2} className="shrink-0" onClick={() => setAction({ type: 'discardAll' })}>
-                  Đề xuất hủy tất cả hết hạn
-                </Button>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                <Select
+                  size="sm"
+                  className="w-44"
+                  value={expiryFilter}
+                  onChange={(e) => setExpiryFilter(e.target.value)}
+                  options={[
+                    { value: 'all', label: 'Tất cả tình trạng' },
+                    { value: 'expired', label: 'Hết hạn' },
+                    { value: 'deal', label: 'Giá tốt' },
+                    { value: 'disabled', label: 'Đã tắt giảm giá' },
+                  ]}
+                />
+                {discardableExpiredBatches.length > 0 && isStaff && (
+                  <Button size="sm" variant="danger" icon={Trash2} className="shrink-0" onClick={() => setAction({ type: 'discardAll' })}>
+                    Đề xuất hủy tất cả hết hạn ({discardableExpiredBatches.length})
+                  </Button>
+                )}
+              </div>
             </div>
             <Table
               columns={expiryColumns}
-              rows={attention}
+              rows={pagedExpiry.rows}
               rowClassName={(b) => clsx(b.state === 'expired' && 'bg-danger-soft/30')}
               empty={<EmptyState icon={CalendarClock} title="Không có hàng cận hạn hay hết hạn" description="Mọi lần nhập còn hàng đều đang bán giá thường." />}
             />
+            <Pagination page={pagedExpiry.page} total={pagedExpiry.total} onChange={setPage} />
           </>
         ) : tab === 'combo' ? (
           <>
@@ -740,11 +772,12 @@ export default function Inventory() {
             </p>
             <Table
               columns={comboColumns}
-              rows={comboRows}
+              rows={pagedCombo.rows}
               rowKey="productId"
               rowClassName={(p) => clsx(p.level === 'out' && 'bg-danger-soft/30', p.level === 'low' && 'bg-warning-soft/40')}
               empty={<EmptyState icon={Soup} title="Chưa có set / combo" />}
             />
+            <Pagination page={pagedCombo.page} total={pagedCombo.total} onChange={setPage} />
           </>
         ) : tab === 'requests' ? (
           <>
@@ -784,7 +817,7 @@ export default function Inventory() {
             </div>
             <Table
               columns={requestColumns}
-              rows={filteredRequests}
+              rows={pagedRequests.rows}
               rowClassName={(r) => clsx(r.status === 'pending' && 'bg-warning-soft/30')}
               empty={
                 <EmptyState
@@ -794,9 +827,13 @@ export default function Inventory() {
                 />
               }
             />
+            <Pagination page={pagedRequests.page} total={pagedRequests.total} onChange={setPage} />
           </>
         ) : (
-          <Table columns={historyColumns} rows={movements} empty={<EmptyState icon={Boxes} title="Chưa có biến động tồn kho" />} />
+          <>
+            <Table columns={historyColumns} rows={pagedHistory.rows} empty={<EmptyState icon={Boxes} title="Chưa có biến động tồn kho" />} />
+            <Pagination page={pagedHistory.page} total={pagedHistory.total} onChange={setPage} />
+          </>
         )}
       </Card>
 
@@ -846,16 +883,6 @@ export default function Inventory() {
         />
       )}
 
-      {action?.type === 'adjust' && actionBatch && isStaff && (
-        <AdjustBatchModal
-          batch={actionBatch}
-          product={productMap.get(actionBatch.productId)}
-          busy={busy}
-          onClose={() => setAction(null)}
-          onSave={onAdjust}
-        />
-      )}
-
       {action?.type === 'discard' && actionBatch && isStaff && (
         <ConfirmDialog
           open
@@ -875,7 +902,7 @@ export default function Inventory() {
           danger
           loading={busy}
           title="Đề xuất hủy tất cả hàng hết hạn"
-          description={`Gửi yêu cầu duyệt hủy toàn bộ phần còn lại của ${number(expiredBatches.length)} lần nhập đã hết hạn (${expiredBatches
+          description={`Gửi yêu cầu duyệt hủy toàn bộ phần còn lại của ${number(discardableExpiredBatches.length)} lần nhập đã hết hạn (${discardableExpiredBatches
             .map((b) => `${b.productName} ${formatStock(productMap.get(b.productId), b.remainingQty)}`)
             .join(', ')}).`}
           confirmLabel="Gửi duyệt"
@@ -889,13 +916,23 @@ export default function Inventory() {
           open
           loading={busy}
           title={`Duyệt phiếu ${action.req.code}`}
-          description={`Xác nhận duyệt ${action.req.itemCount} mặt hàng trong phiếu ${action.req.code} và tạo lô nhập kho?`}
-          confirmLabel="Duyệt & nhập kho"
+          description={
+            action.req.type === 'expire'
+              ? `Xác nhận duyệt xuất hủy ${action.req.itemCount} lần nhập trong phiếu ${action.req.code}?`
+              : action.req.type === 'adjust'
+                ? `Xác nhận duyệt điều chỉnh ${action.req.itemCount} lần nhập trong phiếu ${action.req.code}?`
+                : `Xác nhận duyệt ${action.req.itemCount} mặt hàng trong phiếu ${action.req.code} và tạo lô nhập kho?`
+          }
+          confirmLabel={action.req.type === 'expire' ? 'Duyệt xuất hủy' : action.req.type === 'adjust' ? 'Duyệt điều chỉnh' : 'Duyệt & nhập kho'}
           onClose={() => setAction(null)}
           onConfirm={() =>
             runAction(
               () => inventoryApi.approveRequest(action.req.id),
-              `Đã duyệt phiếu ${action.req.code} và cộng tồn kho`,
+              action.req.type === 'expire'
+                ? `Đã duyệt phiếu ${action.req.code} và xuất hủy hàng hết hạn`
+                : action.req.type === 'adjust'
+                  ? `Đã duyệt phiếu ${action.req.code} và cập nhật tồn kho`
+                  : `Đã duyệt phiếu ${action.req.code} và cộng tồn kho`,
             )
           }
         />
@@ -1266,54 +1303,6 @@ function MultiRequestModal({ today, initialProductId, stocked, storageTypes, bus
             />
           </Field>
         </div>
-      </div>
-    </Modal>
-  )
-}
-
-function AdjustBatchModal({ batch, product, busy, onClose, onSave }) {
-  const [value, setValue] = useState('')
-  const [reason, setReason] = useState('')
-  const [note, setNote] = useState('')
-  const newQty = toStored(product, value)
-  const diff = newQty - batch.remainingQty
-  const valid = newQty >= 0 && diff !== 0 && reason && (reason !== 'Khác' || note.trim().length > 0)
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Đề xuất điều chỉnh lần nhập"
-      subtitle={`${product?.name} · ${batch.code} · HSD ${day(batch.expiryDate)} · còn ${formatStock(product, batch.remainingQty)}`}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Hủy
-          </Button>
-          <Button loading={busy} disabled={!valid} onClick={() => onSave(batch, newQty, reason, note.trim())}>
-            Gửi duyệt
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Số lượng thực tế mới" required hint={`Nhập ban đầu: ${formatStock(product, batch.initialQty)}`}>
-          <QtyInput product={product} value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
-        </Field>
-        {newQty >= 0 && diff !== 0 && (
-          <p className="text-sm text-ink-muted">
-            Chênh lệch:{' '}
-            <Badge tone={diff > 0 ? 'fresh' : 'danger'} dot={false}>
-              {diff > 0 ? '+' : '−'}
-              {formatStock(product, Math.abs(diff))}
-            </Badge>
-          </p>
-        )}
-        <Field label="Lý do" required>
-          <Select value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Chọn lý do" options={DB_ADJUST_REASONS} />
-        </Field>
-        <Field label="Ghi chú" required={reason === 'Khác'} hint="Điều chỉnh được ghi vào lịch sử kèm lần nhập, người thực hiện và thời gian.">
-          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Mô tả chi tiết…" />
-        </Field>
       </div>
     </Modal>
   )
