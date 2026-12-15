@@ -6,7 +6,8 @@ import { store as sampleStore } from '@/mocks/data'
 
 // Phiên đăng nhập: token JWT do API cấp (POST /api/auth/login), thông tin tài khoản lấy từ GET /api/auth/me.
 // Hệ thống dùng cho MỘT cửa hàng; vai trò lấy từ tài khoản đã đăng nhập (Quản trị hệ thống / Chủ tiệm / Staff / Shipper).
-const SessionCtx = createContext(null)
+// Giữ nguyên một instance Context qua Vite HMR để các trang hot-reload không bị đọc nhầm Context mới (null).
+const SessionCtx = globalThis.__fm_session_ctx__ ?? (globalThis.__fm_session_ctx__ = createContext(null))
 const PROFILE_KEY = 'fm.profile' // bản sao thông tin tài khoản để mở lại trang không bị nháy màn đăng nhập
 
 const readProfile = () => {
@@ -109,8 +110,25 @@ export function SessionProvider({ children }) {
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>
 }
 
+const FALLBACK_SESSION = {
+  isAuthed: false,
+  account: null,
+  role: null,
+  roleLabel: '',
+  roleInfo: null,
+  home: '/login',
+  mustChangePassword: false,
+  store: sampleStore,
+  storeId: sampleStore.id,
+  user: { name: '', role: null },
+  can: () => false,
+  login: async () => { throw new Error('Phiên đăng nhập chưa sẵn sàng') },
+  changePassword: async () => { throw new Error('Phiên đăng nhập chưa sẵn sàng') },
+  logout: () => {},
+}
+
 // eslint-disable-next-line react-refresh/only-export-components
-export const useSession = () => useContext(SessionCtx)
+export const useSession = () => useContext(SessionCtx) ?? FALLBACK_SESSION
 
 /** Chặn bề mặt nội bộ khi chưa đăng nhập → chuyển về /login, nhớ trang định vào.
  *  Tài khoản mới (mật khẩu tạm) phải đổi mật khẩu trước khi dùng. */

@@ -8,6 +8,7 @@ import {
 } from '@/components/ui'
 import { diffPct, money, number, pct, weight } from '@/lib/format'
 import { saveProductEmoji } from '@/lib/look'
+import { canAccess } from '@/app/navigation'
 import { useSession } from '@/lib/session'
 import { useLoad } from '@/lib/useLoad'
 import { storageTypesApi } from '@/modules/inventory/api'
@@ -809,7 +810,7 @@ function PackTab({ form, set, errors, lock, clearanceCard }) {
 /* ---------------- Giảm giá cận hạn (hàng cắt / đóng sẵn) ---------------- */
 function ClearanceCard({ form, clearance, onChange, storageType, error, lock }) {
   const storeTiers = storageType?.tiers ?? []
-  const { can } = useSession()
+  const { can, role } = useSession()
   const seeCost = can('cost.view')
   const { mode, tiers } = clearance
   const errs = mode === 'custom' ? tierErrors(tiers) : {}
@@ -881,7 +882,11 @@ function ClearanceCard({ form, clearance, onChange, storageType, error, lock }) 
               <span>không áp dụng giảm giá</span>
             )}
             {' — do Quản trị hệ thống cấu hình ở '}
-            <Link to="/app/storage-types" className="text-primary hover:underline">Kiểu bảo quản</Link>
+            {canAccess(role, '/app/storage-types') ? (
+              <Link to="/app/storage-types" className="text-primary hover:underline">Kiểu bảo quản</Link>
+            ) : (
+              <span className="font-medium text-ink">Kiểu bảo quản</span>
+            )}
           </p>
         )}
         {mode === 'none' && <p className="text-xs text-ink-muted">Sản phẩm này luôn bán giá thường tới khi hết hạn.</p>}

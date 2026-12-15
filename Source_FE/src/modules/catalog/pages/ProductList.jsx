@@ -51,7 +51,8 @@ export default function ProductList() {
   }, [items, cat, status, storage, type, search])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const safePage = Math.min(page, totalPages)
+  const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
   const resetPage = (fn) => (v) => {
     fn(v)
     setPage(1)
@@ -287,6 +288,7 @@ export default function ProductList() {
                     setStorage('')
                     setType('')
                     setSearch('')
+                    setPage(1)
                   }}
                 >
                   Xóa bộ lọc
@@ -296,7 +298,7 @@ export default function ProductList() {
             )
           }
         />
-        <Pagination page={page} total={totalPages} count={filtered.length} onChange={setPage} />
+        <Pagination page={safePage} total={totalPages} count={filtered.length} onChange={setPage} />
       </Card>
     </div>
   )

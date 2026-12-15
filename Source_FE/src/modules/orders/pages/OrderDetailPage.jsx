@@ -203,7 +203,7 @@ export default function OrderDetailPage() {
       />
 
       {order.status === 'failed' && (
-        <Alert tone="danger" title="Giao thất bại" className="mb-4" action={<Button size="sm" variant="secondary" onClick={() => navigate('/app/dispatch')}>Giao lại</Button>}>
+        <Alert tone="danger" title="Giao thất bại" className="mb-4" action={isManager && <Button size="sm" variant="secondary" onClick={() => navigate('/app/dispatch')}>Giao lại</Button>}>
           {order.failReason}
         </Alert>
       )}
@@ -330,16 +330,18 @@ export default function OrderDetailPage() {
                 )}
               </div>
             </div>
-            <div className="flex gap-2 mt-4">
-              <Button size="sm" variant="secondary" icon={Tag} onClick={() => navigate('/app/payments')}>
-                Giao dịch
-              </Button>
-              {balance < 0 && (
-                <Button size="sm" variant="secondary" onClick={() => navigate('/app/refunds')}>
-                  Tạo hoàn tiền
+            {isManager && (
+              <div className="flex gap-2 mt-4">
+                <Button size="sm" variant="secondary" icon={Tag} onClick={() => navigate('/app/payments')}>
+                  Giao dịch
                 </Button>
-              )}
-            </div>
+                {balance < 0 && (
+                  <Button size="sm" variant="secondary" onClick={() => navigate('/app/refunds')}>
+                    Tạo hoàn tiền
+                  </Button>
+                )}
+              </div>
+            )}
           </Card>
         </div>
       </div>

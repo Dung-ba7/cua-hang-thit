@@ -7,7 +7,6 @@ import {
   PackageX, Receipt, RefreshCw, Scissors, ShoppingBag, Tag, TrendingUp, Truck,
 } from 'lucide-react'
 import { Alert, Badge, Button, Can, Card, CardHeader, Money, PageHeader, ProductThumb, StatCard, StatusBadge, Table, Weight } from '@/components/ui'
-import { canAccess } from '@/app/navigation'
 import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { money, number, time } from '@/lib/format'
@@ -113,7 +112,7 @@ function Pipeline({ items }) {
   )
 }
 
-function AlertsPanel({ items, showAllLink }) {
+function AlertsPanel({ items }) {
   return (
     <Card padded={false}>
       <div className="flex items-center justify-between px-5 py-4 border-b border-line">
@@ -122,7 +121,6 @@ function AlertsPanel({ items, showAllLink }) {
           <h3 className="text-base font-semibold">Cần xử lý</h3>
           <Badge tone="danger" dot={false}>{items.length}</Badge>
         </div>
-        {showAllLink && <Link to="/app/notifications" className="text-xs text-info">Tất cả thông báo</Link>}
       </div>
       {items.length === 0 ? (
         <div className="px-5 py-6 text-center text-sm text-ink-muted">Không có cảnh báo nào cần xử lý.</div>
@@ -367,7 +365,7 @@ export default function Dashboard() {
           <div className="grid lg:grid-cols-3 gap-6">
             <RecentOrders rows={data.recentOrders} />
             <div className="space-y-6">
-              <AlertsPanel items={data.alerts} showAllLink={canAccess(role, '/app/notifications')} />
+              <AlertsPanel items={data.alerts} />
               <ExpiryToday info={data.expiryToday} />
               {!operationalOnly ? (
                 <TopProducts items={data.topProducts} />

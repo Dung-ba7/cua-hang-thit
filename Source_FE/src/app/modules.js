@@ -8,7 +8,6 @@ import delivery from '@/modules/delivery/routes'
 import payments from '@/modules/payments/routes'
 import promotions from '@/modules/promotions/routes'
 import reports from '@/modules/reports/routes'
-import system from '@/modules/system/routes'
 
 // Đăng ký tất cả module. Thêm module mới: tạo modules/<id>/routes.jsx rồi thêm vào đây.
-export const MODULES = { auth, accounts, stores, catalog, inventory, orders, delivery, payments, promotions, reports, system }
+export const MODULES = { auth, accounts, stores, catalog, inventory, orders, delivery, payments, promotions, reports }
