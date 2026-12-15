@@ -81,8 +81,7 @@ export const TOP_TODAY = [
 
 export const PIPELINE = [
   { status: 'new', count: 3 },
-  { status: 'confirmed', count: 4 },
-  { status: 'preparing', count: 6 },
+  { status: 'preparing', count: 10 },
   { status: 'ready', count: 3 },
   { status: 'delivering', count: 5 },
   { status: 'completed', count: 23 },

@@ -7,15 +7,7 @@ import { useSession } from '@/lib/session'
 import { Avatar } from '@/components/ui'
 import Logo from '@/components/Logo'
 import Forbidden from '@/components/Forbidden'
-
-const BUSINESS_NOTIFS = [
-  { tone: 'danger', title: 'Nạc vai heo đã hết hàng', time: '07:55', to: '/app/inventory' },
-  { tone: 'info', title: 'Đơn website mới DH-24120315', time: '07:42', to: '/app/orders/DH-24120315' },
-  { tone: 'warning', title: '3 sản phẩm sắp hết hàng', time: '07:00', to: '/app/inventory' },
-  { tone: 'danger', title: 'Ức gà phi lê: 1 lần nhập đã quá hạn, cần hủy', time: '06:00', to: '/app/inventory?tab=expiry' },
-  { tone: 'warning', title: '7 sản phẩm chuyển sang bán giá tốt (cận hạn)', time: '06:00', to: '/app/inventory?tab=expiry' },
-  { tone: 'danger', title: 'Shipper Võ Minh Tuấn còn 1.245.000 ₫ COD chưa nộp', time: 'Hôm qua', to: '/app/cod' },
-]
+import { useNotifications } from '@/modules/system/store'
 
 function RoleStrip({ collapsed }) {
   const { roleInfo, store } = useSession()
@@ -73,6 +65,7 @@ function Sidebar({ collapsed, onNavigate }) {
 
 export default function AppLayout() {
   const { role, user, roleLabel, roleInfo, logout } = useSession()
+  const notificationState = useNotifications()
   const { pathname } = useLocation()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -94,7 +87,7 @@ export default function AppLayout() {
   if (pathname.replace(/\/+$/, '') === '/app' && roleInfo && roleInfo.home !== '/app') return <Navigate to={roleInfo.home} replace />
   const allowed = canAccess(role, pathname)
   const showNotifs = canAccess(role, '/app/notifications')
-  const notifs = showNotifs ? BUSINESS_NOTIFS.filter((n) => canAccess(role, n.to.split('?')[0])) : []
+  const notifs = showNotifs ? notificationState.items.filter((n) => !n.link || canAccess(role, n.link.split('?')[0])).slice(0, 8).map((n) => ({ ...n, tone: n.category === 'low_stock' ? 'danger' : n.category === 'cod' ? 'warning' : 'info', to: n.link || '/app/notifications', time: new Date(n.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) })) : []
 
   return (
     <div className="flex h-full">
@@ -138,7 +131,7 @@ export default function AppLayout() {
               <div className="relative">
                 <button onClick={() => setNotifOpen((o) => !o)} className="relative size-9 inline-flex items-center justify-center rounded-md hover:bg-canvas" aria-label="Thông báo">
                   <Bell className="size-[18px]" />
-                  <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-surface" />
+                  {notificationState.unreadCount > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-surface" />}
                 </button>
                 {notifOpen && (
                   <>

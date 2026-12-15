@@ -58,7 +58,9 @@ function VerifyPhone({ id, onOk }) {
 }
 
 function Stepper({ order }) {
-  const steps = ORDER_STEPS[order.fulfillment] ?? ORDER_STEPS.delivery
+  const steps = (ORDER_STEPS[order.fulfillment] ?? ORDER_STEPS.delivery).filter(
+    (status) => status !== 'pay_pending' || ['vietqr', 'bank'].includes(order.payMethod),
+  )
   const cur = steps.indexOf(order.status)
   return (
     <ol className="flex items-start">

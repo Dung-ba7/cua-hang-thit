@@ -1,30 +1,34 @@
 import clsx from 'clsx'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, Clock, MapPin, Route, Shuffle, Truck, Undo2, UserCheck, Wallet } from 'lucide-react'
-import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, Modal, Money, PageHeader, Phase2Badge, Progress, Select, StatCard, StatusBadge, useToast } from '@/components/ui'
-import { DELIVERY_STATUS, ORDER_STATUS } from '@/mocks/data'
+import { AlertTriangle, ArrowRight, Clock, MapPin, Route, Truck, Undo2, UserCheck, Wallet } from 'lucide-react'
+import { Avatar, Badge, Button, Card, EmptyState, Money, PageHeader, Progress, Select, StatCard, StatusBadge, useToast } from '@/components/ui'
+import { DELIVERY_STATUS, ORDER_STATUS, PAYMENT_STATUS } from '@/mocks/data'
 import { time, weight } from '@/lib/format'
-import { useSession } from '@/lib/session'
-import { minutesSince, nowDate, updateOrder, useOrders } from '@/modules/orders/store'
+import { minutesSince, nowDate, useOrders } from '@/modules/orders/store'
 import { POLICY, codAmount, orderCustomer, totalWeight } from '@/modules/orders/mocks'
-import { areaOf, codSummary, inZone, shipperOf, shippers, slotEnd, useHandovers } from '../mocks'
-import RouteMap from '../components/RouteMap'
+import { areaOf, codSummary, slotEnd } from '../utils'
+import { assignOrdersApi, unassignOrderApi, useDelivery } from '../store'
 
-const ACTIVE_DELIVERY = ['unassigned', 'assigned', 'picked', 'delivering', 'failed']
+const READY_DELIVERY = ['unassigned', 'assigned', 'failed']
+const IN_PROGRESS_DELIVERY = ['picked', 'delivering']
 
 export default function DispatchPage() {
   const orders = useOrders()
-  const handovers = useHandovers()
+  const { handovers, shippers } = useDelivery()
   const toast = useToast()
-  const { user } = useSession()
   const [selected, setSelected] = useState([])
   const [slotFilter, setSlotFilter] = useState('')
-  const [routeOpen, setRouteOpen] = useState(false)
-  const [focus, setFocus] = useState(null)
+  const shipperOf = (id) => shippers.find((s) => Number(s.id) === Number(id))
 
   const board = useMemo(
-    () => orders.filter((o) => o.fulfillment === 'delivery' && ACTIVE_DELIVERY.includes(o.delivery) && !['cancelled', 'completed', 'returned'].includes(o.status) && (!slotFilter || o.slot === slotFilter)),
+    () => orders.filter((o) => {
+      if (o.fulfillment !== 'delivery' || (slotFilter && o.slot !== slotFilter)) return false
+      const readyForDispatch = o.status === 'ready' && READY_DELIVERY.includes(o.delivery)
+      const retryAfterFailure = o.status === 'failed' && o.delivery === 'failed'
+      const deliveryInProgress = o.status === 'delivering' && IN_PROGRESS_DELIVERY.includes(o.delivery)
+      return readyForDispatch || retryAfterFailure || deliveryInProgress
+    }),
     [orders, slotFilter],
   )
   const unassigned = board.filter((o) => o.delivery === 'unassigned' || o.delivery === 'failed')
@@ -41,23 +45,19 @@ export default function DispatchPage() {
     .map((o) => ({ o, min: minutesSince(o.pickedAt ?? o.startedAt ?? o.createdAt), overSlot: slotEnd(o.slot) && nowDate() > slotEnd(o.slot) }))
     .sort((a, b) => b.min - a.min)
 
-  const assign = (ids, shipperId) => {
+  const assign = async (ids, shipperId) => {
     const s = shipperOf(shipperId)
-    ids.forEach((id) => {
-      const o = orders.find((x) => x.id === id)
-      updateOrder(id, { shipperId, delivery: 'assigned', status: o.status === 'failed' ? 'ready' : o.status, failReason: o.status === 'failed' ? undefined : o.failReason }, { title: o.status === 'failed' ? 'Phân công giao lại' : 'Phân công giao hàng', description: `Shipper: ${s.name}`, tone: 'info' }, user.name)
-    })
-    setSelected((sel) => sel.filter((x) => !ids.includes(x)))
-    toast(`Đã gán ${ids.length} đơn cho ${s.name}`)
+    try {
+      await assignOrdersApi(ids, shipperId)
+      setSelected((sel) => sel.filter((x) => !ids.includes(x)))
+      toast(`Đã gán ${ids.length} đơn cho ${s.name}`)
+    } catch (err) { toast(err.message, 'danger') }
   }
-  const unassign = (o) => {
-    updateOrder(o.id, { shipperId: null, delivery: 'unassigned' }, { title: 'Bỏ phân công', description: `Gỡ khỏi ${shipperOf(o.shipperId)?.name}`, tone: 'neutral' }, user.name)
-    toast(`Đã bỏ phân công ${o.id}`)
+  const unassign = async (o) => {
+    try { await unassignOrderApi(o.id); toast(`Đã bỏ phân công ${o.id}`) }
+    catch (err) { toast(err.message, 'danger') }
   }
   const toggle = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-
-  const mapPoints = board.map((o) => ({ id: o.id, distanceKm: o.distanceKm ?? 1, color: o.shipperId ? shipperOf(o.shipperId)?.color : '#A8A29E', number: o.shipperId ? shipperOf(o.shipperId)?.name.split(' ').pop()[0] : '?' }))
-  const outOfZone = unassigned.filter((o) => !inZone(o))
 
   return (
     <>
@@ -65,14 +65,7 @@ export default function DispatchPage() {
         title="Điều phối giao hàng"
         subtitle={`Hôm nay 03/12 · ${board.length} đơn cần giao · ${onDuty.length} shipper đang làm`}
         breadcrumbs={[{ label: 'Giao hàng' }, { label: 'Điều phối' }]}
-        actions={
-          <>
-            <Select size="sm" className="w-44" value={slotFilter} onChange={(e) => setSlotFilter(e.target.value)} placeholder="Mọi khung giờ" options={slots} />
-            <Button variant="secondary" icon={Shuffle} onClick={() => setRouteOpen(true)}>
-              Ghép tuyến
-            </Button>
-          </>
-        }
+        actions={<Select size="sm" className="w-44" value={slotFilter} onChange={(e) => setSlotFilter(e.target.value)} placeholder="Mọi khung giờ" options={slots} />}
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
@@ -81,12 +74,6 @@ export default function DispatchPage() {
         <StatCard label="Có nguy cơ trễ" value={lateList.filter((l) => l.min >= 45 || l.overSlot).length} icon={Clock} tone="danger" hint={`Hàng tươi tối đa ${POLICY.freshDeliveryMaxMin} phút`} />
         <StatCard label="COD shipper đang giữ" value={<Money value={onDuty.reduce((s, sh) => s + codSummary(sh.id, orders, handovers).held, 0)} />} icon={Wallet} hint={<Link to="/app/cod" className="text-primary hover:underline">Tiền COD</Link>} />
       </div>
-
-      {outOfZone.length > 0 && (
-        <Alert tone="warning" title={`${outOfZone.length} đơn ngoài vùng phục vụ ${POLICY.serviceRadiusKm} km`} className="mb-4">
-          {outOfZone.map((o) => `${o.id} (${o.distanceKm} km · ${areaOf(o.address)})`).join(', ')} — xác nhận lại phí giao hoặc liên hệ khách trước khi phân công.
-        </Alert>
-      )}
 
       <div className="flex gap-4 overflow-x-auto scrollbar-thin pb-3 items-start">
         {/* Cột chưa phân công */}
@@ -110,7 +97,7 @@ export default function DispatchPage() {
                 </div>
                 <div className="space-y-2">
                   {list.map((o) => (
-                    <DispatchCard key={o.id} order={o} checked={selected.includes(o.id)} onToggle={() => toggle(o.id)} onAssign={(sid) => assign([o.id], sid)} focus={focus === o.id} />
+                    <DispatchCard key={o.id} order={o} shippers={shippers} checked={selected.includes(o.id)} onToggle={() => toggle(o.id)} onAssign={(sid) => assign([o.id], sid)} />
                   ))}
                 </div>
               </div>
@@ -125,34 +112,7 @@ export default function DispatchPage() {
       </div>
 
       <div className="grid lg:grid-cols-5 gap-5 mt-2">
-        <Card className="lg:col-span-3">
-          <CardHeader
-            title="Bản đồ đơn hôm nay"
-            subtitle="Bản đồ minh họa — vị trí tương đối theo khoảng cách từ cửa hàng"
-            actions={
-              <div className="flex items-center gap-3 text-[11px] text-ink-muted">
-                {onDuty.map((s) => (
-                  <span key={s.id} className="inline-flex items-center gap-1">
-                    <span className="size-2.5 rounded-full" style={{ background: s.color }} />
-                    {s.name.split(' ').pop()}
-                  </span>
-                ))}
-                <span className="inline-flex items-center gap-1">
-                  <span className="size-2.5 rounded-full bg-ink-subtle" />
-                  Chưa gán
-                </span>
-              </div>
-            }
-          />
-          <RouteMap points={mapPoints} onPin={setFocus} activeId={focus} />
-          {focus && (
-            <p className="text-xs text-ink-muted mt-2">
-              Đang chọn: <Link to={`/app/orders/${focus}`} className="num font-medium text-primary hover:underline">{focus}</Link> · {orders.find((o) => o.id === focus)?.address}
-            </p>
-          )}
-        </Card>
-
-        <Card className="lg:col-span-2" padded={false}>
+        <Card className="lg:col-span-5" padded={false}>
           <div className="px-5 pt-5 pb-3">
             <h3 className="text-base font-semibold">Giám sát thời gian giao</h3>
             <p className="text-xs text-ink-muted">Hàng tươi: cảnh báo từ 45 phút, trễ khi quá {POLICY.freshDeliveryMaxMin} phút kể từ lúc lấy hàng</p>
@@ -167,10 +127,13 @@ export default function DispatchPage() {
                   <li key={o.id} className="px-5 py-3 flex items-center gap-3">
                     <Avatar name={shipperOf(o.shipperId)?.name ?? '?'} size="sm" />
                     <div className="flex-1 min-w-0">
-                      <Link to={`/app/orders/${o.id}`} className="num text-sm font-semibold hover:text-primary">
-                        {o.id}
-                      </Link>
-                      <p className="text-xs text-ink-muted truncate">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Link to={`/app/orders/${o.id}`} className="num text-sm font-semibold hover:text-primary">
+                          {o.id}
+                        </Link>
+                        <OrderPaymentBadge order={o} />
+                      </div>
+                      <p className="text-xs text-ink-muted truncate mt-0.5">
                         {shipperOf(o.shipperId)?.name} · {o.address}
                       </p>
                       <Progress value={min} max={POLICY.freshDeliveryMaxMin} tone={tone} className="mt-1.5" />
@@ -191,19 +154,29 @@ export default function DispatchPage() {
           )}
         </Card>
       </div>
-
-      {routeOpen && <RouteModal unassigned={unassigned} onClose={() => setRouteOpen(false)} onAssign={assign} />}
     </>
   )
 }
 
-function DispatchCard({ order: o, checked, onToggle, onAssign, focus }) {
+function OrderPaymentBadge({ order: o }) {
+  if (o.payment === 'paid') return <Badge tone="fresh">Đã thanh toán</Badge>
+  const cod = codAmount(o)
+  if (o.payMethod === 'cod' || o.payment === 'cod_pending') {
+    return (
+      <Badge tone="warning">
+        COD{cod > 0 && <> · <Money value={cod} /></>}
+      </Badge>
+    )
+  }
+  return <StatusBadge map={PAYMENT_STATUS} value={o.payment ?? 'unpaid'} />
+}
+
+function DispatchCard({ order: o, shippers, checked, onToggle, onAssign }) {
   const [sid, setSid] = useState('')
   const c = orderCustomer(o)
-  const cod = codAmount(o)
   const notReady = !['ready', 'failed'].includes(o.status)
   return (
-    <div className={clsx('rounded-md bg-surface border p-3', checked ? 'border-primary ring-2 ring-primary/15' : focus ? 'border-ink' : 'border-line')}>
+    <div className={clsx('rounded-md bg-surface border p-3', checked ? 'border-primary ring-2 ring-primary/15' : 'border-line')}>
       <div className="flex items-start gap-2">
         <input type="checkbox" className="size-4 accent-primary mt-1" checked={checked} onChange={onToggle} aria-label={`Chọn ${o.id}`} />
         <div className="flex-1 min-w-0">
@@ -219,16 +192,8 @@ function DispatchCard({ order: o, checked, onToggle, onAssign, focus }) {
             <span className="line-clamp-2">{o.address}</span>
           </p>
           <div className="flex items-center gap-2 mt-1.5 flex-wrap text-[11px]">
-            <span className={clsx('num', inZone(o) ? 'text-ink-muted' : 'text-danger font-semibold')}>{o.distanceKm ?? '—'} km</span>
-            {!inZone(o) && <Badge tone="danger">Ngoài vùng</Badge>}
             <span className="num text-ink-muted">{weight(totalWeight(o))}</span>
-            {cod > 0 ? (
-              <span className="text-ink-muted">
-                COD <Money value={cod} className="text-ink font-medium" />
-              </span>
-            ) : (
-              <Badge tone="fresh" dot={false}>Đã TT</Badge>
-            )}
+            <OrderPaymentBadge order={o} />
           </div>
           {o.failReason && o.delivery === 'failed' && <p className="text-[11px] text-danger mt-1">Lần trước: {o.failReason}</p>}
           {notReady && <p className="text-[11px] text-warning mt-1">Chưa sẵn sàng — có thể gán trước</p>}
@@ -247,7 +212,7 @@ function ShipperColumn({ shipper: s, orders, board, handovers, selectedCount, on
   const cod = codSummary(s.id, orders, handovers)
   const load = list.length
   const kg = list.reduce((sum, o) => sum + totalWeight(o), 0)
-  const routeCod = list.reduce((sum, o) => sum + codAmount(o), 0)
+  const routeCod = list.reduce((sum, o) => sum + (o.payment === 'paid' ? 0 : codAmount(o)), 0)
   const groups = {}
   list.forEach((o) => (groups[o.slot] ??= []).push(o))
   return (
@@ -257,19 +222,16 @@ function ShipperColumn({ shipper: s, orders, board, handovers, selectedCount, on
           <Avatar name={s.name} />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold truncate">{s.name}</p>
-            <p className="text-[11px] text-ink-muted truncate">
-              {s.zone} · {s.workHours}
-            </p>
+            <p className="text-[11px] text-ink-muted truncate">{s.workHours}</p>
           </div>
           {s.onDuty ? <Badge tone="fresh">Đang làm</Badge> : <Badge tone="neutral">Chưa bắt đầu</Badge>}
         </div>
         <div className="rounded-md bg-surface border border-line p-2.5 grid grid-cols-2 gap-2 text-xs">
           <div>
-            <p className="text-ink-muted">Tải</p>
+            <p className="text-ink-muted">Đang giao</p>
             <p className="num font-semibold">
-              {load}/{s.capacity} đơn · {weight(kg)}
+              {load} đơn · {weight(kg)}
             </p>
-            <Progress value={load} max={s.capacity} tone={load >= s.capacity ? 'danger' : load >= s.capacity - 2 ? 'warning' : 'fresh'} className="mt-1" />
           </div>
           <div className="text-right">
             <p className="text-ink-muted">COD đang giữ</p>
@@ -301,10 +263,11 @@ function ShipperColumn({ shipper: s, orders, board, handovers, selectedCount, on
                       </Link>
                       <StatusBadge map={DELIVERY_STATUS} value={o.delivery} />
                     </div>
-                    <p className="text-xs text-ink-muted truncate mt-0.5">
-                      {areaOf(o.address)} · <span className="num">{o.distanceKm} km</span> · {codAmount(o) > 0 ? <Money value={codAmount(o)} /> : 'Đã TT'}
-                    </p>
-                    {o.delivery === 'delivering' && o.pickedAt && <p className="text-[11px] text-ink-subtle mt-0.5">Lấy hàng {time(o.pickedAt)}</p>}
+                    <div className="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
+                      <span className="text-xs text-ink-muted truncate">{areaOf(o.address)}</span>
+                      <OrderPaymentBadge order={o} />
+                    </div>
+                    {o.delivery === 'delivering' && o.pickedAt && <p className="text-[11px] text-ink-subtle mt-1">Lấy hàng {time(o.pickedAt)}</p>}
                     {o.delivery === 'assigned' && (
                       <button className="text-[11px] text-ink-muted hover:text-danger inline-flex items-center gap-1 mt-1" onClick={() => onUnassign(o)}>
                         <Undo2 className="size-3" /> Bỏ phân công
@@ -317,88 +280,5 @@ function ShipperColumn({ shipper: s, orders, board, handovers, selectedCount, on
           ))}
       </div>
     </div>
-  )
-}
-
-function RouteModal({ unassigned, onClose, onAssign }) {
-  const groups = useMemo(() => {
-    const m = {}
-    unassigned
-      .filter(inZone)
-      .forEach((o) => {
-        const area = areaOf(o.address)
-        const key = `${o.slot}|${area}`
-        ;(m[key] ??= { slot: o.slot, area, orders: [] }).orders.push(o)
-      })
-    return Object.values(m).sort((a, b) => a.slot.localeCompare(b.slot))
-  }, [unassigned])
-  const [pick, setPick] = useState({})
-  const [done, setDone] = useState([])
-  return (
-    <Modal open onClose={onClose} title="Ghép tuyến theo khung giờ & khu vực" subtitle="Gợi ý nhóm đơn cùng khung giờ, cùng khu vực để giao một chuyến" size="lg" footer={<Button variant="secondary" onClick={onClose}>Đóng</Button>}>
-      <div className="rounded-md border border-line bg-surface-muted p-3 mb-4 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium flex items-center gap-2">
-            Tự động ghép & phân công <Phase2Badge />
-          </p>
-          <p className="text-xs text-ink-muted">Tối ưu tuyến theo bản đồ, tải và giờ làm của shipper — sẽ có ở giai đoạn 2.</p>
-        </div>
-        <Button size="sm" variant="secondary" disabled>
-          Tự động
-        </Button>
-      </div>
-      {groups.length === 0 ? (
-        <EmptyState title="Không có đơn trong vùng để ghép" />
-      ) : (
-        <div className="space-y-3">
-          {groups.map((g) => {
-            const key = `${g.slot}|${g.area}`
-            const isDone = done.includes(key)
-            const dist = g.orders.reduce((s, o) => s + (o.distanceKm ?? 0), 0)
-            return (
-              <div key={key} className={clsx('rounded-lg border p-3', isDone ? 'border-fresh bg-fresh-soft/40' : 'border-line')}>
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <div>
-                    <p className="text-sm font-semibold">
-                      <span className="num">{g.slot}</span> · {g.area}
-                    </p>
-                    <p className="text-xs text-ink-muted">
-                      {g.orders.length} đơn · ~{dist.toFixed(1)} km · COD <Money value={g.orders.reduce((s, o) => s + codAmount(o), 0)} />
-                    </p>
-                  </div>
-                  {isDone ? (
-                    <Badge tone="fresh">Đã gán tuyến</Badge>
-                  ) : (
-                    <div className="flex gap-2">
-                      <Select size="sm" className="w-44" value={pick[key] ?? ''} onChange={(e) => setPick({ ...pick, [key]: e.target.value })} placeholder="Chọn shipper" options={shippers.filter((s) => s.onDuty).map((s) => ({ value: s.id, label: s.name }))} />
-                      <Button
-                        size="sm"
-                        disabled={!pick[key]}
-                        onClick={() => {
-                          onAssign(
-                            g.orders.map((o) => o.id),
-                            pick[key],
-                          )
-                          setDone([...done, key])
-                        }}
-                      >
-                        Gán tuyến
-                      </Button>
-                    </div>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  {g.orders.map((o) => (
-                    <span key={o.id} className="num text-[11px] rounded border border-line bg-surface px-1.5 py-0.5">
-                      {o.id} · {o.distanceKm} km
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </Modal>
   )
 }

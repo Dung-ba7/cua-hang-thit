@@ -2,7 +2,7 @@
 // Tách dữ liệu theo vai trò: Chủ tiệm (owner) nhận đủ KPI tài chính & vận hành; Staff/Shipper chỉ nhận số liệu vận hành.
 import { knex } from '../../db/knex.js'
 
-const PIPELINE_STATUSES = ['new', 'confirmed', 'preparing', 'ready', 'delivering', 'completed']
+const PIPELINE_STATUSES = ['new', 'preparing', 'ready', 'delivering', 'completed']
 const EXCLUDED_REV_STATUSES = ['cancelled', 'failed', 'returned']
 const FULFILLMENT_META = [
   { key: 'delivery', name: 'Giao tận nơi', color: '#B42318' },
@@ -232,7 +232,6 @@ export async function getDashboard({ date: dateParam, role }) {
         knex('Orders')
           .whereRaw('CAST(CreatedAt AS DATE) = ?', [date])
           .select(
-            knex.raw("COUNT(CASE WHEN Status = 'confirmed' THEN 1 END) AS confirmedCount"),
             knex.raw("COUNT(CASE WHEN Status = 'preparing' THEN 1 END) AS preparingCount"),
             knex.raw("COUNT(CASE WHEN Status IN ('ready','delivering') THEN 1 END) AS readyOrDelivering"),
             knex.raw("COUNT(CASE WHEN Status = 'ready' AND Fulfillment = 'pickup' THEN 1 END) AS pickupReadyCount"),
@@ -241,7 +240,7 @@ export async function getDashboard({ date: dateParam, role }) {
         knex('OrderItems as oi')
           .join('Orders as o', 'o.OrderId', 'oi.OrderId')
           .whereRaw('CAST(o.CreatedAt AS DATE) = ?', [date])
-          .whereIn('o.Status', ['confirmed', 'preparing'])
+          .where('o.Status', 'preparing')
           .where('oi.IsPicked', 0)
           .where('oi.IsRemoved', 0)
           .whereNotNull('oi.PrepNote')
@@ -439,9 +438,8 @@ export async function getDashboard({ date: dateParam, role }) {
     return {
       ...base,
       operationalKpis: {
-        toPrepare: Number(opCounts?.confirmedCount ?? 0) + Number(opCounts?.preparingCount ?? 0),
+        toPrepare: Number(opCounts?.preparingCount ?? 0),
         preparingCount: Number(opCounts?.preparingCount ?? 0),
-        confirmedCount: Number(opCounts?.confirmedCount ?? 0),
         prepLinesPending: Number(prepLines?.cnt ?? 0),
         readyOrDelivering: Number(opCounts?.readyOrDelivering ?? 0),
         pickupReadyCount: Number(opCounts?.pickupReadyCount ?? 0),

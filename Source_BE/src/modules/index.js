@@ -5,6 +5,8 @@ import cart from './cart/cart.routes.js'
 import catalog from './catalog/catalog.routes.js'
 import inventory from './inventory/inventory.routes.js'
 import { backofficeOrdersRouter, storefrontOrdersRouter } from './orders/orders.routes.js'
+import { deliveryRouter } from './delivery/delivery.routes.js'
+import { notificationsRouter } from './notifications/notifications.routes.js'
 import payments from './payments/payments.routes.js'
 import priceLists from './price-lists/price-lists.routes.js'
 import products from './products/products.routes.js'
@@ -27,6 +29,8 @@ export default [
   { path: '/storefront/orders', router: storefrontOrdersRouter },
   { path: '/storefront', router: storefront },
   { path: '/orders', router: backofficeOrdersRouter },
+  { path: '/delivery', router: deliveryRouter },
+  { path: '/notifications', router: notificationsRouter },
   { path: '/promotions', router: promotions },
   { path: '/reports', router: reports },
   { path: '/payments', router: payments },

@@ -5,24 +5,27 @@ import { AlertTriangle, Bell, ChevronRight, Clock, MapPin, Wallet } from 'lucide
 import { Avatar, Badge, EmptyState, Money, StatusBadge } from '@/components/ui'
 import { DELIVERY_STATUS } from '@/mocks/data'
 import { time } from '@/lib/format'
+import { useSession } from '@/lib/session'
 import { minutesSince, nowDate, useOrders } from '@/modules/orders/store'
 import { POLICY, codAmount, orderCustomer } from '@/modules/orders/mocks'
-import { ME, codSummary, shipperOf, slotEnd, useHandovers } from '../mocks'
+import { codSummary, slotEnd } from '../utils'
+import { useDelivery } from '../store'
 
 const TODO = ['assigned', 'picked']
 
 export default function ShipperHomePage() {
   const orders = useOrders()
-  const handovers = useHandovers()
-  const me = shipperOf(ME)
+  const { handovers, shippers } = useDelivery()
+  const { user } = useSession()
+  const me = shippers.find((s) => Number(s.id) === Number(user.id)) ?? { ...user, workHours: 'Theo ca', checkIn: null }
   const [tab, setTab] = useState('todo')
-  const mine = orders.filter((o) => o.shipperId === ME && o.fulfillment === 'delivery')
+  const mine = orders.filter((o) => Number(o.shipperId) === Number(user.id) && o.fulfillment === 'delivery')
   const groups = {
     todo: mine.filter((o) => TODO.includes(o.delivery)).sort((a, b) => a.slot.localeCompare(b.slot) || a.distanceKm - b.distanceKm),
     doing: mine.filter((o) => o.delivery === 'delivering'),
     done: mine.filter((o) => ['delivered', 'failed'].includes(o.delivery)).sort((a, b) => new Date(b.deliveredAt ?? b.createdAt) - new Date(a.deliveredAt ?? a.createdAt)),
   }
-  const cod = codSummary(ME, orders, handovers)
+  const cod = codSummary(user.id, orders, handovers)
   const list = groups[tab]
 
   return (
@@ -40,7 +43,7 @@ export default function ShipperHomePage() {
           </button>
         </div>
         <p className="text-xs text-white/60 mt-3">
-          {me.workHours} · FreshMeat Hòa Lạc · bắt đầu {time(me.checkIn)}
+          {me.workHours} · FreshMeat Hòa Lạc{me.checkIn ? ` · bắt đầu ${time(me.checkIn)}` : ''}
         </p>
       </header>
 

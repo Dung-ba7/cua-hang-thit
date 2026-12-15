@@ -1,0 +1,19 @@
+import { Router } from 'express'
+import { requireAuth, requireRole } from '../../middlewares/auth.js'
+import { validate } from '../../middlewares/validate.js'
+import * as service from './delivery.service.js'
+import * as schema from './delivery.schema.js'
+
+export const deliveryRouter = Router()
+deliveryRouter.use(requireAuth)
+deliveryRouter.get('/orders', requireRole('owner', 'staff', 'shipper'), async (req, res) => res.json({ items: await service.listDeliveryOrders(req.user) }))
+deliveryRouter.get('/shippers', requireRole('owner', 'staff'), async (_req, res) => res.json({ items: await service.listShippers() }))
+deliveryRouter.post('/assign', requireRole('owner'), validate({ body: schema.assignOrdersSchema }), async (req, res) => res.json({ items: await service.assignOrders(req.valid.body.orderCodes, req.valid.body.shipperId, req.user.id) }))
+deliveryRouter.post('/orders/:code/unassign', requireRole('owner'), validate({ params: schema.orderCodeParamSchema }), async (req, res) => res.json(await service.unassignOrder(req.valid.params.code, req.user.id)))
+deliveryRouter.post('/orders/:code/start', requireRole('shipper'), validate({ params: schema.orderCodeParamSchema }), async (req, res) => res.json(await service.startDelivery(req.valid.params.code, req.user.id)))
+deliveryRouter.post('/orders/:code/complete', requireRole('shipper'), validate({ params: schema.orderCodeParamSchema, body: schema.completeDeliverySchema }), async (req, res) => res.json(await service.completeDelivery(req.valid.params.code, req.user.id, req.valid.body)))
+deliveryRouter.post('/orders/:code/fail', requireRole('shipper'), validate({ params: schema.orderCodeParamSchema, body: schema.failDeliverySchema }), async (req, res) => res.json(await service.failDelivery(req.valid.params.code, req.user.id, req.valid.body)))
+deliveryRouter.patch('/duty', requireRole('shipper'), validate({ body: schema.dutySchema }), async (req, res) => res.json(await service.setDuty(req.user.id, req.valid.body.onDuty)))
+deliveryRouter.get('/cod/handovers', requireRole('owner', 'shipper'), async (req, res) => res.json({ items: await service.listHandovers(req.user) }))
+deliveryRouter.post('/cod/submit', requireRole('shipper'), validate({ body: schema.submitCodSchema }), async (req, res) => res.status(201).json(await service.submitCod(req.user.id, req.valid.body.orderCodes)))
+deliveryRouter.post('/cod/handovers/:id/confirm', requireRole('owner'), validate({ params: schema.handoverParamSchema, body: schema.confirmCodSchema }), async (req, res) => res.json(await service.confirmCod(req.valid.params.id, req.user.id, req.valid.body)))

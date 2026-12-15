@@ -1,11 +1,12 @@
 import clsx from 'clsx'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Tag } from 'lucide-react'
 import { Alert, Badge, Button, Card, CardHeader, Checkbox, EmptyState, Field, Money, PageHeader, ProductThumb, Progress, Textarea, useToast } from '@/components/ui'
 import { orderTotal, productOf } from '@/mocks/data'
 import { formatStock, stockStore } from '@/modules/inventory/store'
-import { markItemPickedApi, markOrderReadyApi, startPickingApi, useOrder, useStore } from '../store'
+import { useSession } from '@/lib/session'
+import { completePickupApi, markItemPickedApi, markOrderReadyApi, useOrder, useStore } from '../store'
 import { orderCustomer, orderPickLines, paidAmount, pickAmount, pickItems, shortAmount } from '../mocks'
 import { OrderBadges, PickSources, SlotTag } from '../components/OrderBits'
 
@@ -21,16 +22,12 @@ export default function FulfillPage() {
   const order = useOrder(id)
   const navigate = useNavigate()
   const toast = useToast()
+  const { role } = useSession()
+  const canFulfill = role === 'staff'
   const stockState = useStore(stockStore)
-  const [done, setDone] = useState([])
+  const [pickedOverrides, setPickedOverrides] = useState({})
   const [packNote, setPackNote] = useState(order?.packingNote ?? order?.packNote ?? '')
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    if (order?.status === 'confirmed') {
-      startPickingApi(order.id).catch(() => {})
-    }
-  }, [order?.id, order?.status])
 
   if (!order)
     return (
@@ -40,23 +37,42 @@ export default function FulfillPage() {
     )
 
   const cust = orderCustomer(order)
-  const locked = ['ready', 'delivering', 'completed', 'cancelled', 'failed', 'returned'].includes(order.status)
+  const locked = !canFulfill || ['ready', 'delivering', 'completed', 'cancelled', 'failed', 'returned'].includes(order.status)
   const items = buildChecklist(order, stockState)
   const shortItems = items.filter((it) => shortAmount(it.picks) > 0)
-  const isItemDone = (it) => locked || done.includes(it.key) || Boolean(it.line?.picked)
+  const hasPickedOverride = (key) => Object.prototype.hasOwnProperty.call(pickedOverrides, key)
+  const isItemDone = (it) => {
+    if (locked) return true
+    if (hasPickedOverride(it.key)) return pickedOverrides[it.key]
+    // Một dòng combo chỉ có một cờ IsPicked chung ở backend, không dùng cờ đó để tích sẵn mọi thành phần.
+    return it.combo ? false : Boolean(it.line?.picked)
+  }
   const doneCount = locked ? items.length : items.filter(isItemDone).length
   const allDone = items.length > 0 && doneCount === items.length
   const total = orderTotal(order)
   const balance = total - paidAmount(order)
 
   const toggle = async (it, on) => {
-    setDone((d) => (on ? [...d, it.key] : d.filter((k) => k !== it.key)))
-    if (it.line?.orderItemId) {
-      try {
-        await markItemPickedApi(it.line.orderItemId, on)
-      } catch (err) {
-        toast(err?.message || 'Không cập nhật được trạng thái soạn', 'danger')
-      }
+    const previous = isItemDone(it)
+    const lineItems = it.line?.orderItemId ? items.filter((candidate) => candidate.line?.orderItemId === it.line.orderItemId) : [it]
+    const nextOverrides = { ...pickedOverrides }
+    lineItems.forEach((candidate) => {
+      nextOverrides[candidate.key] = candidate.key === it.key ? on : isItemDone(candidate)
+    })
+    setPickedOverrides(nextOverrides)
+
+    if (!it.line?.orderItemId) return
+
+    const linePicked = lineItems.every((candidate) => nextOverrides[candidate.key])
+
+    // Combo dùng chung một OrderItem ở backend: chỉ chốt dòng khi staff đã tích đủ từng thành phần.
+    if (linePicked === Boolean(it.line.picked)) return
+
+    try {
+      await markItemPickedApi(it.line.orderItemId, linePicked)
+    } catch (err) {
+      setPickedOverrides((current) => ({ ...current, [it.key]: previous }))
+      toast(err?.message || 'Không cập nhật được trạng thái soạn', 'danger')
     }
   }
 
@@ -65,9 +81,22 @@ export default function FulfillPage() {
     try {
       await markOrderReadyApi(order.id, packNote)
       toast(`${order.id} sẵn sàng ${order.fulfillment === 'delivery' ? 'giao' : 'cho khách nhận'}`)
-      navigate(`/app/orders/${order.id}`)
+      navigate('/app/orders', { replace: true })
     } catch (err) {
       toast(err?.message || 'Không thể hoàn tất soạn hàng', 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const completePickup = async () => {
+    setBusy(true)
+    try {
+      await completePickupApi(order.id, Math.max(0, balance))
+      toast(`Đã hoàn tất nhận tại tiệm cho ${order.id}`)
+      navigate('/app/orders', { replace: true })
+    } catch (err) {
+      toast(err?.message || 'Không thể hoàn tất nhận tại tiệm', 'danger')
     } finally {
       setBusy(false)
     }
@@ -91,7 +120,12 @@ export default function FulfillPage() {
         }
       />
 
-      {locked && (
+      {!canFulfill && (
+        <Alert tone="info" title="Chế độ chỉ xem" className="mb-4">
+          Manager chỉ theo dõi tiến độ và điều phối Shipper. Chỉ Staff được xác nhận và chuẩn bị hàng.
+        </Alert>
+      )}
+      {canFulfill && locked && (
         <Alert tone="info" title="Đơn đã soạn xong" className="mb-4">
           Đơn ở trạng thái không thể soạn lại. Xem ở trang chi tiết đơn.
         </Alert>
@@ -168,9 +202,16 @@ export default function FulfillPage() {
                 <Row label={<span className="font-medium text-ink">{order.payMethod === 'cod' ? 'Shipper thu COD' : 'Còn phải thu'}</span>} value={<Money value={Math.max(0, balance)} strong className="text-lg" />} />
               </div>
             </div>
-            <Button block variant="fresh" size="lg" icon={Check} className="mt-4" loading={busy} onClick={markReady} disabled={locked || !allDone || busy} title={!allDone ? 'Đánh dấu "Đã soạn" cho tất cả món' : undefined}>
-              Sẵn sàng
-            </Button>
+            {canFulfill && (
+              <Button block variant="fresh" size="lg" icon={Check} className="mt-4" loading={busy} onClick={markReady} disabled={locked || !allDone || busy} title={!allDone ? 'Đánh dấu "Đã soạn" cho tất cả món' : undefined}>
+                Sẵn sàng
+              </Button>
+            )}
+            {canFulfill && order.fulfillment === 'pickup' && order.status === 'ready' && (
+              <Button block size="lg" icon={Check} className="mt-3" loading={busy} onClick={completePickup} disabled={busy}>
+                Xác nhận khách đã nhận hàng
+              </Button>
+            )}
           </Card>
         </div>
       </div>

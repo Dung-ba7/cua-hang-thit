@@ -4,9 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import { Banknote, Bell, BellOff, CheckCheck, Mail, MailOpen, PackageMinus, Printer, Save, ShoppingBag, Truck, UserCog } from 'lucide-react'
 import { Badge, Button, Card, CardHeader, EmptyState, Field, IconButton, Input, PageHeader, Switch, Tabs, useToast } from '@/components/ui'
 import { date, time } from '@/lib/format'
-import { CHANNELS, CHANNEL_DEFAULTS, NOTIFICATIONS, NOTIF_CATEGORIES, RECIPIENTS, SYS_NOTIFICATIONS, SYS_NOTIF_CATEGORIES } from '../mocks'
+import { CHANNELS, CHANNEL_DEFAULTS, NOTIF_CATEGORIES, RECIPIENTS, SYS_NOTIF_CATEGORIES } from '../mocks'
 import { useSession } from '@/lib/session'
-import { canAccess } from '@/app/navigation'
+import { markAllNotificationsRead, markNotificationRead, useNotifications } from '../store'
 
 const CAT_ICON = { order_new: ShoppingBag, delivery: Truck, low_stock: PackageMinus, cod: Banknote, device: Printer, account: UserCog }
 const TONE_BG = { info: 'bg-info-soft text-info', warning: 'bg-warning-soft text-warning', danger: 'bg-danger-soft text-danger' }
@@ -18,8 +18,9 @@ function Inbox({ items, setItems, categories }) {
   const [unreadOnly, setUnreadOnly] = useState(false)
   const rows = useMemo(() => items.filter((n) => (cat === 'all' || n.cat === cat) && (!unreadOnly || !n.read)).sort((a, b) => b.at.localeCompare(a.at)), [items, cat, unreadOnly])
   const unread = (c) => items.filter((n) => !n.read && (c === 'all' || n.cat === c)).length
-  const toggle = (id) => setItems((l) => l.map((n) => (n.id === id ? { ...n, read: !n.read } : n)))
+  const toggle = (id) => { markNotificationRead(id).catch(() => {}); setItems((l) => l.map((n) => (n.id === id ? { ...n, read: true } : n))) }
   const open = (n) => {
+    markNotificationRead(n.id).catch(() => {})
     setItems((l) => l.map((x) => (x.id === n.id ? { ...x, read: true } : x)))
     navigate(n.to)
   }
@@ -152,14 +153,17 @@ function ChannelSettings() {
 export default function Notifications() {
   const toast = useToast()
   const [tab, setTab] = useState('inbox')
-  const { role, can } = useSession()
+  const { can } = useSession()
+  const notificationState = useNotifications()
   // Quản trị hệ thống nhận cảnh báo hệ thống (thiết bị, tài khoản nhân viên) và cấu hình kênh nhận.
   // Staff / Shipper chỉ nhận thông báo thuộc các trang mình được vào.
   const isOwner = can('store.config')
-  const [items, setItems] = useState(() => [
-    ...NOTIFICATIONS.filter((n) => canAccess(role, n.to)),
-    ...(isOwner ? SYS_NOTIFICATIONS : []),
-  ])
+  const [readIds, setReadIds] = useState(() => new Set())
+  const items = useMemo(() => notificationState.items.map((n) => ({ id: n.id, cat: n.category, title: n.title, body: n.body, to: n.link || '/app/notifications', read: n.read || readIds.has(n.id), at: n.createdAt, tone: ['low_stock', 'cod'].includes(n.category) ? 'warning' : 'info' })), [notificationState.items, readIds])
+  const setItems = (updater) => {
+    const updated = typeof updater === 'function' ? updater(items) : updater
+    setReadIds((current) => new Set([...current, ...updated.filter((n) => n.read).map((n) => n.id)]))
+  }
   const categories = [...NOTIF_CATEGORIES, ...SYS_NOTIF_CATEGORIES].filter((c) => items.some((n) => n.cat === c.id))
   const canConfig = isOwner
   const unread = items.filter((n) => !n.read).length
@@ -169,7 +173,7 @@ export default function Notifications() {
         title="Thông báo"
         breadcrumbs={[{ label: 'Quản lý cửa hàng' }, { label: 'Thông báo' }]}
         subtitle={isOwner ? 'Đơn mới, giao hàng, tồn kho, tiền COD; cảnh báo thiết bị và tài khoản nhân viên.' : 'Đơn mới, giao hàng và tồn kho.'}
-        actions={tab === 'inbox' && <Button variant="secondary" icon={CheckCheck} disabled={!unread} onClick={() => { setItems((l) => l.map((n) => ({ ...n, read: true }))); toast(`Đã đánh dấu ${unread} thông báo là đã đọc`) }}>Đánh dấu tất cả đã đọc</Button>}
+        actions={tab === 'inbox' && <Button variant="secondary" icon={CheckCheck} disabled={!unread} onClick={async () => { try { await markAllNotificationsRead(); setItems((l) => l.map((n) => ({ ...n, read: true }))); toast(`Đã đánh dấu ${unread} thông báo là đã đọc`) } catch (err) { toast(err.message, 'danger') } }}>Đánh dấu tất cả đã đọc</Button>}
       />
       <Tabs
         value={tab}

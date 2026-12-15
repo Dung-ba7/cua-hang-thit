@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { Download, Package, PackageX, PauseCircle, Plus, PlayCircle, TrendingUp, Upload } from 'lucide-react'
 import {
-  Button, Can, Card, EmptyState, FilterBar, Money, PageHeader, Pagination, ProductThumb, Select, StatCard, StatusBadge,
+  Button, Card, EmptyState, FilterBar, Money, PageHeader, Pagination, ProductThumb, Select, StatCard, StatusBadge,
   StorageTag, Table, Tabs, unitLabel, useToast, Weight,
 } from '@/components/ui'
 import { number } from '@/lib/format'
@@ -118,32 +118,30 @@ export default function ProductList() {
       ),
     },
     { key: 'price', header: 'Giá bán', align: 'right', render: (p) => <ProductPrice product={p} strong /> },
-    {
-      key: 'cost',
-      header: 'Giá vốn',
-      align: 'right',
-      render: (p) => (
-        <Can perm="cost.view" mode="mask">
-          <span className="whitespace-nowrap">
-            <Money value={p.cost} muted />
-            <span className="text-xs text-ink-subtle">{unitLabel(p.unit)}</span>
-          </span>
-        </Can>
-      ),
-    },
-    {
-      key: 'margin',
-      header: 'Biên LN',
-      align: 'right',
-      render: (p) => {
-        const m = margin(p)
-        return (
-          <Can perm="cost.view" mode="mask">
-            <span className={clsx('num font-medium', m < 25 ? 'text-warning' : 'text-fresh')}>{number(m, 1)}%</span>
-          </Can>
-        )
-      },
-    },
+    ...(can('cost.view')
+      ? [
+          {
+            key: 'cost',
+            header: 'Giá vốn',
+            align: 'right',
+            render: (p) => (
+              <span className="whitespace-nowrap">
+                <Money value={p.cost} muted />
+                <span className="text-xs text-ink-subtle">{unitLabel(p.unit)}</span>
+              </span>
+            ),
+          },
+          {
+            key: 'margin',
+            header: 'Biên LN',
+            align: 'right',
+            render: (p) => {
+              const m = margin(p)
+              return <span className={clsx('num font-medium', m < 25 ? 'text-warning' : 'text-fresh')}>{number(m, 1)}%</span>
+            },
+          },
+        ]
+      : []),
     {
       key: 'stock',
       header: 'Tồn kho',

@@ -5,7 +5,7 @@ import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, KeyValue, M
 import { lineAmount, optionOf, orderTotal, productOf, staffOf, unitPrice } from '@/mocks/data'
 import { dateTime } from '@/lib/format'
 import { useSession } from '@/lib/session'
-import { cancelOrderApi, confirmOrderApi, fetchOrderDetailApi, nowIso, updateOrder, useOrder } from '../store'
+import { cancelOrderApi, completePickupApi, confirmOrderApi, fetchOrderDetailApi, nowIso, updateOrder, useOrder } from '../store'
 import { FULFILLMENT, PAY_METHODS, activeLines, codAmount, comboParts, orderCustomer, paidAmount, pickSources, shortDate } from '../mocks'
 import { ChannelTag, OrderBadges, PrintModal, SlotTag } from '../components/OrderBits'
 
@@ -36,16 +36,32 @@ export default function OrderDetailPage() {
   const paid = paidAmount(order)
   const balance = total - paid
   const closed = ['completed', 'cancelled', 'failed', 'returned'].includes(order.status)
-  const canFulfill = ['confirmed', 'preparing'].includes(order.status)
-  const shipper = staffOf(order.shipperId)
+  const isStaff = user.role === 'staff'
+  const isManager = user.role === 'owner'
+  const canFulfill = isStaff && order.status === 'preparing'
+  const canCompletePickup = isStaff && order.fulfillment === 'pickup' && order.status === 'ready'
+  // BE trả shipperName sẵn theo StaffId số; chỉ tra staffOf khi chạy dữ liệu mẫu (shipperId 'u6'…)
+  const shipper = order.shipperName ?? staffOf(order.shipperId)?.name
 
   const confirm = async () => {
     setBusy(true)
     try {
       await confirmOrderApi(order.id)
-      toast(`Đã xác nhận ${order.id}`)
+      toast(`Đã xác nhận và bắt đầu chuẩn bị ${order.id}`)
     } catch (err) {
       toast(err?.message || 'Không xác nhận được đơn', 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const completePickup = async () => {
+    setBusy(true)
+    try {
+      await completePickupApi(order.id, Math.max(0, balance))
+      toast(`Đã xác nhận khách nhận đơn ${order.id}`)
+      navigate('/app/orders', { replace: true })
+    } catch (err) {
+      toast(err?.message || 'Không thể hoàn tất đơn nhận tại tiệm', 'danger')
     } finally {
       setBusy(false)
     }
@@ -136,7 +152,7 @@ export default function OrderDetailPage() {
       <PageHeader
         breadcrumbs={[{ label: 'Đơn hàng', to: '/app/orders' }, { label: order.id }]}
         title={<span className="num">{order.id}</span>}
-        badge={<OrderBadges order={order} labels />}
+        badge={<OrderBadges order={order} labels showDelivery={isManager} />}
         subtitle={
           <span className="inline-flex items-center gap-3 flex-wrap">
             <ChannelTag channel={order.channel} />
@@ -147,9 +163,9 @@ export default function OrderDetailPage() {
         }
         actions={
           <>
-            {order.status === 'new' && (
+            {isStaff && order.status === 'new' && (
               <Button icon={CheckCheck} onClick={confirm} loading={busy} disabled={busy}>
-                Xác nhận đơn
+                Xác nhận & chuẩn bị hàng
               </Button>
             )}
             {canFulfill && (
@@ -157,7 +173,12 @@ export default function OrderDetailPage() {
                 Soạn hàng
               </Button>
             )}
-            {order.status === 'new' && (
+            {canCompletePickup && (
+              <Button icon={CheckCheck} onClick={completePickup} loading={busy} disabled={busy}>
+                Khách đã nhận hàng
+              </Button>
+            )}
+            {isStaff && order.status === 'new' && (
               <Button icon={ClipboardCheck} variant="secondary" disabled title="Xác nhận đơn trước khi soạn hàng">
                 Soạn hàng
               </Button>
@@ -273,12 +294,12 @@ export default function OrderDetailPage() {
                     {order.distanceKm != null && <span className="num text-ink-muted whitespace-nowrap"> · {order.distanceKm} km</span>}
                   </span>,
                 ],
-                order.fulfillment === 'delivery' && [
+                order.fulfillment === 'delivery' && isManager && [
                   'Shipper',
                   shipper ? (
                     <span key="s" className="inline-flex items-center gap-1.5">
                       <Truck className="size-3.5 text-ink-subtle" />
-                      {shipper.name}
+                      {shipper}
                     </span>
                   ) : (
                     <Link key="s" to="/app/dispatch" className="text-primary text-sm hover:underline">
@@ -286,7 +307,7 @@ export default function OrderDetailPage() {
                     </Link>
                   ),
                 ],
-                order.deliveredAt && ['Giao lúc', dateTime(order.deliveredAt)],
+                isManager && order.deliveredAt && ['Giao lúc', dateTime(order.deliveredAt)],
               ]}
             />
           </Card>
