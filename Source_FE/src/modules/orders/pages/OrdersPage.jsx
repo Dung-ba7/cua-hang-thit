@@ -2,11 +2,11 @@ import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CheckCheck, ChevronDown, ChevronRight, ClipboardList, MapPin, Store as StoreIcon, Truck } from 'lucide-react'
-import { Badge, Button, Card, EmptyState, FilterBar, Money, PageHeader, Pagination, Select, StatCard, StatusBadge, Table, Tabs, useToast } from '@/components/ui'
+import { Alert, Badge, Button, Card, EmptyState, FilterBar, Money, PageHeader, Pagination, Select, StatCard, StatusBadge, Table, Tabs, useToast } from '@/components/ui'
 import { DELIVERY_STATUS, ORDER_STATUS, PAYMENT_STATUS, productOf } from '@/mocks/data'
 import { date } from '@/lib/format'
 import { useSession } from '@/lib/session'
-import { completePickupApi, confirmOrderApi, reloadOrders, useOrders } from '../store'
+import { completePickupApi, confirmOrderApi, reloadOrders, useOrders, useOrdersMeta } from '../store'
 import { FLOW, ORDER_WORKFLOW, activeLines, compareSlot, orderCustomer, orderTotal, paidAmount } from '../mocks'
 import { OrderTotal } from '../components/OrderBits'
 
@@ -15,6 +15,7 @@ const PAGE_SIZE = 10
 
 export default function OrdersPage() {
   const orders = useOrders()
+  const { loaded: ordersLoaded, loading: ordersLoading, error: ordersError } = useOrdersMeta()
   const { role } = useSession()
   const canFulfill = role === 'staff'
   const isManager = role === 'owner'
@@ -188,6 +189,21 @@ export default function OrdersPage() {
         }
       />
 
+      {ordersError && (
+        <Alert
+          tone="danger"
+          className="mb-4"
+          title="Không tải được danh sách đơn hàng"
+          action={
+            <Button size="sm" variant="secondary" loading={ordersLoading} onClick={() => reloadOrders().catch(() => {})}>
+              Thử lại
+            </Button>
+          }
+        >
+          {ordersError}
+        </Alert>
+      )}
+
       {!canFulfill && (
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-5">
           <StatCard label="Đơn đang xử lý" value={counts.active} icon={ClipboardList} tone="primary" hint={`${counts.newCount} đơn mới chưa xác nhận`} />
@@ -235,7 +251,20 @@ export default function OrdersPage() {
           )}
         </FilterBar>
 
-        {tab === 'active' ? (
+        {ordersLoading && !ordersLoaded && orders.length === 0 ? (
+          <div className="py-14 text-center text-sm text-ink-muted">Đang tải danh sách đơn hàng…</div>
+        ) : ordersError && orders.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title="Không tải được đơn hàng"
+            description={ordersError}
+            action={
+              <Button variant="secondary" size="sm" onClick={() => reloadOrders().catch(() => {})}>
+                Thử lại
+              </Button>
+            }
+          />
+        ) : tab === 'active' ? (
           <Kanban
             orders={activeOrders}
             flow={activeFlow}

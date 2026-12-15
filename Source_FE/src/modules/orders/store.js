@@ -28,33 +28,54 @@ export const ordersStore = createStore([])
 export const ordersMetaStore = createStore({ loaded: false, loading: false, error: null })
 
 let inflight = null
+let inflightToken = null
+let loadedToken = null
 
 /** Tải danh sách đơn thật từ GET /api/orders */
 export async function reloadOrders() {
-  if (!tokenStore.get()) return ordersStore.get()
-  if (inflight) return inflight
+  const token = tokenStore.get()
+  if (!token) {
+    loadedToken = null
+    ordersStore.set([])
+    ordersMetaStore.set({ loaded: false, loading: false, error: null })
+    return []
+  }
+  if (inflight && inflightToken === token) return inflight
 
+  if (loadedToken && loadedToken !== token) {
+    ordersStore.set([])
+  }
   ordersMetaStore.set((s) => ({ ...s, loading: true, error: null }))
   let role = null
   try {
     role = JSON.parse(localStorage.getItem('fm.profile') ?? sessionStorage.getItem('fm.profile') ?? 'null')?.role
   } catch { /* ignore corrupted cache */ }
-  inflight = api
+  const reqToken = token
+  inflightToken = reqToken
+  const req = api
     .get(role === 'shipper' ? '/delivery/orders' : '/orders')
     .then((res) => {
+      if (tokenStore.get() !== reqToken) return ordersStore.get()
       const items = Array.isArray(res?.items) ? res.items : []
+      loadedToken = reqToken
       ordersStore.set(items)
       ordersMetaStore.set({ loaded: true, loading: false, error: null })
       return items
     })
     .catch((err) => {
-      ordersMetaStore.set((s) => ({ ...s, loading: false, error: err?.message || 'Không tải được đơn hàng' }))
+      if (tokenStore.get() === reqToken) {
+        ordersMetaStore.set((s) => ({ ...s, loading: false, error: err?.message || 'Không tải được đơn hàng' }))
+      }
       throw err
     })
     .finally(() => {
-      inflight = null
+      if (inflight === req) {
+        inflight = null
+        inflightToken = null
+      }
     })
-  return inflight
+  inflight = req
+  return req
 }
 
 function upsertOne(updated) {
@@ -100,7 +121,16 @@ export async function cancelOrderApi(code, { reason, note }) {
 export function useOrders() {
   const list = useStore(ordersStore)
   useEffect(() => {
-    if (!ordersMetaStore.get().loaded && !ordersMetaStore.get().loading && tokenStore.get()) {
+    const token = tokenStore.get()
+    if (!token) {
+      if (ordersStore.get().length > 0 || loadedToken) {
+        loadedToken = null
+        ordersStore.set([])
+        ordersMetaStore.set({ loaded: false, loading: false, error: null })
+      }
+      return
+    }
+    if ((!ordersMetaStore.get().loaded || loadedToken !== token) && !ordersMetaStore.get().loading) {
       reloadOrders().catch(() => {})
     }
   }, [])
