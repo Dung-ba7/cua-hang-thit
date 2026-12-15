@@ -7,7 +7,7 @@ import { DELIVERY_STATUS } from '@/mocks/data'
 import { time } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { minutesSince, nowDate, useOrders } from '@/modules/orders/store'
-import { POLICY, codAmount, orderCustomer } from '@/modules/orders/mocks'
+import { POLICY, codAmount, compareSlot, orderCustomer } from '@/modules/orders/mocks'
 import { codSummary, slotEnd } from '../utils'
 import { useDelivery } from '../store'
 
@@ -21,7 +21,7 @@ export default function ShipperHomePage() {
   const [tab, setTab] = useState('todo')
   const mine = orders.filter((o) => Number(o.shipperId) === Number(user.id) && o.fulfillment === 'delivery')
   const groups = {
-    todo: mine.filter((o) => TODO.includes(o.delivery)).sort((a, b) => a.slot.localeCompare(b.slot) || a.distanceKm - b.distanceKm),
+    todo: mine.filter((o) => TODO.includes(o.delivery)).sort((a, b) => compareSlot(a.slot, b.slot)),
     doing: mine.filter((o) => o.delivery === 'delivering'),
     done: mine.filter((o) => ['delivered', 'failed'].includes(o.delivery)).sort((a, b) => new Date(b.deliveredAt ?? b.createdAt) - new Date(a.deliveredAt ?? a.createdAt)),
   }
@@ -121,7 +121,6 @@ export function OrderCard({ order: o }) {
       <p className="flex items-start gap-1.5 mt-1.5 text-sm">
         <MapPin className="size-4 mt-0.5 text-ink-subtle shrink-0" />
         <span className="flex-1">{o.address}</span>
-        <span className="num text-xs text-ink-muted whitespace-nowrap">{o.distanceKm} km</span>
       </p>
       <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
         {cod > 0 ? (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Ban, CheckCheck, ClipboardCheck, FileText, MapPin, Phone, Printer, Send, Tag, Truck } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCheck, ClipboardCheck, FileText, MapPin, Phone, Send, Tag, Truck } from 'lucide-react'
 import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, KeyValue, Money, PageHeader, ProductThumb, ReasonModal, Table, Tabs, Textarea, Timeline, useToast } from '@/components/ui'
 import { lineAmount, optionOf, orderTotal, productOf, staffOf, unitPrice } from '@/mocks/data'
 import { dateTime } from '@/lib/format'
@@ -163,6 +163,11 @@ export default function OrderDetailPage() {
         }
         actions={
           <>
+            {order.status === 'ready' && (
+              <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/app/orders')}>
+                Quay lại
+              </Button>
+            )}
             {isStaff && order.status === 'new' && (
               <Button icon={CheckCheck} onClick={confirm} loading={busy} disabled={busy}>
                 Xác nhận & chuẩn bị hàng
@@ -183,14 +188,13 @@ export default function OrderDetailPage() {
                 Soạn hàng
               </Button>
             )}
-            <Button variant="secondary" icon={FileText} onClick={() => setPrint('invoice')}>
-              In hóa đơn
-            </Button>
-            <Button variant="secondary" icon={Printer} onClick={() => setPrint('picklist')}>
-              Phiếu soạn
-            </Button>
-            {!closed && (
-              <Button variant="danger" icon={Ban} disabled={!can('order.cancel')} title={!can('order.cancel') ? 'Cần quyền Hủy đơn hàng (chỉ Chủ tiệm)' : undefined} onClick={() => setCancelOpen(true)}>
+            {!['preparing', 'completed'].includes(order.status) && !(isManager && order.status === 'new') && (
+              <Button variant="secondary" icon={FileText} onClick={() => setPrint('invoice')}>
+                In hóa đơn
+              </Button>
+            )}
+            {!closed && can('order.cancel') && (
+              <Button variant="danger" icon={Ban} onClick={() => setCancelOpen(true)}>
                 Hủy
               </Button>
             )}
@@ -291,7 +295,6 @@ export default function OrderDetailPage() {
                   <span key="a" className="inline-flex items-start gap-1">
                     <MapPin className="size-3.5 mt-0.5 shrink-0 text-ink-subtle" />
                     {order.address}
-                    {order.distanceKm != null && <span className="num text-ink-muted whitespace-nowrap"> · {order.distanceKm} km</span>}
                   </span>,
                 ],
                 order.fulfillment === 'delivery' && isManager && [
@@ -351,7 +354,7 @@ export default function OrderDetailPage() {
         reasons={['Khách yêu cầu hủy', 'Khách đổi lịch', 'Hết hàng / không đủ hàng', 'Ngoài vùng giao', 'Không liên lạc được khách']}
         confirmLabel="Hủy đơn"
       />
-      <PrintModal open={!!print} onClose={() => setPrint(null)} order={order} type={print} />
+      <PrintModal open={!!print} onClose={() => setPrint(null)} order={order} />
     </>
   )
 }

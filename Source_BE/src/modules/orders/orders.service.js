@@ -392,6 +392,7 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
       .select(
         'm.OrderItemId',
         'b.BatchCode',
+        knex.raw('CONVERT(VARCHAR(10), b.ReceivedAt, 23) AS ReceivedStr'),
         knex.raw('CONVERT(VARCHAR(10), b.ExpiryDate, 23) AS ExpiryStr'),
         'p.Sku as MoveSku',
         'm.Quantity',
@@ -445,6 +446,7 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
       batchId: m.BatchCode,
       productId: FE_PID_BY_SKU[m.MoveSku] ?? m.MoveSku,
       amount: Math.abs(Number(m.Quantity)),
+      receivedAt: m.ReceivedStr,
       expiry: m.ExpiryStr,
     })
   }
