@@ -12,7 +12,11 @@
     "seed:minio:products": "node scripts/seed-product-images.js",
     "seed:minio:retail": "node scripts/seed-retail-images.js",
     "migrate:clearance": "node scripts/apply-clearance-policy.js",
-    "migrate:admin-catalog": "node scripts/apply-admin-catalog.js"
+    "migrate:admin-catalog": "node scripts/apply-admin-catalog.js",
+    "migrate:stock-requests": "node scripts/apply-stock-requests.js",
+    "migrate:stock-requests-multi": "node scripts/apply-stock-requests-multi.js",
+    "migrate:stock-requests-full": "node scripts/apply-stock-requests-full.js",
+    "migrate:stock-requests-strict-mc": "node scripts/apply-stock-requests-strict-mc.js"
   },
   "engines": {
     "node": ">=20"
