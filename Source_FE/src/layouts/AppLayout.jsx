@@ -1,13 +1,12 @@
 import clsx from 'clsx'
 import { Fragment, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, Building2, ChevronDown, ExternalLink, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
+import { Building2, ChevronDown, ExternalLink, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
 import { canAccess, visibleNav } from '@/app/navigation'
 import { useSession } from '@/lib/session'
 import { Avatar } from '@/components/ui'
 import Logo from '@/components/Logo'
 import Forbidden from '@/components/Forbidden'
-import { useNotifications } from '@/modules/system/store'
 
 function RoleStrip({ collapsed }) {
   const { roleInfo, store } = useSession()
@@ -65,11 +64,9 @@ function Sidebar({ collapsed, onNavigate }) {
 
 export default function AppLayout() {
   const { role, user, roleLabel, roleInfo, logout } = useSession()
-  const notificationState = useNotifications()
   const { pathname } = useLocation()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [notifOpen, setNotifOpen] = useState(false)
   const [userOpen, setUserOpen] = useState(false)
   const [q, setQ] = useState('')
   const navigate = useNavigate()
@@ -86,8 +83,6 @@ export default function AppLayout() {
   if (role === 'shipper') return <Navigate to="/shipper" replace />
   if (pathname.replace(/\/+$/, '') === '/app' && roleInfo && roleInfo.home !== '/app') return <Navigate to={roleInfo.home} replace />
   const allowed = canAccess(role, pathname)
-  const showNotifs = canAccess(role, '/app/notifications')
-  const notifs = showNotifs ? notificationState.items.filter((n) => !n.link || canAccess(role, n.link.split('?')[0])).slice(0, 8).map((n) => ({ ...n, tone: n.category === 'low_stock' ? 'danger' : n.category === 'cod' ? 'warning' : 'info', to: n.link || '/app/notifications', time: new Date(n.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) })) : []
 
   return (
     <div className="flex h-full">
@@ -122,41 +117,13 @@ export default function AppLayout() {
         {/* Topbar */}
         <header className="h-14 shrink-0 bg-surface border-b border-line flex items-center gap-3 px-4 lg:px-6">
           <button className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Mở menu"><Menu className="size-5" /></button>
-          <form onSubmit={submitSearch} className="relative hidden md:block flex-1 max-w-md">
+          {canAccess(role, '/app/orders') && (
+            <form onSubmit={submitSearch} className="relative hidden md:block flex-1 max-w-md">
               <Search className="size-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm mã đơn, SĐT khách…" className="w-full h-9 rounded-md border border-line bg-surface-muted pl-9 pr-3 text-sm outline-none focus:border-primary focus:bg-surface" />
             </form>
+          )}
           <div className="ml-auto flex items-center gap-2">
-            {showNotifs && (
-              <div className="relative">
-                <button onClick={() => setNotifOpen((o) => !o)} className="relative size-9 inline-flex items-center justify-center rounded-md hover:bg-canvas" aria-label="Thông báo">
-                  <Bell className="size-[18px]" />
-                  {notificationState.unreadCount > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-danger ring-2 ring-surface" />}
-                </button>
-                {notifOpen && (
-                  <>
-                    <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
-                    <div className="absolute right-0 mt-2 w-96 z-40 bg-surface border border-line rounded-lg shadow-pop">
-                      <div className="flex items-center justify-between px-4 py-3 border-b border-line">
-                        <span className="font-semibold">Thông báo</span>
-                        <Link to="/app/notifications" onClick={() => setNotifOpen(false)} className="text-xs text-info">Xem tất cả</Link>
-                      </div>
-                      <ul className="max-h-96 overflow-y-auto">
-                        {notifs.map((n, i) => (
-                          <li key={i}>
-                            <Link to={n.to} onClick={() => setNotifOpen(false)} className="flex gap-3 px-4 py-3 hover:bg-surface-muted border-b border-line last:border-0">
-                              <span className={clsx('mt-1.5 size-2 rounded-full shrink-0', { danger: 'bg-danger', warning: 'bg-warning', info: 'bg-info' }[n.tone])} />
-                              <span className="flex-1 text-sm">{n.title}</span>
-                              <span className="text-xs text-ink-subtle whitespace-nowrap">{n.time}</span>
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
             <div className="relative">
               <button onClick={() => setUserOpen((o) => !o)} className="flex items-center gap-2 rounded-md pl-1 pr-2 h-9 hover:bg-canvas">
                 <Avatar name={user.name} size="sm" />

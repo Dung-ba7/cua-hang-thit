@@ -151,7 +151,7 @@ export function Alert({ tone = 'info', title, children, action, className }) {
   )
 }
 
-const ToastCtx = createContext(() => {})
+const ToastCtx = globalThis.__fm_toast_ctx__ ?? (globalThis.__fm_toast_ctx__ = createContext(() => {}))
 
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([])

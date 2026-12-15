@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Bell, ChevronRight, Clock, MapPin, Wallet } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Clock, MapPin, Wallet } from 'lucide-react'
 import { Avatar, Badge, EmptyState, Money, StatusBadge } from '@/components/ui'
 import { DELIVERY_STATUS } from '@/mocks/data'
 import { time } from '@/lib/format'
@@ -37,10 +37,6 @@ export default function ShipperHomePage() {
             <p className="text-xs text-white/60">Xin chào,</p>
             <p className="font-semibold text-lg leading-tight">{me.name}</p>
           </div>
-          <button className="relative size-11 inline-flex items-center justify-center rounded-full bg-white/10" aria-label="Thông báo">
-            <Bell className="size-5" />
-            <span className="absolute top-2 right-2 size-2 rounded-full bg-primary" />
-          </button>
         </div>
         <p className="text-xs text-white/60 mt-3">
           {me.workHours} · FreshMeat Hòa Lạc{me.checkIn ? ` · bắt đầu ${time(me.checkIn)}` : ''}

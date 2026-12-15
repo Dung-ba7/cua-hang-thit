@@ -1,5 +1,5 @@
 import {
-  BarChart3, Banknote, Bell, Boxes, ClipboardList, LayoutDashboard, Layers,
+  BarChart3, Banknote, Boxes, ClipboardList, LayoutDashboard, Layers,
   Package, Percent, Smartphone, Store, Tags, Thermometer, Truck, Undo2, UserCog, Wallet,
 } from 'lucide-react'
 
@@ -24,7 +24,6 @@ const I = {
   storeConfig: { to: '/app/store', label: 'Thông tin & cấu hình', icon: Store },
   storageTypes: { to: '/app/storage-types', label: 'Kiểu bảo quản', icon: Thermometer },
   staff: { to: '/app/staff', label: 'Nhân viên', icon: UserCog },
-  notifications: { to: '/app/notifications', label: 'Thông báo', icon: Bell },
   shipperApp: { to: '/shipper', label: 'Ứng dụng giao hàng', icon: Smartphone, external: true },
 }
 
@@ -33,7 +32,6 @@ export const NAV_BY_ROLE = {
   admin: [
     { group: 'Cấu hình', items: [I.storeConfig, I.storageTypes, I.categories] },
     { group: 'Tài khoản', items: [I.staff] },
-    { group: 'Khác', items: [I.notifications] },
   ],
   // Chủ tiệm: kinh doanh; nhóm "Cửa hàng" chỉ xem (sửa do Quản trị hệ thống)
   owner: [
@@ -44,13 +42,13 @@ export const NAV_BY_ROLE = {
     { group: 'Sản phẩm', items: [I.products, I.categories, I.priceLists] },
     { group: 'Khuyến mãi', items: [I.promotions] },
     { group: 'Báo cáo', items: [I.rSales, I.rDelivery] },
-    { group: 'Cửa hàng', items: [I.storeConfig, I.storageTypes, I.staff, I.notifications] },
+    { group: 'Cửa hàng', items: [I.storeConfig, I.storageTypes, I.staff] },
   ],
   staff: [
     { group: 'Bán hàng', items: [I.orders, I.inventory] },
     { group: 'Sản phẩm', items: [I.products] },
   ],
-  shipper: [{ group: 'Giao hàng', items: [I.shipperApp, I.notifications] }],
+  shipper: [{ group: 'Giao hàng', items: [I.shipperApp] }],
 }
 
 export const visibleNav = (role) => NAV_BY_ROLE[role] ?? []
