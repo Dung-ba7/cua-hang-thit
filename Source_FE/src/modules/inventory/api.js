@@ -40,6 +40,9 @@ export const inventoryApi = {
     const qs = new URLSearchParams()
     if (params.status && params.status !== 'all') qs.set('status', params.status)
     if (params.type && params.type !== 'all') qs.set('type', params.type)
+    if (params.from) qs.set('from', params.from)
+    if (params.to) qs.set('to', params.to)
+    if (params.search) qs.set('search', params.search)
     const suffix = qs.toString() ? `?${qs}` : ''
     return api.get(`/inventory/requests${suffix}`)
   },

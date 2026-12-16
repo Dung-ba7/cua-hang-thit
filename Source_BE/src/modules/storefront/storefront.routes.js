@@ -9,13 +9,21 @@ import { Router } from 'express'
 import { getHomeData } from './storefront.service.js'
 import { optionalCustomerAuth } from '../../middlewares/auth.js'
 import { validate } from '../../middlewares/validate.js'
-import { checkPromoSchema, orderCodeParamSchema, placeOrderSchema } from './storefront.schema.js'
+import {
+  checkPromoSchema,
+  confirmQrPaymentSchema,
+  failQrPaymentSchema,
+  orderCodeParamSchema,
+  placeOrderSchema,
+} from './storefront.schema.js'
 import {
   checkPromo,
   createOrRefreshPayosLink,
   getCheckoutMeta,
   getOrderByCode,
   placeStorefrontOrder,
+  refreshMockQrSession,
+  simulateMockQrFailure,
   syncPayosOrderPayment,
 } from './storefront.service.js'
 
@@ -46,8 +54,16 @@ router.post('/orders/:orderCode/payos-link', validate({ params: orderCodeParamSc
   res.json(await createOrRefreshPayosLink(req.valid.params.orderCode))
 })
 
-router.post('/orders/:orderCode/payos-sync', validate({ params: orderCodeParamSchema }), async (req, res) => {
-  res.json(await syncPayosOrderPayment(req.valid.params.orderCode))
+router.post('/orders/:orderCode/payos-sync', validate({ params: orderCodeParamSchema, body: confirmQrPaymentSchema }), async (req, res) => {
+  res.json(await syncPayosOrderPayment(req.valid.params.orderCode, req.valid.body))
+})
+
+router.post('/orders/:orderCode/qr/refresh', validate({ params: orderCodeParamSchema }), async (req, res) => {
+  res.json(await refreshMockQrSession(req.valid.params.orderCode))
+})
+
+router.post('/orders/:orderCode/qr/fail', validate({ params: orderCodeParamSchema, body: failQrPaymentSchema }), async (req, res) => {
+  res.json(await simulateMockQrFailure(req.valid.params.orderCode, req.valid.body))
 })
 
 export default router

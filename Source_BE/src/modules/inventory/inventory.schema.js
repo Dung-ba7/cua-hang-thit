@@ -18,6 +18,9 @@ export const movementsQuerySchema = z.object({
 export const requestsQuerySchema = z.object({
   status: z.enum(['all', 'pending', 'approved', 'rejected', 'cancelled']).optional(),
   type: z.enum(['all', 'in', 'adjust', 'expire']).optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày bắt đầu không hợp lệ').optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày kết thúc không hợp lệ').optional(),
+  search: z.string().trim().max(100).optional(),
 })
 
 const stockLineSchema = z.object({

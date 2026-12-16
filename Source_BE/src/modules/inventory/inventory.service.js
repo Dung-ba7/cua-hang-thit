@@ -260,10 +260,29 @@ async function getRequestById(id) {
   return toRequestDto(row, itemsMap.get(row.RequestId) ?? [])
 }
 
-export async function listStockRequests({ status, type } = {}) {
+export async function listStockRequests({ status, type, from, to, search } = {}) {
   const q = baseRequestsQuery().orderBy('r.RequestId', 'desc')
   if (status && status !== 'all') q.where('r.Status', status)
   if (type && type !== 'all') q.where('r.RequestType', type)
+  if (from) q.where('r.RequestedAt', '>=', `${from} 00:00:00`)
+  if (to) q.where('r.RequestedAt', '<=', `${to} 23:59:59`)
+  if (search) {
+    const like = `%${search}%`
+    q.where(function () {
+      this.where('r.RequestCode', 'like', like)
+        .orWhere('r.SupplierName', 'like', like)
+        .orWhere('r.Note', 'like', like)
+        .orWhereExists(function () {
+          this.select(knex.raw('1'))
+            .from('StockRequestItems as sri')
+            .join('Products as p', 'p.ProductId', 'sri.ProductId')
+            .whereRaw('sri.RequestId = r.RequestId')
+            .andWhere(function () {
+              this.where('p.ProductName', 'like', like).orWhere('p.Sku', 'like', like)
+            })
+        })
+    })
+  }
 
   const [rows, countRow] = await Promise.all([
     q,

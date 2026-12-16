@@ -1,5 +1,7 @@
 # Tài liệu Ánh xạ Màn hình — Button — Backend — Database (FreshMeat)
 
+> **Cập nhật schema 2026-12-16:** `Feedbacks` đã bị loại khỏi database; `OtpCodes` và `Notifications` vẫn tồn tại. Các phần mô tả giao diện phản ánh cũ chỉ còn giá trị tham khảo lịch sử.
+
 > **Mục đích:** Tài liệu sống (cập nhật liên tục mỗi khi thêm/sửa Backend `Source_BE` hoặc nối API ở `Source_FE` / `Source_Storefront`). Giúp theo dõi chính xác mỗi màn hình dùng **bảng DB nào**, từng **button chạy tới đâu trong code hiện tại**, và luồng dự kiến qua **Backend → Stored Procedure / SQL → PayOS**.
 >
 > **Cập nhật lần cuối:** `2026-12-10` (đã triển khai & nối thật API `GET /api/storefront/home` cho màn `Home.jsx` của `Source_Storefront`).
@@ -31,11 +33,11 @@
 
 > **Chưa có trong `Source_BE/src/modules/`:** `orders`, `delivery`, `payments` (bao gồm PayOS), `customers`, `catalog`, `inventory`, `promotions`, `stores`, `accounts`, `reports`, `system`, và các API còn lại của `storefront` (`checkout`, `track-order`, `otp`...).
 
-### 1.2. Toàn bộ 25 bảng trong `FreshMeat_full.sql`
+### 1.2. Toàn bộ 24 bảng trong `FreshMeat_full.sql`
 - **Cửa hàng & Tài khoản:** `Roles`, `Stores`, `DeliveryZones`, `StaffAccounts`, `OtpCodes`, `Notifications`
 - **Sản phẩm & Bảng giá:** `Categories`, `StorageTypes`, `Products`, `ProductOptions`, `ComboComponents`, `PriceLists`, `PriceListItems`
 - **Kho:** `StockBatches`, `StockMovements`
-- **Khách hàng & Khuyến mãi:** `Customers`, `CustomerAddresses`, `Promotions`, `Feedbacks`
+- **Khách hàng & Khuyến mãi:** `Customers`, `CustomerAddresses`, `Promotions`
 - **Đơn hàng, Giao hàng, Thanh toán & Hoàn tiền:** `Orders`, `OrderItems`, `DeliveryAttempts`, `CodHandovers`, `Payments`, `Refunds`
 
 ---

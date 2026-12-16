@@ -647,7 +647,9 @@ export default function Checkout() {
             </Notice>
           )}
           <Button type="submit" block size="lg" disabled={shortages.length > 0 || submitting}>
-            {submitting ? 'Đang đặt hàng…' : 'Đặt hàng'}
+            {submitting
+              ? (payMethod === 'vietqr' ? 'Đang tạo đơn & mã QR…' : 'Đang đặt hàng…')
+              : (payMethod === 'vietqr' ? 'Tiếp tục thanh toán VietQR' : 'Đặt hàng')}
           </Button>
           {tried && Object.keys(errors).length > 0 && (
             <p className="text-center text-xs text-danger">Vui lòng kiểm tra lại các thông tin được đánh dấu.</p>

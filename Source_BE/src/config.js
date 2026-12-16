@@ -53,4 +53,10 @@ export const config = {
     // Cho phép giả lập ghi nhận thanh toán VietQR xuống SQL Server khi chưa cấu hình khóa PayOS thật
     simulateWhenUnconfigured: env('PAYOS_SIMULATE', 'true') === 'true',
   },
+
+  vietqr: {
+    secret: env('VIETQR_SECRET', env('JWT_SECRET', 'freshmeat-vietqr-dev-secret')),
+    qrTtlSeconds: Number(env('VIETQR_QR_TTL_SECONDS', 300)),
+    orderTimeoutMinutes: Number(env('VIETQR_ORDER_TIMEOUT_MINUTES', 20)),
+  },
 }

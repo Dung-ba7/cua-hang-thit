@@ -10,6 +10,7 @@ import {
   isPayosConfigured,
   normalizeOrderCode,
 } from '../../utils/payos.js'
+import { buildMockQrPayload, createQrSessionId, verifyMockQrPayload } from '../../utils/mockQr.js'
 import { recordGatewayCallback } from '../payments/payments.service.js'
 
 // Khung giờ giao / nhận tiêu chuẩn trên Storefront (nằm trong giờ mở cửa 05:00 – 20:00 của cửa hàng)
@@ -482,9 +483,222 @@ export async function checkPromo(payload, customer = null) {
   }
 }
 
-/** 3. GET /api/storefront/orders/:orderCode — lấy chi tiết đơn hàng & trạng thái thanh toán cho OrderSuccess.jsx */
-export async function getOrderByCode(orderCodeOrNum) {
-  const orderCode = normalizeOrderCode(orderCodeOrNum)
+/** Hủy các đơn VietQR 'pay_pending' quá hạn thanh toán (mặc định 20 phút) và hoàn kho FEFO */
+export async function expireUnpaidOrders({ orderId = null } = {}) {
+  const { rows } = await callSp('sp_Order_ExpireUnpaid', {
+    input: {
+      OrderId: [sql.Int, orderId],
+      TimeoutMinutes: [sql.Int, config.vietqr.orderTimeoutMinutes],
+    },
+  })
+  return rows ?? []
+}
+
+function formatMockQrPayment({ order, sessionId, attemptNo, qrCode, qrData, issuedAt, expiresAt, orderExpiresAt, serverNow, remainingSeconds, orderRemainingSeconds }) {
+  return {
+    mode: 'mock_qr',
+    payosConfigured: false,
+    sessionId,
+    attemptNo,
+    qrCode,
+    qrData,
+    issuedAt,
+    expiresAt,
+    orderExpiresAt,
+    serverNow,
+    remainingSeconds: Math.max(0, Number(remainingSeconds ?? 0)),
+    orderRemainingSeconds: Math.max(0, Number(orderRemainingSeconds ?? 0)),
+    ttlSeconds: config.vietqr.qrTtlSeconds,
+    orderTimeoutMinutes: config.vietqr.orderTimeoutMinutes,
+    bankName: order.store?.bankName ?? 'Vietcombank',
+    bankAccount: order.store?.bankAccount ?? '',
+    bankHolder: order.store?.bankHolder ?? 'CONG TY TNHH FRESHMEAT',
+    bin: order.store?.bin ?? VIETCOMBANK_BIN,
+    amount: Number(order.total),
+    description: `${order.orderCode} ${sessionId}`,
+  }
+}
+
+function formatFailedMockQrPayment({ order, sessionId, attemptNo, lastError, orderExpiresAt, serverNow, orderRemainingSeconds }) {
+  return {
+    mode: 'mock_qr_failed',
+    payosConfigured: false,
+    sessionId,
+    attemptNo,
+    lastError,
+    orderExpiresAt,
+    serverNow,
+    remainingSeconds: 0,
+    orderRemainingSeconds: Math.max(0, Number(orderRemainingSeconds ?? 0)),
+    ttlSeconds: config.vietqr.qrTtlSeconds,
+    orderTimeoutMinutes: config.vietqr.orderTimeoutMinutes,
+    bankName: order.store?.bankName ?? 'Vietcombank',
+    bankAccount: order.store?.bankAccount ?? '',
+    bankHolder: order.store?.bankHolder ?? 'CONG TY TNHH FRESHMEAT',
+    bin: order.store?.bin ?? VIETCOMBANK_BIN,
+    amount: Number(order.total),
+    description: order.orderCode,
+  }
+}
+
+async function createNewMockQrSession(order) {
+  const timeoutMin = config.vietqr.orderTimeoutMinutes
+  const ttlSec = config.vietqr.qrTtlSeconds
+
+  const clockRows = await knex.raw(
+    `SELECT CONVERT(VARCHAR(19), SYSDATETIME(), 126) AS IssuedAt,
+            CONVERT(VARCHAR(19), DATEADD(MINUTE, ?, CreatedAt), 126) AS OrderExpiresAt,
+            DATEDIFF(SECOND, SYSDATETIME(), DATEADD(MINUTE, ?, CreatedAt)) AS OrderRemainingSeconds,
+            CONVERT(VARCHAR(19),
+              CASE WHEN DATEADD(SECOND, ?, SYSDATETIME()) < DATEADD(MINUTE, ?, CreatedAt)
+                   THEN DATEADD(SECOND, ?, SYSDATETIME())
+                   ELSE DATEADD(MINUTE, ?, CreatedAt)
+              END, 126) AS ExpiresAt,
+            DATEDIFF(SECOND, SYSDATETIME(),
+              CASE WHEN DATEADD(SECOND, ?, SYSDATETIME()) < DATEADD(MINUTE, ?, CreatedAt)
+                   THEN DATEADD(SECOND, ?, SYSDATETIME())
+                   ELSE DATEADD(MINUTE, ?, CreatedAt)
+              END) AS RemainingSeconds
+     FROM dbo.Orders
+     WHERE OrderId = ?`,
+    [timeoutMin, timeoutMin, ttlSec, timeoutMin, ttlSec, timeoutMin, ttlSec, timeoutMin, ttlSec, timeoutMin, order.id],
+  )
+  const clk = clockRows?.[0]
+  if (!clk || Number(clk.OrderRemainingSeconds) <= 0 || Number(clk.RemainingSeconds) <= 0) {
+    await expireUnpaidOrders({ orderId: order.id })
+    return { orderExpired: true, payment: null }
+  }
+
+  await knex('Payments')
+    .where({ OrderId: order.id, Kind: 'charge', Method: 'vietqr', Status: 'pending' })
+    .update({ Status: 'failed', ErrorMessage: 'Mã QR hết hạn hoặc đã được thay thế' })
+
+  const [{ cnt }] = await knex('Payments')
+    .where({ OrderId: order.id, Kind: 'charge', Method: 'vietqr' })
+    .count('* as cnt')
+  const attemptNo = Number(cnt ?? 0) + 1
+  const sessionId = createQrSessionId(order.orderCode, attemptNo)
+  const { data: qrData, qrCode } = buildMockQrPayload({
+    order,
+    sessionId,
+    attemptNo,
+    issuedAt: clk.IssuedAt,
+    expiresAt: clk.ExpiresAt,
+  })
+
+  await knex.raw(
+    `INSERT INTO dbo.Payments (Kind, OrderId, Method, Amount, Status, GatewayRef, ExpiresAt, QrPayload)
+     VALUES ('charge', ?, 'vietqr', ?, 'pending', ?, CAST(? AS DATETIME2(0)), ?)`,
+    [order.id, Math.round(Number(order.total)), sessionId, clk.ExpiresAt, qrCode],
+  )
+
+  return {
+    orderExpired: false,
+    created: true,
+    payment: formatMockQrPayment({
+      order,
+      sessionId,
+      attemptNo,
+      qrCode,
+      qrData,
+      issuedAt: clk.IssuedAt,
+      expiresAt: clk.ExpiresAt,
+      orderExpiresAt: clk.OrderExpiresAt,
+      serverNow: clk.IssuedAt,
+      remainingSeconds: clk.RemainingSeconds,
+      orderRemainingSeconds: clk.OrderRemainingSeconds,
+    }),
+  }
+}
+
+async function ensureActiveMockQrSession(order) {
+  const timeoutMin = config.vietqr.orderTimeoutMinutes
+  const [orderClkRows, payRows] = await Promise.all([
+    knex.raw(
+      `SELECT CONVERT(VARCHAR(19), SYSDATETIME(), 126) AS ServerNow,
+              CONVERT(VARCHAR(19), DATEADD(MINUTE, ?, CreatedAt), 126) AS OrderExpiresAt,
+              DATEDIFF(SECOND, SYSDATETIME(), DATEADD(MINUTE, ?, CreatedAt)) AS OrderRemainingSeconds
+       FROM dbo.Orders
+       WHERE OrderId = ?`,
+      [timeoutMin, timeoutMin, order.id],
+    ),
+    knex.raw(
+      `SELECT PaymentId, GatewayRef, Status, ErrorMessage, QrPayload,
+              CONVERT(VARCHAR(19), CreatedAt, 126) AS IssuedAt,
+              CONVERT(VARCHAR(19), ExpiresAt, 126) AS ExpiresAt,
+              DATEDIFF(SECOND, SYSDATETIME(), ExpiresAt) AS RemainingSeconds
+       FROM dbo.Payments
+       WHERE OrderId = ? AND Kind = 'charge' AND Method = 'vietqr'
+       ORDER BY PaymentId DESC`,
+      [order.id],
+    ),
+  ])
+
+  const oClk = orderClkRows?.[0]
+  if (!oClk || Number(oClk.OrderRemainingSeconds) <= 0) {
+    await expireUnpaidOrders({ orderId: order.id })
+    return { orderExpired: true, created: false, payment: null }
+  }
+
+  const latest = payRows?.[0]
+  if (latest?.Status === 'pending') {
+    if (Number(latest.RemainingSeconds) > 0 && latest.QrPayload) {
+      let qrData = null
+      try {
+        qrData = JSON.parse(latest.QrPayload)
+      } catch {
+        qrData = null
+      }
+      if (qrData) {
+        return {
+          orderExpired: false,
+          created: false,
+          payment: formatMockQrPayment({
+            order,
+            sessionId: latest.GatewayRef,
+            attemptNo: qrData.attempt ?? payRows.length,
+            qrCode: latest.QrPayload,
+            qrData,
+            issuedAt: latest.IssuedAt,
+            expiresAt: latest.ExpiresAt,
+            orderExpiresAt: oClk.OrderExpiresAt,
+            serverNow: oClk.ServerNow,
+            remainingSeconds: latest.RemainingSeconds,
+            orderRemainingSeconds: oClk.OrderRemainingSeconds,
+          }),
+        }
+      }
+    }
+    await knex('Payments')
+      .where({ PaymentId: latest.PaymentId, Status: 'pending' })
+      .update({ Status: 'failed', ErrorMessage: 'Mã QR đã hết hạn sau 5 phút' })
+    return createNewMockQrSession(order)
+  }
+
+  const isExpiredOrReplaced =
+    latest?.Status === 'failed' &&
+    ['Mã QR đã hết hạn sau 5 phút', 'Mã QR hết hạn hoặc đã được thay thế'].includes(latest.ErrorMessage)
+
+  if (latest?.Status === 'failed' && !isExpiredOrReplaced) {
+    return {
+      orderExpired: false,
+      created: false,
+      payment: formatFailedMockQrPayment({
+        order,
+        sessionId: latest.GatewayRef,
+        attemptNo: payRows.length,
+        lastError: latest.ErrorMessage,
+        orderExpiresAt: oClk.OrderExpiresAt,
+        serverNow: oClk.ServerNow,
+        orderRemainingSeconds: oClk.OrderRemainingSeconds,
+      }),
+    }
+  }
+
+  return createNewMockQrSession(order)
+}
+
+async function readOrderByCodeRaw(orderCode) {
   const rows = await knex.raw(
     `SELECT o.OrderId, o.OrderCode, o.Channel, o.CustomerId, o.ReceiverName, o.ReceiverPhone,
             o.Fulfillment, o.AddressText, o.ZoneId, z.ZoneCode, z.ZoneName, o.DistanceKm,
@@ -539,6 +753,7 @@ export async function getOrderByCode(orderCodeOrNum) {
       ),
     knex.raw(
       `SELECT PaymentId, TxnCode, Method, Amount, Status, GatewayRef, ErrorMessage,
+              CONVERT(VARCHAR(19), ExpiresAt, 126) AS ExpiresAt,
               CONVERT(VARCHAR(19), CreatedAt, 126) AS CreatedAt
        FROM dbo.Payments
        WHERE OrderId = ? AND Kind = 'charge'
@@ -616,14 +831,54 @@ export async function getOrderByCode(orderCodeOrNum) {
       status: pm.Status,
       gatewayRef: pm.GatewayRef,
       errorMessage: pm.ErrorMessage,
+      expiresAt: pm.ExpiresAt,
       createdAt: pm.CreatedAt,
     })),
   }
 
+  return { rawRow: o, order }
+}
+
+/** 3. GET /api/storefront/orders/:orderCode — lấy chi tiết đơn hàng & trạng thái thanh toán cho OrderSuccess.jsx */
+export async function getOrderByCode(orderCodeOrNum) {
+  const orderCode = normalizeOrderCode(orderCodeOrNum)
+  const initial = await readOrderByCodeRaw(orderCode)
+
+  if (initial.order.status === 'pay_pending') {
+    const expired = await expireUnpaidOrders({ orderId: initial.order.id })
+    if (expired.length > 0) {
+      const updated = await readOrderByCodeRaw(orderCode)
+      return {
+        order: updated.order,
+        payment: null,
+        fallbackBank: buildFallbackBankInfo(updated.rawRow, updated.order),
+        payosConfigured: isPayosConfigured(),
+      }
+    }
+  }
+
+  const payosConfigured = isPayosConfigured()
+  if (
+    !payosConfigured &&
+    initial.order.paymentMethod === 'vietqr' &&
+    initial.order.status === 'pay_pending' &&
+    initial.order.paymentStatus === 'unpaid'
+  ) {
+    const sessionRes = await ensureActiveMockQrSession(initial.order)
+    const latest = sessionRes.orderExpired || sessionRes.created ? await readOrderByCodeRaw(orderCode) : initial
+    return {
+      order: latest.order,
+      payment: sessionRes.payment,
+      fallbackBank: buildFallbackBankInfo(latest.rawRow, latest.order),
+      payosConfigured: false,
+    }
+  }
+
   return {
-    order,
-    fallbackBank: buildFallbackBankInfo(o, order),
-    payosConfigured: isPayosConfigured(),
+    order: initial.order,
+    payment: null,
+    fallbackBank: buildFallbackBankInfo(initial.rawRow, initial.order),
+    payosConfigured,
   }
 }
 
@@ -766,9 +1021,9 @@ export async function placeStorefrontOrder(payload, customer = null) {
     }
   }
 
-  const { order, fallbackBank } = await getOrderByCode(output.OrderCode)
+  const { order, payment: activeMockPayment, fallbackBank } = await getOrderByCode(output.OrderCode)
 
-  let payment = null
+  let payment = activeMockPayment
   let payosError = null
   if (order.paymentMethod === 'vietqr') {
     if (isPayosConfigured()) {
@@ -783,7 +1038,7 @@ export async function placeStorefrontOrder(payload, customer = null) {
         payosError = err.message || 'Không khởi tạo được mã PayOS, vui lòng thử tạo lại mã trên trang đơn hàng'
         payment = fallbackBank
       }
-    } else {
+    } else if (!payment) {
       payment = fallbackBank
     }
   }
@@ -793,13 +1048,13 @@ export async function placeStorefrontOrder(payload, customer = null) {
 
 /** 5. POST /api/storefront/orders/:orderCode/payos-link — lấy hoặc tạo lại mã QR PayOS cho đơn VietQR chưa thanh toán */
 export async function createOrRefreshPayosLink(orderCodeOrNum) {
-  const { order, fallbackBank } = await getOrderByCode(orderCodeOrNum)
+  const { order, payment: activeMockPayment, fallbackBank } = await getOrderByCode(orderCodeOrNum)
   if (order.status === 'cancelled') throw new HttpError(400, 'Đơn hàng đã bị hủy, không thể tạo mã thanh toán')
   if (order.paymentMethod !== 'vietqr') throw new HttpError(400, 'Đơn hàng này không dùng phương thức chuyển khoản VietQR')
   if (order.paymentStatus === 'paid') return { order, payment: null, alreadyPaid: true }
 
   if (!isPayosConfigured()) {
-    return { order, payment: fallbackBank, payosConfigured: false }
+    return { order, payment: activeMockPayment ?? fallbackBank, payosConfigured: false }
   }
 
   // Nếu link PayOS cho orderCode này đã được tạo trước đó và vẫn đang PENDING, tái sử dụng qrCode & checkoutUrl
@@ -838,35 +1093,105 @@ export async function createOrRefreshPayosLink(orderCodeOrNum) {
 
 /**
  * 6. POST /api/storefront/orders/:orderCode/payos-sync
- * Đối soát chủ động trạng thái thanh toán từ PayOS về DB (hữu ích khi chạy localhost chưa mở tunnel cho webhook,
- * hoặc khi khách bấm "Tôi đã chuyển khoản / Kiểm tra thanh toán" trên OrderSuccess.jsx).
+ * Đối soát thanh toán PayOS thật hoặc xác nhận phiên mã QR giả lập (kiểm tra chữ ký HMAC + hạn 5 phút).
  */
-export async function syncPayosOrderPayment(orderCodeOrNum) {
-  const { order } = await getOrderByCode(orderCodeOrNum)
+export async function syncPayosOrderPayment(orderCodeOrNum, body = {}) {
+  const { order, payment: currentPayment } = await getOrderByCode(orderCodeOrNum)
   if (order.status === 'cancelled') {
-    throw new HttpError(400, 'Đơn hàng đã bị hủy, không thể xác nhận thanh toán')
+    return {
+      synced: false,
+      orderExpired: order.cancelReason === 'Quá hạn thanh toán VietQR',
+      message: order.cancelReason || 'Đơn hàng đã bị hủy, không thể xác nhận thanh toán',
+      order,
+      payment: null,
+    }
   }
   if (order.paymentStatus === 'paid') {
-    return { synced: false, alreadyPaid: true, payosStatus: 'PAID', simulated: false, order }
+    return { synced: false, alreadyPaid: true, payosStatus: 'PAID', simulated: false, order, payment: null }
   }
   if (order.paymentMethod !== 'vietqr') {
     throw new HttpError(400, 'Đơn hàng này không thanh toán qua VietQR')
   }
 
-  // Chế độ giả lập nội bộ (khi chưa cấu hình khóa PayOS thật trong .env): gọi thẳng sp_Payment_GatewayCallback ghi vào DB
+  // Chế độ QR giả lập có phiên 5 phút + HMAC-SHA256 khi chưa cấu hình PayOS thật
   if (!isPayosConfigured()) {
     if (!config.payos.simulateWhenUnconfigured) {
       throw new HttpError(503, 'Máy chủ chưa cấu hình PayOS để đối soát tự động')
     }
-    const gatewayRef = `SIM-FT${order.orderCode.slice(2)}`
-    await recordGatewayCallback({
-      gatewayRef,
-      orderCode: order.orderCode,
-      amount: order.total,
-      success: true,
+
+    if (body.qrPayload) {
+      const verified = verifyMockQrPayload(body.qrPayload)
+      if (!verified.valid) {
+        throw new HttpError(400, verified.reason)
+      }
+      if (verified.data.orderCode !== order.orderCode) {
+        throw new HttpError(400, 'Mã QR không khớp với đơn hàng hiện tại')
+      }
+      if (body.sessionId && verified.data.sid !== body.sessionId) {
+        throw new HttpError(400, 'Mã phiên QR không khớp với dữ liệu QR')
+      }
+    }
+
+    const gatewayRef = body.sessionId || (currentPayment?.mode === 'mock_qr' ? currentPayment.sessionId : null)
+    if (!gatewayRef) {
+      throw new HttpError(400, 'Hiện không có mã QR đang hoạt động. Vui lòng tạo mã QR mới để xác nhận.')
+    }
+
+    if (body.sessionId && currentPayment?.mode === 'mock_qr' && currentPayment.sessionId !== body.sessionId) {
+      const prevRow = await knex('Payments')
+        .where({ OrderId: order.id, GatewayRef: body.sessionId })
+        .first('Status', 'ErrorMessage')
+      if (
+        prevRow?.Status === 'failed' &&
+        ['Mã QR đã hết hạn sau 5 phút', 'Mã QR hết hạn hoặc đã được thay thế'].includes(prevRow.ErrorMessage)
+      ) {
+        return {
+          synced: false,
+          qrExpired: true,
+          message: 'Mã QR đã hết hạn sau 5 phút. Hệ thống vừa tạo mã QR mới, vui lòng xác nhận lại.',
+          order,
+          payment: currentPayment,
+        }
+      }
+    }
+
+    const { rows } = await callSp('sp_Payment_ConfirmMockSession', {
+      input: {
+        OrderCode: [sql.VarChar(20), order.orderCode],
+        GatewayRef: [sql.VarChar(40), gatewayRef],
+      },
     })
+    const result = rows?.[0]?.Result ?? 'recorded'
+
+    if (result === 'qr_expired') {
+      const refreshed = await getOrderByCode(order.orderCode)
+      if (refreshed.order.status === 'cancelled') {
+        return {
+          synced: false,
+          orderExpired: true,
+          message: 'Đơn hàng đã tự hủy do quá thời hạn thanh toán.',
+          order: refreshed.order,
+          payment: null,
+        }
+      }
+      return {
+        synced: false,
+        qrExpired: true,
+        message: 'Mã QR đã hết hạn sau 5 phút. Hệ thống vừa tạo mã QR mới, vui lòng xác nhận lại.',
+        order: refreshed.order,
+        payment: refreshed.payment,
+      }
+    }
+
     const refreshed = await getOrderByCode(order.orderCode)
-    return { synced: true, simulated: true, payosStatus: 'PAID', order: refreshed.order }
+    return {
+      synced: result === 'recorded',
+      alreadyPaid: result === 'already_paid',
+      simulated: true,
+      payosStatus: 'PAID',
+      order: refreshed.order,
+      payment: null,
+    }
   }
 
   const info = await getPayosPaymentLinkInfo(order.orderCode)
@@ -887,6 +1212,77 @@ export async function syncPayosOrderPayment(orderCodeOrNum) {
   }
 
   return { synced: false, simulated: false, payosStatus: info.status, order }
+}
+
+/** 7. POST /api/storefront/orders/:orderCode/qr/refresh — tạo mã QR giả lập mới (chu kỳ 5 phút) */
+export async function refreshMockQrSession(orderCodeOrNum) {
+  const { order } = await getOrderByCode(orderCodeOrNum)
+  if (order.status === 'cancelled') {
+    return {
+      rotated: false,
+      orderExpired: order.cancelReason === 'Quá hạn thanh toán VietQR',
+      order,
+      payment: null,
+    }
+  }
+  if (order.paymentStatus === 'paid') {
+    return { rotated: false, alreadyPaid: true, order, payment: null }
+  }
+  if (order.paymentMethod !== 'vietqr') {
+    throw new HttpError(400, 'Đơn hàng này không dùng phương thức chuyển khoản VietQR')
+  }
+  if (isPayosConfigured()) {
+    return createOrRefreshPayosLink(order.orderCode)
+  }
+
+  const res = await createNewMockQrSession(order)
+  const refreshed = await getOrderByCode(order.orderCode)
+  return {
+    rotated: !res.orderExpired,
+    orderExpired: Boolean(res.orderExpired),
+    order: refreshed.order,
+    payment: res.orderExpired ? null : res.payment,
+  }
+}
+
+/** 8. POST /api/storefront/orders/:orderCode/qr/fail — giả lập giao dịch thanh toán thất bại */
+export async function simulateMockQrFailure(orderCodeOrNum, { sessionId = null, reason = null } = {}) {
+  const { order } = await getOrderByCode(orderCodeOrNum)
+  if (order.status === 'cancelled') {
+    return {
+      failed: false,
+      orderExpired: order.cancelReason === 'Quá hạn thanh toán VietQR',
+      order,
+      payment: null,
+    }
+  }
+  if (order.paymentStatus === 'paid') {
+    throw new HttpError(400, 'Đơn hàng đã thanh toán thành công')
+  }
+  if (order.paymentMethod !== 'vietqr') {
+    throw new HttpError(400, 'Đơn hàng này không dùng phương thức chuyển khoản VietQR')
+  }
+
+  const query = knex('Payments')
+    .where({ OrderId: order.id, Kind: 'charge', Method: 'vietqr', Status: 'pending' })
+    .orderBy('PaymentId', 'desc')
+  if (sessionId) query.andWhere({ GatewayRef: sessionId })
+  const pendingRow = await query.first('PaymentId', 'GatewayRef')
+  if (!pendingRow) {
+    throw new HttpError(400, 'Hiện không có mã QR đang chờ để giả lập thất bại.')
+  }
+
+  const errMsg = reason?.trim() || 'Giao dịch thanh toán thất bại (mô phỏng ngân hàng từ chối)'
+  await knex('Payments')
+    .where({ PaymentId: pendingRow.PaymentId, Status: 'pending' })
+    .update({ Status: 'failed', ErrorMessage: errMsg })
+
+  const refreshed = await getOrderByCode(order.orderCode)
+  return {
+    failed: true,
+    order: refreshed.order,
+    payment: refreshed.payment,
+  }
 }
 
 const LOW = { kg: 3000, count: 5, set: 3 }

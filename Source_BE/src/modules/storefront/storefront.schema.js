@@ -66,3 +66,19 @@ export const orderCodeParamSchema = z.object({
     .trim()
     .regex(/^(DH)?\d{9}$/i, 'Mã đơn hàng không hợp lệ'),
 })
+
+export const confirmQrPaymentSchema = z
+  .object({
+    sessionId: z.string().trim().min(1).max(40).optional(),
+    qrPayload: z.string().trim().min(1).max(4000).optional(),
+  })
+  .optional()
+  .default({})
+
+export const failQrPaymentSchema = z
+  .object({
+    sessionId: z.string().trim().min(1).max(40).optional(),
+    reason: z.string().trim().max(200).optional(),
+  })
+  .optional()
+  .default({})
