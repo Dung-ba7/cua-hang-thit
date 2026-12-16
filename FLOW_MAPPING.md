@@ -37,7 +37,7 @@
 | 9. `payments` (Giao dịch & hoàn tiền) | 🟡 Chưa có BE | `Payments`, `Refunds`, `Orders`, `Feedbacks` |
 | 10. `customers` (Khách hàng & phản ánh) | 🟡 Chưa có BE | `Customers`, `CustomerAddresses`, `Orders`, `Feedbacks`, `Refunds` |
 | 11. `promotions` (Khuyến mãi & mã giảm giá) | 🟡 Chưa có BE | `Promotions`, `Categories` |
-| 12. `reports` (Dashboard, báo cáo doanh thu, giao hàng) | 🟡 Chưa có BE | `Orders`, `OrderItems`, `DeliveryAttempts`, `StaffAccounts`, `Products`, `Feedbacks`, `vw_DailySales`, `vw_ProductAvailability`, `vw_BatchStatus` |
+| 12. `reports` (Dashboard gộp doanh thu Website theo ngày, giao hàng) | ✅ `GET /api/reports/dashboard` cho KPI/vận hành; phần gộp `Doanh thu theo ngày`, `Phân tích doanh thu`, `Sản phẩm bán chạy` & `DeliveryReport` đang dùng mock | `Orders`, `OrderItems`, `DeliveryAttempts`, `StaffAccounts`, `Products`, `Feedbacks`, `vw_DailySales`, `vw_ProductAvailability`, `vw_BatchStatus` |
 | 13. `system` (Trung tâm thông báo) | 🟡 Chưa có BE | `Notifications`, `Stores` (`NotificationConfig`) |
 | 14. `Source_Storefront` (Website khách hàng) | ✅ **Đã nối `FE → BE → DB` cho `Checkout` & `OrderSuccess`** (`6` endpoints `/api/storefront/*`); các màn khác đang dùng `localStorage` | `Products`, `ProductOptions`, `ComboComponents`, `PriceLists`, `PriceListItems`, `StorageTypes`, `Customers`, `CustomerAddresses`, `OtpCodes`, `Promotions`, `Orders`, `OrderItems`, `Payments`, `DeliveryZones`, `Stores`, `vw_ProductAvailability`, `vw_DealOffers`, `vw_SlotLoad` |
 
@@ -446,15 +446,17 @@
 
 ### 3.11. Module `reports`
 
-#### Màn hình 31–33: Dashboard (`/app`), Báo cáo doanh thu (`/app/reports/sales`), Báo cáo giao hàng (`/app/reports/delivery`)
-- **Files:** `Dashboard.jsx`, `SalesReport.jsx`, `DeliveryReport.jsx`, `ReportFilters.jsx`
+#### Màn hình 31–32: Dashboard (`/app`, đã gộp phần Doanh thu & xóa `/app/reports/sales`), Báo cáo giao hàng (`/app/reports/delivery`)
+- **Files:** `Dashboard.jsx`, `DeliveryReport.jsx`, `ReportFilters.jsx`, `mocks.js` (đã xóa `SalesReport.jsx`)
 - **Bảng / View DB liên quan:** `Orders`, `OrderItems`, `DeliveryAttempts`, `StaffAccounts`, `Products`, `Feedbacks`, `vw_DailySales`, `vw_ProductAvailability`, `vw_BatchStatus`
 
 | Button / Hành động | Trạng thái | Luồng Frontend | Backend API | Database | Chạy đến đâu trong code hiện tại |
 |---|---|---|---|---|---|
-| Tải dữ liệu tổng quan & biểu đồ | 🟡 MOCK + CÓ DB | `Dashboard.jsx`, `SalesReport.jsx`, `DeliveryReport.jsx` | Chưa có (`GET /api/reports/...`) | `vw_DailySales`, `vw_ProductAvailability`, `vw_BatchStatus`, `Orders`, `DeliveryAttempts`, `Feedbacks` | Đọc dữ liệu tĩnh `reports/mocks.js` (riêng `Dashboard` đọc thêm widget cận hạn từ `stockStore`) |
+| Tải dữ liệu tổng quan Dashboard (`/app`) | 🟢 LIVE BE + DB | `Dashboard.jsx` (`load` / `useEffect`) → `api.get('/reports/dashboard')` | `GET /api/reports/dashboard` (`reports.service.js`) | `Orders`, `OrderItems`, `StockBatches`, `StockMovements`, `DeliveryAttempts`, `Products`, `StorageTypes`, `Customers` | Lấy số liệu hôm nay thật từ SQL Server (lọc hiển thị doanh thu Website, bỏ Lãi gộp ước tính, Cơ cấu kênh bán, Doanh thu theo giờ) |
+| **Doanh thu theo ngày**, **Giá trị đơn TB**, **Phân tích doanh thu** (chỉ giữ Website + Nhân viên), **Sản phẩm bán chạy** & `DeliveryReport` | 🟡 MOCK + CÓ DB | `Dashboard.jsx`, `DeliveryReport.jsx`, `ReportFilterBar` → `reports/mocks.js` (`dailySales`, `salesByStaff`, `bestSellers`, `deliveryDaily`) | Chưa tách API riêng cho khoảng ngày gộp trên Dashboard / Delivery | `vw_DailySales`, `Orders`, `OrderItems`, `DeliveryAttempts` | Đọc dữ liệu mock đã lọc đồng nhất kênh Website trong `reports/mocks.js` |
+| **Khuyến mãi** (trong card **Doanh thu theo ngày**) | ⚪ FE ONLY | `Dashboard.jsx` (`onClick={() => navigate('/app/promotions')}`) | — | — | Điều hướng router nội bộ sang `/app/promotions` |
 | **Xuất báo cáo** → Modal **Xuất file** | ⚪ FE ONLY | `ReportFilters.jsx` L78–154 | — | — | Chạy `setTimeout` 700ms giả lập & hiện `toast` |
-| **Mở ứng dụng giao hàng**, **Báo cáo doanh thu**, các link widget | ⚪ FE ONLY | `Dashboard.jsx` L319, L322, L286 | — | — | Điều hướng router nội bộ |
+| **Làm mới**, **Mở ứng dụng giao hàng**, các link widget | ⚪ FE ONLY | `Dashboard.jsx` | — | — | Gọi lại `GET /api/reports/dashboard` hoặc điều hướng router nội bộ |
 
 ---
 

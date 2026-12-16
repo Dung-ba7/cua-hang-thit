@@ -1,23 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { Link, useNavigate } from 'react-router-dom'
-import { Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   AlertTriangle, ArrowRight, Banknote, Boxes, CalendarX2, CircleDollarSign, ClipboardList, Inbox, MessageSquareWarning, Package, PackageMinus,
-  PackageX, Receipt, RefreshCw, Scissors, ShoppingBag, Tag, TrendingUp, Truck,
+  PackageX, Percent, Receipt, RefreshCw, Scissors, ShoppingBag, Tag, Truck,
 } from 'lucide-react'
-import { Alert, Badge, Button, Can, Card, CardHeader, Money, PageHeader, ProductThumb, StatCard, StatusBadge, Table, Weight } from '@/components/ui'
+import { Alert, Avatar, Badge, Button, Can, Card, CardHeader, Money, PageHeader, ProductThumb, Select, StatCard, StatusBadge, Table, Tabs, Weight } from '@/components/ui'
 import { api } from '@/lib/api'
+import { ROLES } from '@/lib/permissions'
 import { useSession } from '@/lib/session'
 import { money, number, time } from '@/lib/format'
 import { CHANNELS, DELIVERY_STATUS, ORDER_STATUS, PAYMENT_STATUS } from '@/mocks/data'
 import { C, ChartTooltip, LegendRow, ShareBar, axis, grid, vndShort, xAxis, yLabel } from '../components/charts'
-import { UNIT_LABEL } from '../mocks'
+import { ExportButton, ReportFilterBar, useReportFilters } from '../components/ReportFilters'
+import { UNIT_LABEL, bestSellers, dailySales, salesByStaff } from '../mocks'
 
 const ALERT_ICON = { 'Hàng hết hạn': CalendarX2, 'Hàng cận hạn': Tag, 'Hết hàng': PackageX, 'Sắp hết hàng': PackageMinus, 'COD chưa nộp': Banknote, 'Giao thất bại': Truck, 'Đơn mới': Inbox }
 const TONE_RING = { danger: 'bg-danger-soft text-danger', warning: 'bg-warning-soft text-warning', info: 'bg-info-soft text-info' }
 const EXPIRY_LINK = '/app/inventory?tab=expiry'
 const WEEKDAYS = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
+const CHANNEL_SERIES = [{ key: 'web', name: CHANNELS.web, color: C.primary }]
 
 function formatDateHeading(isoDate) {
   if (!isoDate) return ''
@@ -26,62 +29,29 @@ function formatDateHeading(isoDate) {
   return `${WEEKDAYS[dt.getDay()]}, ${d}/${m}/${y}`
 }
 
-function RevenueByHour({ data, updatedAt }) {
+function BreakdownTable({ rows, total, nameHeader, extra = [] }) {
+  const max = Math.max(0, ...rows.map((r) => r.revenue))
   return (
-    <Card className="lg:col-span-2">
-      <CardHeader
-        title="Doanh thu theo giờ"
-        subtitle={`Hôm nay đến ${updatedAt || 'hiện tại'} · so với trung bình 7 ngày cùng giờ`}
-        actions={<LegendRow items={[{ label: CHANNELS.web, color: C.primary }, { label: CHANNELS.social, color: C.info }, { label: CHANNELS.phone, color: C.cold }, { label: 'TB 7 ngày', color: C.neutral, line: true }]} />}
-      />
-      <div className="h-64">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 4, right: 4, left: 4, bottom: 0 }} barCategoryGap="28%">
-            <CartesianGrid {...grid} />
-            <XAxis dataKey="hour" {...xAxis} />
-            <YAxis {...axis} width={56} tickFormatter={vndShort} label={yLabel('Doanh thu (₫)')} />
-            <Tooltip content={<ChartTooltip labelPrefix="Khung " />} cursor={{ fill: '#F5F5F4' }} />
-            <Bar dataKey="web" name={CHANNELS.web} stackId="a" fill={C.primary} />
-            <Bar dataKey="social" name={CHANNELS.social} stackId="a" fill={C.info} />
-            <Bar dataKey="phone" name={CHANNELS.phone} stackId="a" fill={C.cold} radius={[3, 3, 0, 0]} />
-            <Line dataKey="avg" name="TB 7 ngày" stroke={C.neutral} strokeDasharray="4 4" strokeWidth={1.5} dot={false} />
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-    </Card>
-  )
-}
-
-function ChannelSplit({ data }) {
-  const total = data.reduce((s, d) => s + d.value, 0)
-  return (
-    <Card>
-      <CardHeader title="Cơ cấu kênh bán" subtitle="Doanh thu hôm nay" />
-      <div className="relative h-40">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie data={total > 0 ? data : [{ key: 'empty', name: 'Chưa có', value: 1, color: '#E7E5E4' }]} dataKey="value" nameKey="name" innerRadius={52} outerRadius={72} paddingAngle={2} stroke="none">
-              {(total > 0 ? data : [{ key: 'empty', color: '#E7E5E4' }]).map((d) => <Cell key={d.key} fill={d.color} />)}
-            </Pie>
-            {total > 0 && <Tooltip content={<ChartTooltip />} />}
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-[11px] text-ink-muted">Tổng</span>
-          <span className="num text-base font-bold">{vndShort(total)}</span>
-        </div>
-      </div>
-      <ul className="mt-3 space-y-2">
-        {data.map((d) => (
-          <li key={d.key} className="flex items-center gap-2 text-sm">
-            <span className="size-2.5 rounded-sm" style={{ background: d.color }} />
-            <span className="flex-1 text-ink-muted">{d.name}</span>
-            <Money value={d.value} className="text-xs" />
-            <span className="num text-xs w-12 text-right font-medium">{number(total > 0 ? (d.value / total) * 100 : 0, 1)}%</span>
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <Table
+      dense
+      rows={rows}
+      columns={[
+        { key: 'name', header: nameHeader, render: (r) => r.nameNode ?? r.name },
+        ...extra,
+        { key: 'revenue', header: 'Doanh thu', align: 'right', render: (r) => <Money value={r.revenue} strong /> },
+        {
+          key: 'share',
+          header: 'Tỷ trọng',
+          width: 220,
+          render: (r) => (
+            <div className="flex items-center gap-2">
+              <ShareBar value={r.revenue} max={max} color={r.color ?? C.primary} className="flex-1" />
+              <span className="num text-xs w-12 text-right">{number(total ? (r.revenue / total) * 100 : 0, 1)}%</span>
+            </div>
+          ),
+        },
+      ]}
+    />
   )
 }
 
@@ -189,7 +159,7 @@ function TopProducts({ items }) {
   const max = items[0]?.revenue || 1
   return (
     <Card>
-      <CardHeader title="Bán chạy hôm nay" subtitle="Theo doanh thu" actions={<Link to="/app/reports/sales" className="text-xs text-info">Chi tiết</Link>} />
+      <CardHeader title="Bán chạy hôm nay" subtitle="Theo doanh thu · kênh Website" />
       {items.length === 0 ? (
         <div className="py-6 text-center text-sm text-ink-muted">Chưa có sản phẩm bán ra hôm nay.</div>
       ) : (
@@ -264,12 +234,67 @@ function OperationalKpis({ kpis }) {
 }
 
 export default function Dashboard() {
-  const { role, can, user, store } = useSession()
+  const { role, user, store } = useSession()
   const navigate = useNavigate()
   const operationalOnly = role === 'staff' || role === 'shipper'
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const f = useReportFilters('7d')
+  const [dim, setDim] = useState('channel')
+  const [sortBy, setSortBy] = useState('revenue')
+
+  const series = useMemo(() => dailySales(f.days, f.range.to), [f.days, f.range.to])
+  const periodTotals = useMemo(
+    () => series.reduce((a, d) => ({ web: a.web + d.web, total: a.total + d.total, orders: a.orders + d.orders }), { web: 0, total: 0, orders: 0 }),
+    [series],
+  )
+  const periodAov = periodTotals.orders ? Math.round(periodTotals.total / periodTotals.orders) : 0
+  const sellers = useMemo(() => {
+    const list = bestSellers(periodTotals.total / 8e7)
+    return [...list].sort((a, b) => (sortBy === 'margin' ? b.margin - a.margin : b.revenue - a.revenue))
+  }, [periodTotals.total, sortBy])
+  const sellersTotal = sellers.reduce((s, x) => s + x.revenue, 0)
+
+  const dimTables = {
+    channel: (
+      <BreakdownTable
+        nameHeader="Kênh bán"
+        total={periodTotals.total}
+        rows={CHANNEL_SERIES.map((c) => ({
+          id: c.key,
+          name: c.name,
+          nameNode: (
+            <span className="inline-flex items-center gap-2">
+              <span className="size-2.5 rounded-sm" style={{ background: c.color }} />
+              {c.name}
+            </span>
+          ),
+          revenue: periodTotals[c.key],
+          color: c.color,
+        }))}
+      />
+    ),
+    staff: (
+      <BreakdownTable
+        nameHeader="Nhân viên"
+        total={periodTotals.total}
+        rows={salesByStaff(periodTotals.total).map((s) => ({
+          ...s,
+          nameNode: (
+            <span className="flex items-center gap-2">
+              <Avatar name={s.name} size="sm" />
+              <span>
+                <span className="block">{s.name}</span>
+                <span className="block text-xs text-ink-subtle">{ROLES[s.role].label}</span>
+              </span>
+            </span>
+          ),
+        }))}
+        extra={[{ key: 'bills', header: 'Đơn xử lý', align: 'right', render: (r) => <span className="num">{number(Math.round(r.bills * (f.days / 7)))}</span> }]}
+      />
+    ),
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -307,6 +332,7 @@ export default function Dashboard() {
 
   const firstName = user.name.split(' ').slice(-1)[0]
   const k = data?.kpis
+  const webRevenueToday = data?.channelSplit?.find((c) => c.key === 'web')?.value ?? k?.revenue ?? 0
 
   return (
     <>
@@ -324,7 +350,16 @@ export default function Dashboard() {
               <Button icon={Truck} onClick={() => navigate('/shipper')}>Mở ứng dụng giao hàng</Button>
             )}
             {!operationalOnly && (
-              <Button icon={TrendingUp} onClick={() => navigate('/app/reports/sales')}>Báo cáo doanh thu</Button>
+              <ExportButton
+                report="Dashboard doanh thu"
+                rangeLabel={f.label}
+                sections={[
+                  { id: 'trend', label: 'Doanh thu theo ngày' },
+                  { id: 'breakdown', label: 'Phân tích doanh thu (Website / Nhân viên)' },
+                  { id: 'best', label: 'Sản phẩm bán chạy' },
+                  { id: 'margin', label: 'Biên lãi gộp theo sản phẩm', perm: 'cost.view' },
+                ]}
+              />
             )}
           </>
         }
@@ -341,31 +376,92 @@ export default function Dashboard() {
           {operationalOnly ? (
             <OperationalKpis kpis={data.operationalKpis} />
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
-              <StatCard label="Doanh thu hôm nay" value={vndShort(k.revenue) + ' ₫'} delta={k.revenueDelta} hint="so với cùng thứ tuần trước" icon={CircleDollarSign} tone="primary" />
-              <StatCard label="Số đơn" value={k.orders} delta={k.ordersDelta} hint="Website + Zalo / Facebook + điện thoại" icon={ShoppingBag} tone="info" />
-              <StatCard label="Giá trị đơn TB" value={money(k.aov)} delta={k.aovDelta} icon={Receipt} />
-              <StatCard
-                label="Lãi gộp ước tính"
-                value={<Can perm="cost.view" mode="mask">{vndShort(k.grossProfit)} ₫</Can>}
-                hint={can('cost.view') ? `Biên ${number(k.grossMargin, 1)}%` : 'Cần quyền xem giá vốn'}
-                icon={TrendingUp}
-                tone="fresh"
-              />
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              <StatCard label="Doanh thu hôm nay" value={vndShort(webRevenueToday) + ' ₫'} delta={k.revenueDelta} hint="Kênh Website · so với cùng thứ tuần trước" icon={CircleDollarSign} tone="primary" />
+              <StatCard label="Số đơn" value={k.orders} delta={k.ordersDelta} hint="Kênh Website" icon={ShoppingBag} tone="info" />
+              <StatCard label="Giá trị đơn TB" value={money(k.aov)} delta={k.aovDelta} hint="Kênh Website" icon={Receipt} />
               <StatCard label="Giao thành công" value={`${number(k.deliveredRate, 1)}%`} delta={k.deliveredDelta} hint={`${k.delivered} đơn đã giao hôm nay`} icon={Truck} tone="cold" />
             </div>
           )}
 
           {!operationalOnly && (
-            <div className="grid lg:grid-cols-3 gap-6 mb-6">
-              <RevenueByHour data={data.revenueByHour} updatedAt={data.updatedAt} />
-              <ChannelSplit data={data.channelSplit} />
-            </div>
+            <>
+              <ReportFilterBar f={f} />
+
+              <div className="grid lg:grid-cols-3 gap-6 mb-6">
+                <Card className="lg:col-span-2">
+                  <CardHeader
+                    title="Doanh thu theo ngày"
+                    subtitle={`Kênh Website · ${f.label} · Tổng ${vndShort(periodTotals.total)} ₫ (${number(periodTotals.orders)} đơn)`}
+                    actions={
+                      <div className="flex flex-wrap items-center gap-3">
+                        <LegendRow items={CHANNEL_SERIES.map((c) => ({ label: c.name, color: c.color }))} />
+                        <Button size="sm" variant="secondary" icon={Percent} onClick={() => navigate('/app/promotions')}>
+                          Khuyến mãi
+                        </Button>
+                      </div>
+                    }
+                  />
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={series} margin={{ top: 4, right: 4, left: 4, bottom: 0 }} barCategoryGap={series.length > 20 ? '15%' : '30%'}>
+                        <CartesianGrid {...grid} />
+                        <XAxis dataKey="day" {...xAxis} interval="preserveStartEnd" minTickGap={12} />
+                        <YAxis {...axis} width={56} tickFormatter={vndShort} label={yLabel('Doanh thu (₫)')} />
+                        <Tooltip content={<ChartTooltip />} cursor={{ fill: '#F5F5F4' }} />
+                        <Bar dataKey="web" name={CHANNELS.web} fill={C.primary} radius={[3, 3, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </Card>
+
+                <Card>
+                  <CardHeader title="Giá trị đơn trung bình" subtitle="Theo ngày · Kênh Website" />
+                  <div className="num text-3xl font-bold">{money(periodAov)}</div>
+                  <p className="text-xs text-ink-muted mt-1">
+                    Cao nhất {money(Math.max(...series.map((d) => d.aov)))} · thấp nhất {money(Math.min(...series.map((d) => d.aov)))}
+                  </p>
+                  <div className="h-44 mt-4">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={series} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="aovFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={C.info} stopOpacity={0.18} />
+                            <stop offset="100%" stopColor={C.info} stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid {...grid} />
+                        <XAxis dataKey="day" {...xAxis} interval="preserveStartEnd" minTickGap={16} />
+                        <YAxis {...axis} width={44} tickFormatter={vndShort} domain={['dataMin - 20000', 'dataMax + 20000']} />
+                        <Tooltip content={<ChartTooltip />} />
+                        <Area dataKey="aov" name="Giá trị đơn TB" stroke={C.info} strokeWidth={2} fill="url(#aovFill)" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </Card>
+              </div>
+
+              <Card padded={false} className="mb-6">
+                <div className="px-5 pt-4">
+                  <CardHeader title="Phân tích doanh thu" subtitle="Chỉ tính kênh Website · chọn chiều phân tích" className="mb-2" />
+                </div>
+                <Tabs
+                  className="px-5"
+                  value={dim}
+                  onChange={setDim}
+                  tabs={[
+                    { id: 'channel', label: 'Kênh bán' },
+                    { id: 'staff', label: 'Nhân viên' },
+                  ]}
+                />
+                <div className="border-t border-line -mt-px">{dimTables[dim]}</div>
+              </Card>
+            </>
           )}
 
           <Pipeline items={data.pipeline} />
 
-          <div className="grid lg:grid-cols-3 gap-6">
+          <div className="grid lg:grid-cols-3 gap-6 mb-6">
             <RecentOrders rows={data.recentOrders} />
             <div className="space-y-6">
               <AlertsPanel items={data.alerts} />
@@ -391,6 +487,51 @@ export default function Dashboard() {
               )}
             </div>
           </div>
+
+          {!operationalOnly && (
+            <Card padded={false}>
+              <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+                <div>
+                  <h3 className="text-base font-semibold">Sản phẩm bán chạy</h3>
+                  <p className="text-xs text-ink-muted">Top 10 trong kỳ · Kênh Website</p>
+                </div>
+                <Select
+                  size="sm"
+                  className="w-44"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  options={[
+                    { value: 'revenue', label: 'Theo doanh thu' },
+                    { value: 'margin', label: 'Theo biên lãi gộp' },
+                  ]}
+                />
+              </div>
+              <Table
+                dense
+                rows={sellers}
+                columns={[
+                  { key: 'rank', header: '#', width: 36, render: (r) => <span className="num text-ink-subtle">{sellers.indexOf(r) + 1}</span> },
+                  {
+                    key: 'name',
+                    header: 'Sản phẩm',
+                    render: (r) => (
+                      <span className="flex items-center gap-2">
+                        <ProductThumb product={r.product} size="sm" />
+                        <span>
+                          <span className="block">{r.product.name}</span>
+                          <span className="block text-xs text-ink-subtle num">{r.product.sku}</span>
+                        </span>
+                      </span>
+                    ),
+                  },
+                  { key: 'sold', header: 'Đã bán', align: 'right', render: (r) => (r.units ? <span className="num">{number(r.sold)} {UNIT_LABEL[r.product.unit] ?? ''}</span> : <Weight grams={r.sold} />) },
+                  { key: 'revenue', header: 'Doanh thu', align: 'right', render: (r) => <Money value={r.revenue} strong /> },
+                  { key: 'share', header: 'Tỷ trọng', align: 'right', render: (r) => <span className="num text-xs">{number(sellersTotal ? (r.revenue / sellersTotal) * 100 : 0, 1)}%</span> },
+                  { key: 'margin', header: 'Biên LN gộp', align: 'right', render: (r) => <Can perm="cost.view" mode="mask"><Badge tone={r.margin >= 30 ? 'fresh' : 'neutral'} dot={false}>{number(r.margin, 1)}%</Badge></Can> },
+                ]}
+              />
+            </Card>
+          )}
         </>
       )}
     </>
