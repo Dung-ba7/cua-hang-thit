@@ -2,43 +2,88 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
-import { CheckCircle2, Clock, HandCoins, Info } from 'lucide-react'
-import { Badge, Button, EmptyState, Money, useToast } from '@/components/ui'
+import { CheckCircle2, Clock, HandCoins, Info, RefreshCw } from 'lucide-react'
+import { Alert, Badge, Button, EmptyState, Money, useToast } from '@/components/ui'
 import { dateTime, time } from '@/lib/format'
-import { useOrders } from '@/modules/orders/store'
+import { reloadOrders, useOrders, useOrdersMeta } from '@/modules/orders/store'
 import { useSession } from '@/lib/session'
 import { codAmount, orderCustomer } from '@/modules/orders/mocks'
 import { codSummary, handoverExpected, handoverReceived } from '../utils'
-import { submitCodApi, useDelivery } from '../store'
+import { reloadDelivery, submitCodApi, useDelivery } from '../store'
 import { BottomSheet, MobileTopBar, StickyCta } from '../components/MobileBits'
 
 export default function ShipperCodPage() {
   const orders = useOrders()
-  const { handovers } = useDelivery()
-  const { user: me } = useSession()
+  const ordersMeta = useOrdersMeta()
+  const { handovers, profile, loading: deliveryLoading, error: deliveryError } = useDelivery()
+  const { user } = useSession()
+  const me = profile ?? user
   const toast = useToast()
   const cod = codSummary(me.id, orders, handovers)
   const pendingIds = new Set(handovers.filter((h) => h.status === 'pending').map((h) => h.id))
+  const hasPendingHandover = handovers.some((h) => Number(h.shipperId) === Number(me.id) && h.status === 'pending')
   const notSubmitted = cod.unsubmittedOrders.filter((o) => !pendingIds.has(o.handoverId))
   const [sheet, setSheet] = useState(false)
   const [sel, setSel] = useState(null)
   const [created, setCreated] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const selected = sel ?? notSubmitted.map((o) => o.id)
   const selTotal = notSubmitted.filter((o) => selected.includes(o.id)).reduce((s, o) => s + codAmount(o), 0)
   const myHandovers = handovers.filter((h) => Number(h.shipperId) === Number(me.id))
   const showH = created ? handovers.find((h) => h.id === created) : null
+  const loadError = ordersMeta.error || deliveryError
+  const busy = refreshing || ordersMeta.loading || deliveryLoading
+
+  const refreshAll = async () => {
+    setRefreshing(true)
+    try {
+      await Promise.all([reloadOrders(), reloadDelivery()])
+    } catch (err) {
+      toast(err.message || 'Không tải được dữ liệu COD', 'danger')
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const createHandover = async () => {
+    setSubmitting(true)
     try {
       const result = await submitCodApi(selected)
-      setCreated(result.id); setSel(null); toast(`Đã tạo mã bàn giao ${result.code ?? result.id}`)
-    } catch (err) { toast(err.message, 'danger') }
+      setCreated(result.id)
+      setSel(null)
+      toast(`Đã tạo mã bàn giao ${result.code ?? result.id}`)
+    } catch (err) {
+      toast(err.message, 'danger')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
     <>
-      <MobileTopBar title="Ví COD" subtitle={me.name} />
+      <MobileTopBar
+        title="Ví COD"
+        subtitle={me.name}
+        right={
+          <button
+            type="button"
+            onClick={refreshAll}
+            disabled={busy}
+            aria-label="Làm mới ví COD"
+            className="size-10 inline-flex items-center justify-center rounded-md text-ink-muted hover:bg-canvas disabled:opacity-50"
+          >
+            <RefreshCw className={clsx('size-4', busy && 'animate-spin')} />
+          </button>
+        }
+      />
       <div className="p-4 space-y-3">
+        {loadError && (
+          <Alert tone="danger" title="Không tải được dữ liệu COD" action={<Button size="sm" variant="secondary" onClick={refreshAll}>Thử lại</Button>}>
+            {loadError}
+          </Alert>
+        )}
+
         <div className="rounded-xl bg-ink text-white p-4">
           <p className="text-xs text-white/60">COD đang giữ</p>
           <p className="num text-4xl font-bold mt-1">{cod.held.toLocaleString('vi-VN')} ₫</p>
@@ -53,7 +98,7 @@ export default function ShipperCodPage() {
             </div>
             <div>
               <p className="text-white/60">Đã nộp</p>
-              <Money value={cod.submitted} className="font-semibold text-[#6CE9A6]" />
+              <Money value={cod.submittedAll ?? cod.submitted} className="font-semibold text-[#6CE9A6]" />
             </div>
           </div>
           {cod.pendingHandover > 0 && (
@@ -100,15 +145,17 @@ export default function ShipperCodPage() {
               {myHandovers.map((h) => {
                 const exp = handoverExpected(h, orders)
                 const rec = h.status === 'confirmed' ? handoverReceived(h, orders) : null
+                const label = h.code ?? h.id
                 return (
                   <li key={h.id}>
                     <button className="w-full text-left px-4 py-3 flex items-center gap-3" onClick={() => h.status === 'pending' && setCreated(h.id)}>
                       <span className={clsx('size-9 rounded-full inline-flex items-center justify-center shrink-0', h.status === 'pending' ? 'bg-info-soft text-info' : 'bg-fresh-soft text-fresh')}>{h.status === 'pending' ? <Clock className="size-4" /> : <CheckCircle2 className="size-4" />}</span>
                       <div className="flex-1 min-w-0">
-                        <p className="num text-sm font-semibold">{h.id}</p>
+                        <p className="num text-sm font-semibold">{label}</p>
                         <p className="text-xs text-ink-muted">
-                          {h.orderIds.length} đơn · {h.status === 'pending' ? `tạo ${time(h.createdAt)} — chạm để xem mã QR` : `cửa hàng nhận ${dateTime(h.confirmedAt)}`}
+                          {(h.orderIds ?? []).length} đơn · {h.status === 'pending' ? `tạo ${time(h.createdAt)} — chạm để xem mã QR` : `${h.receiverName ? `${h.receiverName} nhận` : 'cửa hàng nhận'} ${dateTime(h.confirmedAt)}`}
                         </p>
+                        {h.diffReason && <p className="text-[11px] text-danger">{h.diffReason}</p>}
                         {h.note && <p className="text-[11px] text-danger">{h.note}</p>}
                       </div>
                       <div className="text-right">
@@ -129,8 +176,8 @@ export default function ShipperCodPage() {
       </div>
 
       <StickyCta>
-        <Button size="touch" block icon={HandCoins} onClick={() => setSheet(true)} disabled={notSubmitted.length === 0}>
-          Nộp COD về cửa hàng
+        <Button size="touch" block icon={HandCoins} onClick={() => setSheet(true)} disabled={notSubmitted.length === 0 || hasPendingHandover}>
+          {hasPendingHandover ? 'Đang chờ cửa hàng xác nhận biên bản COD' : 'Nộp COD về cửa hàng'}
         </Button>
       </StickyCta>
 
@@ -139,12 +186,12 @@ export default function ShipperCodPage() {
         onClose={() => setSheet(false)}
         title="Nộp COD về cửa hàng"
         footer={
-          <Button size="touch" block onClick={createHandover} disabled={!selected.length}>
+          <Button size="touch" block onClick={createHandover} disabled={!selected.length || submitting} loading={submitting}>
             Tạo mã bàn giao · <Money value={selTotal} />
           </Button>
         }
       >
-        <p className="text-sm text-ink-muted mb-3">Chọn các đơn nộp lần này. Hệ thống tạo mã bàn giao + QR để nhân viên cửa hàng quét và đếm tiền.</p>
+        <p className="text-sm text-ink-muted mb-3">Hệ thống gom toàn bộ các đơn COD đã thu chưa nộp để tạo biên bản + QR cho nhân viên cửa hàng đếm tiền và xác nhận.</p>
         <ul className="rounded-lg border border-line divide-y divide-line">
           {notSubmitted.map((o) => (
             <li key={o.id}>
@@ -168,7 +215,7 @@ export default function ShipperCodPage() {
           setCreated(null)
           setSheet(false)
         }}
-        title={`Mã bàn giao ${showH?.id ?? ''}`}
+        title={`Mã bàn giao ${showH?.code ?? showH?.id ?? ''}`}
         footer={
           <Button
             size="touch"
@@ -186,11 +233,11 @@ export default function ShipperCodPage() {
         {showH && (
           <div className="flex flex-col items-center text-center">
             <div className="p-3 rounded-xl border border-line bg-white">
-              <QRCodeSVG value={`FRESHMEAT|${showH.id}|${me.id}|${handoverExpected(showH, orders)}`} size={200} level="M" />
+              <QRCodeSVG value={`FRESHMEAT|${showH.code ?? showH.id}|${me.id}|${handoverExpected(showH, orders)}`} size={200} level="M" />
             </div>
-            <p className="num text-2xl font-bold mt-3 tracking-wider">{showH.id}</p>
+            <p className="num text-2xl font-bold mt-3 tracking-wider">{showH.code ?? showH.id}</p>
             <Money value={handoverExpected(showH, orders)} className="text-xl font-semibold mt-1" />
-            <p className="text-xs text-ink-muted mt-1">{showH.orderIds.length} đơn · tạo lúc {time(showH.createdAt)}</p>
+            <p className="text-xs text-ink-muted mt-1">{(showH.orderIds ?? []).length} đơn · tạo lúc {time(showH.createdAt)}</p>
             <Badge tone={showH.status === 'pending' ? 'info' : 'fresh'} className="mt-3">
               {showH.status === 'pending' ? 'Chờ cửa hàng xác nhận' : 'Cửa hàng đã nhận'}
             </Badge>

@@ -313,6 +313,7 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
       'o.CustomerId',
       'c.FullName as CustomerFullName',
       'c.CustomerGroup',
+      'c.Note as CustomerAccountNote',
       'o.ReceiverName',
       'o.ReceiverPhone',
       'o.Fulfillment',
@@ -372,6 +373,7 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
         'p.ProductName',
         'p.ProductType',
         'p.Unit',
+        'p.ImageUrl',
         'oi.OptionId',
         'po.Grams',
         'po.OptionLabel',
@@ -419,6 +421,24 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
       ),
   ])
 
+  const comboIds = [...new Set(itemRows.filter((i) => i.ProductType === 'combo').map((i) => i.ProductId))]
+  const comboRows = comboIds.length
+    ? await knex('ComboComponents as cc')
+        .join('Products as cp', 'cp.ProductId', 'cc.ComponentId')
+        .whereIn('cc.ComboId', comboIds)
+        .select('cc.ComboId', 'cc.ComponentId', 'cp.Sku', 'cp.ProductName', 'cc.Grams', 'cc.Qty')
+    : []
+  const comboPartsByComboId = new Map()
+  for (const cc of comboRows) {
+    if (!comboPartsByComboId.has(cc.ComboId)) comboPartsByComboId.set(cc.ComboId, [])
+    comboPartsByComboId.get(cc.ComboId).push({
+      productId: FE_PID_BY_SKU[cc.Sku] ?? String(cc.ComponentId),
+      name: cc.ProductName,
+      grams: cc.Grams ?? null,
+      qty: cc.Qty ?? null,
+    })
+  }
+
   const attemptsByOrder = new Map()
   for (const a of attemptRows) {
     if (!attemptsByOrder.has(a.OrderId)) attemptsByOrder.set(a.OrderId, [])
@@ -460,8 +480,12 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
       dbProductId: i.ProductId,
       sku: i.Sku,
       productName: i.ProductName,
+      productType: i.ProductType,
+      unit: i.Unit,
+      imageUrl: i.ImageUrl ?? null,
       // Tương thích Source_FE ('p01'..'p19') và Storefront ('1'..'19' hoặc 'p01')
       productId: FE_PID_BY_SKU[i.Sku] ?? String(i.ProductId),
+      components: comboPartsByComboId.get(i.ProductId) ?? undefined,
       optionId: i.Grams != null ? String(i.Grams) : (i.OptionId != null ? String(i.OptionId) : undefined),
       dbOptionId: i.OptionId ?? null,
       optionLabel: i.OptionLabel ?? null,
@@ -494,6 +518,36 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
     if (o.ReadyAt) {
       history.push({ at: toIsoLocal(o.ReadyAt), title: 'Soạn xong & sẵn sàng', description: o.PackingNote || undefined, by: 'Cửa hàng', tone: 'fresh' })
     }
+    const attempts = attemptsByOrder.get(o.OrderId) ?? []
+    const latestAttempt = attempts.at(-1) ?? null
+    if (includeShipper) {
+      for (const a of attempts) {
+        history.push({
+          at: a.assignedAt,
+          title: `Phân công giao hàng (lần ${a.attemptNo})`,
+          description: `Shipper: ${a.shipperName}`,
+          by: 'Chủ tiệm',
+          tone: 'info',
+        })
+        if (a.startedAt) {
+          history.push({
+            at: a.startedAt,
+            title: 'Shipper nhận hàng & bắt đầu giao',
+            by: a.shipperName,
+            tone: 'info',
+          })
+        }
+        if (a.result === 'failed' || a.result === 'refused') {
+          history.push({
+            at: a.finishedAt ?? a.assignedAt,
+            title: a.result === 'refused' ? 'Khách từ chối nhận' : 'Giao thất bại',
+            description: a.failReason || undefined,
+            by: a.shipperName,
+            tone: 'danger',
+          })
+        }
+      }
+    }
     if (o.CompletedAt) {
       history.push({ at: toIsoLocal(o.CompletedAt), title: o.Fulfillment === 'pickup' ? 'Khách đã nhận hàng' : 'Giao thành công', by: (includeShipper && o.ShipperName) || 'Cửa hàng', tone: 'fresh' })
     }
@@ -501,8 +555,6 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
       history.push({ at: toIsoLocal(o.CancelledAt), title: 'Đã hủy đơn', description: o.CancelReason || undefined, by: o.CancelledBy || 'Hệ thống', tone: 'danger' })
     }
 
-    const attempts = attemptsByOrder.get(o.OrderId) ?? []
-    const latestAttempt = attempts.at(-1) ?? null
     return {
       orderId: o.OrderId,
       id: o.OrderCode,
@@ -536,6 +588,8 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
       refunded: Number(o.RefundedAmount),
       promo: o.CouponCode ?? o.PromoCode ?? null,
       note: o.CustomerNote ?? null,
+      customerNote: o.CustomerNote ?? null,
+      customerAccountNote: o.CustomerAccountNote ?? null,
       packingNote: o.PackingNote ?? null,
       packNote: o.PackingNote ?? null,
       cancelReason: o.CancelReason ?? null,
@@ -546,8 +600,15 @@ async function loadOrdersWhere(modifyQuery, { includeShipper = true } = {}) {
   })
 }
 
-export async function listAllOrders({ includeShipper = true } = {}) {
-  return loadOrdersWhere((q) => q.limit(100), { includeShipper })
+export async function listAllOrders({ includeShipper = true, shipperId = null, fulfillment = null } = {}) {
+  return loadOrdersWhere(
+    (q) => {
+      if (shipperId != null) q.where('o.ShipperId', shipperId)
+      if (fulfillment) q.where('o.Fulfillment', fulfillment)
+      q.limit(200)
+    },
+    { includeShipper },
+  )
 }
 
 export async function getOrderDetailByCode(code, { verifyPhone, includeShipper = true } = {}) {

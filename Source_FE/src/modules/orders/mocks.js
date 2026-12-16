@@ -24,8 +24,13 @@ export const PAY_METHODS = {
 
 export const FULFILLMENT = { delivery: 'Giao hàng', pickup: 'Nhận tại tiệm' }
 
-// Khách vãng lai (đơn website chưa đăng nhập tài khoản)
-export const orderCustomer = (o) => customerOf(o.customerId) ?? o.guest ?? { name: 'Khách lẻ', phone: '—' }
+// Khách hàng từ DB (o.customer / o.guest) hoặc dữ liệu mẫu
+export const orderCustomer = (o) => {
+  const dbCust = o?.customer?.name ? o.customer : null
+  const base = dbCust ?? customerOf(o?.customerId) ?? o?.guest ?? { name: 'Khách lẻ', phone: '—' }
+  const note = o?.note ?? o?.customerNote ?? o?.customerAccountNote ?? base.note ?? null
+  return { ...base, note }
+}
 
 /** Các dòng còn hiệu lực (bỏ dòng đã gỡ `removed`) */
 export const activeLines = (o) => o.lines.filter((l) => !l.removed)
@@ -104,8 +109,14 @@ const lineWeight = (line) =>
 export const totalWeight = (o) => activeLines(o).reduce((s, l) => s + lineWeight(l), 0)
 /** Số tiền khách đã thanh toán trước */
 export const paidAmount = (o) => o.paid ?? 0
-/** Số COD shipper phải thu */
-export const codAmount = (o) => (o.payMethod === 'cod' ? Math.max(0, orderTotal(o) - paidAmount(o)) : 0)
+/** Số COD shipper phải thu / đã thu tiền mặt khi giao */
+export const codAmount = (o) => {
+  if (o?.delivery === 'delivered') {
+    if (typeof o.codCollectedAmount === 'number') return o.codCollected ? o.codCollectedAmount : 0
+    return o.payMethod === 'cod' && o.codCollected ? Math.max(0, orderTotal(o) - paidAmount(o)) : 0
+  }
+  return o?.payMethod === 'cod' ? Math.max(0, orderTotal(o) - paidAmount(o)) : 0
+}
 
 // ===== Dữ liệu đơn mở rộng =====
 const T = (hm) => `2026-12-03T${hm}:00`

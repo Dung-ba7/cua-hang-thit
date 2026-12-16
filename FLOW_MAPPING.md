@@ -33,7 +33,7 @@
 | 5. `inventory` (Tồn kho FEFO, lô hàng, yêu cầu kho Maker–Checker, kiểu bảo quản) | ✅ **Đã có BE & nối FE** (`10` endpoints `/api/inventory/*` + `/api/storage-types`) | `StockBatches`, `StockMovements`, `StockRequests`, `StockRequestItems`, `StorageTypes`, `Products`, `Notifications` |
 | 6. `catalog` (Sản phẩm, danh mục, bảng giá) | 🟡 Chưa có BE | `Categories`, `Products`, `ProductOptions`, `ComboComponents`, `PriceLists`, `PriceListItems` |
 | 7. `orders` (Đơn hàng, soạn hàng) | 🟡 Chưa có BE | `Orders`, `OrderItems`, `StockBatches`, `StockMovements`, `Promotions`, `Notifications`, `Payments`, `Refunds` |
-| 8. `delivery` (Điều phối, COD, App Shipper) | 🟡 Chưa có BE | `Orders`, `DeliveryAttempts`, `CodHandovers`, `StaffAccounts`, `Payments`, `Notifications`, `Refunds` |
+| 8. `delivery` (Điều phối, COD, App Shipper) | ✅ **Đã nối `FE ↔ BE ↔ DB`** (`/api/delivery/*` + `/api/notifications/*`) | `Orders`, `OrderItems`, `DeliveryAttempts`, `CodHandovers`, `StaffAccounts`, `Stores`, `DeliveryZones`, `Payments`, `Notifications`, `Refunds` |
 | 9. `payments` (Giao dịch & hoàn tiền) | 🟡 Chưa có BE | `Payments`, `Refunds`, `Orders`, `Feedbacks` |
 | 10. `customers` (Khách hàng & phản ánh) | 🟡 Chưa có BE | `Customers`, `CustomerAddresses`, `Orders`, `Feedbacks`, `Refunds` |
 | 11. `promotions` (Khuyến mãi & mã giảm giá) | 🟡 Chưa có BE | `Promotions`, `Categories` |
@@ -317,38 +317,36 @@
 
 #### Màn hình 16: Điều phối giao hàng (`/app/dispatch`)
 - **File:** `Source_FE/src/modules/delivery/pages/DispatchPage.jsx`
-- **Bảng / SP DB liên quan:** `Orders`, `DeliveryAttempts`, `StaffAccounts`, `Notifications`, `dbo.sp_Delivery_Assign`
+- **Bảng / SP DB liên quan:** `Orders`, `DeliveryAttempts`, `StaffAccounts`, `Notifications`, `dbo.sp_Delivery_Assign`, `dbo.sp_Delivery_Unassign`
 
 | Button / Hành động | Trạng thái | Luồng Frontend | Backend API | Database | Chạy đến đâu trong code hiện tại |
 |---|---|---|---|---|---|
-| **Gán** (từng đơn) / **Gán N đơn đã chọn vào đây** | 🟡 MOCK + CÓ DB | `DispatchPage.jsx` L237, L283 → `assign()` (L44) → `updateOrder()` | Chưa có (`POST /api/delivery/assign`) | `dbo.sp_Delivery_Assign` → `Orders`, `DeliveryAttempts`, `Notifications` | Chỉ sửa `ordersStore` in-memory |
-| **Ghép tuyến** → `RouteModal` **Gán tuyến** | 🟡 MOCK + CÓ DB | `DispatchPage.jsx` L71 → `RouteModal` (L323) → L374 `onAssign` → `assign()` | Chưa có (`POST /api/delivery/assign-batch`) | `dbo.sp_Delivery_Assign` (lặp cho danh sách đơn) | Chỉ sửa `ordersStore` in-memory *(nút `Tự động` đang disabled)* |
-| **Bỏ phân công** | 🟡 MOCK + CÓ DB | `DispatchPage.jsx` L309 → `onUnassign()` → `updateOrder()` | Chưa có | `Orders`, `DeliveryAttempts` | Chỉ sửa `ordersStore` in-memory |
+| **Gán** (từng đơn) / **Gán N đơn đã chọn vào đây** | ✅ FULL | `DispatchPage.jsx` → `assign()` → `assignOrdersApi()` → `refreshOrders()` | `POST /api/delivery/assign` (`delivery.routes.js` → `delivery.service.js`) | `dbo.sp_Delivery_Assign` → `Orders`, `DeliveryAttempts`, `Notifications` | Chạy thật end-to-end FE -> BE -> DB; `orders.service.js` map lịch sử phân công có guard theo role |
+| **Ghép tuyến** → `RouteModal` **Gán tuyến** | ✅ FULL | `DispatchPage.jsx` → `RouteModal` → `onAssign()` → `assignOrdersApi()` | `POST /api/delivery/assign` (nhận `orderCodes[]` theo tuyến) | `dbo.sp_Delivery_Assign` (lặp cho danh sách đơn) | Chạy thật end-to-end FE -> BE -> DB *(nút `Tự động` đang disabled trên UI)* |
+| **Bỏ phân công** | ✅ FULL | `DispatchPage.jsx` → `onUnassign()` → `unassignOrderApi()` | `POST /api/delivery/orders/:code/unassign` (`delivery.routes.js` → `delivery.service.js`) | `dbo.sp_Delivery_Unassign` → `Orders` (`ShipperId=NULL`, `Status='ready'`), `DeliveryAttempts` | Chạy thật end-to-end FE -> BE -> DB |
+| **Danh sách shipper & đơn giao** | ✅ FULL | `DispatchPage.jsx` mount → `fetchShippersApi()` + `refreshDeliveryOrders()` | `GET /api/delivery/shippers`, `GET /api/delivery/orders` | `StaffAccounts` (`Role='shipper'`), `Orders` (`Fulfillment='delivery'`), `DeliveryAttempts` | Chạy thật end-to-end FE -> BE -> DB |
 
 #### Màn hình 17: Tiền COD (`/app/cod`)
-- **File:** `Source_FE/src/modules/delivery/pages/CodPage.jsx`, `mocks.js`
+- **File:** `Source_FE/src/modules/delivery/pages/CodPage.jsx`
 - **Bảng / View / SP DB liên quan:** `CodHandovers`, `Orders`, `DeliveryAttempts`, `Payments`, `vw_ShipperCodPending`, `dbo.sp_Cod_Confirm`
 
 | Button / Hành động | Trạng thái | Luồng Frontend | Backend API | Database | Chạy đến đâu trong code hiện tại |
 |---|---|---|---|---|---|
-| **Xác nhận nhận tiền** / **Nhận** → `ReceiveModal` **Xác nhận đã nhận tiền** | 🟡 MOCK + CÓ DB | `CodPage.jsx` L68, L128 → `ReceiveModal` (L173) → `confirm()` (L188) → `addHandover`/`updateHandover` + `ordersStore.set` | Chưa có (`POST /api/cod/handovers/:id/confirm`) | `dbo.sp_Cod_Confirm` → `CodHandovers` (`Status='confirmed'`, `ReceivedAmount`, `DiffReason`), `Orders`, `Payments` (`'cod_deposit'`) | Chỉ sửa `handoversStore` & `ordersStore` in-memory |
+| **Tải danh sách phiên nộp COD** | ✅ FULL | `CodPage.jsx` mount → `fetchHandoversApi()` + `fetchShippersApi()` | `GET /api/delivery/cod/handovers`, `GET /api/delivery/shippers` | `CodHandovers`, `StaffAccounts`, `vw_ShipperCodPending` | Chạy thật end-to-end FE -> BE -> DB |
+| **Xác nhận nhận tiền** / **Nhận** → `ReceiveModal` **Xác nhận đã nhận tiền** | ✅ FULL | `CodPage.jsx` → `ReceiveModal` → `confirm()` → `confirmHandoverApi()` | `POST /api/delivery/cod/handovers/:id/confirm` (`delivery.routes.js` → `delivery.service.js`) | `dbo.sp_Cod_Confirm` → `CodHandovers` (`Status='confirmed'`, `ReceivedAmount`, `DiffReason`), `Orders`, `Payments` (`'cod_deposit'`) | Chạy thật end-to-end FE -> BE -> DB |
 
-#### Màn hình 18–22: App Shipper (`/shipper`, `/shipper/orders/:id`, `/shipper/map`, `/shipper/cod`, `/shipper/account`)
-- **Files:** `ShipperHomePage.jsx`, `ShipperOrderPage.jsx`, `ShipperMapPage.jsx`, `ShipperCodPage.jsx`, `ShipperAccountPage.jsx`
-- **Bảng / View / SP DB liên quan:** `Orders`, `DeliveryAttempts`, `CodHandovers`, `StaffAccounts`, `Payments`, `Notifications`, `Refunds`, `vw_ShipperCodPending`, `dbo.sp_Delivery_Pickup`, `dbo.sp_Delivery_Start`, `dbo.sp_Delivery_Complete`, `dbo.sp_Delivery_Fail`, `dbo.sp_Cod_Submit`, `dbo.sp_Shipper_SetDuty`
+#### Màn hình 18–21: App Shipper (`/shipper`, `/shipper/orders/:id`, `/shipper/cod`, `/shipper/account`)
+- **Files:** `ShipperHomePage.jsx`, `ShipperOrderPage.jsx`, `ShipperCodPage.jsx`, `ShipperAccountPage.jsx`, `delivery/store.js`, `delivery/utils.js`
+- **Bảng / View / SP DB liên quan:** `Orders`, `OrderItems`, `Products`, `ProductOptions`, `ComboComponents`, `DeliveryZones`, `Customers`, `DeliveryAttempts`, `CodHandovers`, `StaffAccounts`, `Stores`, `Payments`, `Notifications`, `Refunds`, `vw_ShipperCodPending`, `dbo.sp_Delivery_Start`, `dbo.sp_Delivery_Complete`, `dbo.sp_Delivery_Fail`, `dbo.sp_Cod_Submit`, `dbo.sp_Shipper_SetDuty`
 
 | Màn / Button | Trạng thái | Luồng Frontend | Backend API | Database | Chạy đến đâu trong code hiện tại |
 |---|---|---|---|---|---|
-| `ShipperHomePage` — Tabs & click đơn | ⚪ FE ONLY | `ShipperHomePage.jsx` L71, L107 | Chưa có (`GET /api/shipper/orders`) | `Orders`, `DeliveryAttempts` | Lọc từ `ordersStore` & mở `/shipper/orders/:id` *(chuông L37 chưa có handler)* |
-| `ShipperOrderPage` — **Đã nhận hàng** | 🟡 MOCK + CÓ DB | `ShipperOrderPage.jsx` L147 → `picked()` (L43) → `updateOrder()` | Chưa có (`POST /api/shipper/orders/:id/pickup`) | `dbo.sp_Delivery_Pickup` → `DeliveryAttempts.PickedAt`, `Orders` | Chỉ sửa `ordersStore` in-memory |
-| `ShipperOrderPage` — **Bắt đầu giao** | 🟡 MOCK + CÓ DB | `ShipperOrderPage.jsx` L154 → `start()` (L44) → `updateOrder()` | Chưa có (`POST /api/shipper/orders/:id/start`) | `dbo.sp_Delivery_Start` → `DeliveryAttempts.StartedAt`, `Orders.Status = 'delivering'` | Chỉ sửa `ordersStore` in-memory |
-| `ShipperOrderPage` — **Giao thành công** → `SuccessSheet` **Hoàn tất giao hàng** | 🟡 MOCK + CÓ DB | `ShipperOrderPage.jsx` L164 → `SuccessSheet` (L185) → `submit()` (L191) → `updateOrder()` | Chưa có (`POST /api/shipper/orders/:id/complete` + upload ảnh) | `dbo.sp_Delivery_Complete` → `DeliveryAttempts`, `Orders` (`'completed'`), `Payments` (nếu thu COD) | Chỉ sửa `ordersStore` in-memory (ảnh giả lập `PhotoProof`) |
-| `ShipperOrderPage` — **Không giao được** → `FailSheet` **Xác nhận** | 🟡 MOCK + CÓ DB | `ShipperOrderPage.jsx` L161 → `FailSheet` (L246) → `submit()` (L253) → `updateOrder()` | Chưa có (`POST /api/shipper/orders/:id/fail`) | `dbo.sp_Delivery_Fail` → `DeliveryAttempts`, `Orders`, `Notifications`, `sp__AutoRefund` (nếu `refused` & đã trả tiền) | Chỉ sửa `ordersStore` in-memory |
-| `ShipperOrderPage` / `ShipperMapPage` — **Chỉ đường** / **Chỉ đường cả tuyến** | ⚪ FE ONLY | `ShipperOrderPage.jsx` L87, `ShipperMapPage.jsx` L38 | — | — | Chỉ hiện `toast` *(nút `Tối ưu tuyến` disabled)* |
-| `ShipperCodPage` — **Nộp COD về cửa hàng** → `BottomSheet` **Tạo mã bàn giao** | 🟡 MOCK + CÓ DB | `ShipperCodPage.jsx` L132 → L142 `createHandover()` (L29) → `addHandover` + `ordersStore.set` | Chưa có (`POST /api/shipper/cod/submit`) | `dbo.sp_Cod_Submit` → `CodHandovers`, `Orders.CodHandoverId` | Chỉ sửa `handoversStore` & `ordersStore` in-memory |
-| `ShipperAccountPage` — Switch **Sẵn sàng nhận đơn mới** | 🟡 MOCK + CÓ DB | `ShipperAccountPage.jsx` L63 | Chưa có (`PATCH /api/shipper/duty`) | `dbo.sp_Shipper_SetDuty` → `StaffAccounts.IsOnDuty` | Chỉ đổi `useState` + `toast` |
-| `ShipperAccountPage` — **Đổi mật khẩu / mã PIN** | ⚪ FE ONLY *(lưu ý)* | `ShipperAccountPage.jsx` L80–90 | — | — | Hiện chỉ `toast(label)`, **chưa điều hướng sang `/change-password`** |
-| `ShipperAccountPage` — **Đăng xuất** → `ConfirmDialog` | 🟡 MOCK + CÓ DB | `ShipperAccountPage.jsx` L93 → L108 `signOut()` | Không gọi BE | — | `session.logout()` xóa `fm.token` & `fm.profile`, về `/login` |
+| `ShipperHomePage` — Tải danh sách đơn, hồ sơ shipper, cửa hàng, thông báo & nút **Làm mới** | ✅ FULL | `ShipperHomePage.jsx` → `useOrders()`, `useDelivery()`, `reloadOrders()`, `reloadDelivery()` | `GET /api/delivery/orders`, `GET /api/delivery/me`, `GET /api/delivery/cod/handovers` | `Orders`, `DeliveryAttempts`, `StaffAccounts`, `Stores`, `CodHandovers`, `Notifications`, `DeliveryZones`, `Customers` | Hiển thị dữ liệu thật từ SQL Server (`Orders`, `Vehicle`, `IsOnDuty`, `LastLoginAt`, `Store`, `COD`, thông báo) |
+| `ShipperOrderPage` — Tải chi tiết đơn & **Nhận hàng & bắt đầu đi giao** | ✅ FULL | `ShipperOrderPage.jsx` → `useOrder(id)` (`fetchOrderDetailApi`) / `startDeliveryApi()` | `GET /api/delivery/orders/:code`, `POST /api/delivery/orders/:code/start` | `dbo.sp_Delivery_Start` → `DeliveryAttempts.PickedAt/StartedAt`, `Orders`, `OrderItems`, `Products`, `ComboComponents`, `DeliveryZones`, `Customers` | Cập nhật thật vào SQL Server & đồng bộ lại `ordersStore` |
+| `ShipperOrderPage` — **Giao thành công** → `SuccessSheet` **Hoàn tất giao hàng** | ✅ FULL | `ShipperOrderPage.jsx` → `SuccessSheet` → `completeDeliveryApi()` | `POST /api/delivery/orders/:code/complete` | `dbo.sp_Delivery_Complete` → `DeliveryAttempts`, `Orders` (`completed`/`delivered`), `Payments`, `Notifications` | Cập nhật thật vào SQL Server *(ảnh bằng chứng `PhotoProof` đang dùng đường dẫn placeholder `/uploads/proof/...`)* |
+| `ShipperOrderPage` — **Không giao được** → `FailSheet` **Xác nhận** | ✅ FULL | `ShipperOrderPage.jsx` → `FailSheet` → `failDeliveryApi()` | `POST /api/delivery/orders/:code/fail` | `dbo.sp_Delivery_Fail` → `DeliveryAttempts`, `Orders`, `Notifications`, `sp__AutoRefund` (khi `refused`) | Cập nhật thật vào SQL Server |
+| `ShipperCodPage` — Ví COD, lịch sử bàn giao & **Nộp COD về cửa hàng** | ✅ FULL | `ShipperCodPage.jsx` → `codSummary()` + `submitCodApi()` | `GET /api/delivery/cod/handovers`, `POST /api/delivery/cod/submit` | `dbo.sp_Cod_Submit` → `CodHandovers`, `Orders.CodHandoverId`, `DeliveryAttempts.CodAmount` | Tạo biên bản bàn giao + QR thật từ SQL Server |
+| `ShipperAccountPage` — Hồ sơ, thông số giao hàng, **Thông báo từ cửa hàng**, Switch **Sẵn sàng nhận đơn**, **Đổi mật khẩu** | ✅ FULL | `ShipperAccountPage.jsx` → `useDelivery()`, `setDutyApi()`, `markDeliveryNotificationReadApi()`, `<Link to="/change-password">` | `GET /api/delivery/me`, `PATCH /api/delivery/duty`, `PATCH /api/notifications/...`, `POST /api/auth/change-password` | `StaffAccounts`, `Stores`, `DeliveryAttempts`, `vw_ShipperCodPending`, `Notifications` | Tải thống kê giao hàng, xe, ca mở cửa, SĐT cửa hàng, thông báo & cập nhật `IsOnDuty` trực tiếp trong SQL Server |
 
 ---
 
