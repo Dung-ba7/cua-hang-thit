@@ -551,43 +551,12 @@ CREATE TABLE dbo.Payments (
 CREATE UNIQUE INDEX UX_Payments_GatewayRef ON dbo.Payments(GatewayRef) WHERE GatewayRef IS NOT NULL;
 CREATE INDEX IX_Payments_Order ON dbo.Payments(OrderId) WHERE OrderId IS NOT NULL;
 
--- PHẢN ÁNH của khách (BR-95 → BR-99). Khách vãng lai: CustomerId NULL + ContactPhone.
-CREATE TABLE dbo.Feedbacks (
-    FeedbackId    INT IDENTITY(1,1) CONSTRAINT PK_Feedbacks PRIMARY KEY,
-    FeedbackCode  AS ('PA' + RIGHT('0000' + CAST(FeedbackId AS VARCHAR(10)), 4)) PERSISTED CONSTRAINT UQ_Feedbacks_Code UNIQUE,
-    CustomerId    INT            NULL CONSTRAINT FK_Feedbacks_Customer REFERENCES dbo.Customers(CustomerId),
-    ContactPhone  VARCHAR(11)    NOT NULL,
-    OrderId       INT            NULL CONSTRAINT FK_Feedbacks_Order REFERENCES dbo.Orders(OrderId),
-    ProductId     INT            NULL CONSTRAINT FK_Feedbacks_Product REFERENCES dbo.Products(ProductId),
-    FeedbackType  VARCHAR(10)    NOT NULL,
-    Channel       VARCHAR(10)    NOT NULL,
-    Priority      VARCHAR(10)    NOT NULL CONSTRAINT DF_Feedbacks_Prio DEFAULT ('normal'),
-    Status        VARCHAR(12)    NOT NULL CONSTRAINT DF_Feedbacks_Status DEFAULT ('new'),
-    Title         NVARCHAR(150)  NOT NULL,
-    Content       NVARCHAR(1000) NOT NULL,
-    AssigneeId    INT            NULL CONSTRAINT FK_Feedbacks_Assignee REFERENCES dbo.StaffAccounts(StaffId),
-    ReceivedAt    DATETIME2(0)   NOT NULL CONSTRAINT DF_Feedbacks_Received DEFAULT (SYSDATETIME()),
-    DueAt         AS (DATEADD(HOUR, CASE WHEN FeedbackType IN ('quality', 'missing') THEN 2 ELSE 4 END, ReceivedAt)) PERSISTED,  -- SLA BR-96
-    Resolution    NVARCHAR(60)   NULL,
-    ResolutionNote NVARCHAR(300) NULL,
-    ResolvedAt    DATETIME2(0)   NULL,
-    CONSTRAINT CK_Feedbacks_Type    CHECK (FeedbackType IN ('quality', 'weight', 'missing', 'late')),
-    CONSTRAINT CK_Feedbacks_Channel CHECK (Channel IN ('web', 'phone', 'zalo', 'facebook')),
-    CONSTRAINT CK_Feedbacks_Prio    CHECK (Priority IN ('low', 'normal', 'high')),
-    CONSTRAINT CK_Feedbacks_Status  CHECK (Status IN ('new', 'processing', 'waiting', 'resolved', 'closed')),
-    CONSTRAINT CK_Feedbacks_Resolve CHECK ((Status IN ('resolved', 'closed') AND Resolution IS NOT NULL AND ResolvedAt IS NOT NULL)
-                                        OR (Status NOT IN ('resolved', 'closed') AND ResolvedAt IS NULL)),
-    CONSTRAINT CK_Feedbacks_Assign  CHECK (Status = 'new' OR AssigneeId IS NOT NULL OR Status IN ('resolved', 'closed'))
-);
-CREATE INDEX IX_Feedbacks_Open ON dbo.Feedbacks(Status, DueAt);
-
--- YÊU CẦU HOÀN TIỀN: gắn đơn + giao dịch gốc, có thể phát sinh từ phản ánh; Chủ tiệm duyệt (BR-88, BR-89).
+-- YÊU CẦU HOÀN TIỀN: gắn đơn + giao dịch gốc; Chủ tiệm duyệt (BR-88, BR-89).
 CREATE TABLE dbo.Refunds (
     RefundId      INT IDENTITY(1,1) CONSTRAINT PK_Refunds PRIMARY KEY,
     RefundCode    AS ('HT' + RIGHT('0000' + CAST(RefundId AS VARCHAR(10)), 4)) PERSISTED CONSTRAINT UQ_Refunds_Code UNIQUE,
     OrderId       INT            NOT NULL CONSTRAINT FK_Refunds_Order REFERENCES dbo.Orders(OrderId),
     PaymentId     INT            NOT NULL CONSTRAINT FK_Refunds_Payment REFERENCES dbo.Payments(PaymentId),
-    FeedbackId    INT            NULL CONSTRAINT FK_Refunds_Feedback REFERENCES dbo.Feedbacks(FeedbackId),
     RefundType    VARCHAR(10)    NOT NULL,
     Amount        DECIMAL(12,0)  NOT NULL,
     Method        VARCHAR(10)    NOT NULL,
@@ -622,7 +591,7 @@ INSERT @d VALUES
  ('StockMovements', N'Biến động kho, gồm phần lấy FEFO của dòng đơn'), ('Customers', N'Khách hàng'), ('CustomerAddresses', N'Sổ địa chỉ giao hàng'),
  ('Promotions', N'Khuyến mãi / mã giảm giá'), ('Orders', N'Đơn hàng (3 trạng thái: đơn, thanh toán, giao)'), ('OrderItems', N'Dòng đơn'),
  ('Payments', N'Giao dịch thanh toán & nộp COD'), ('Refunds', N'Yêu cầu hoàn tiền'), ('DeliveryAttempts', N'Lần giao hàng'),
- ('CodHandovers', N'Biên bản nộp COD'), ('Feedbacks', N'Phản ánh của khách');
+ ('CodHandovers', N'Biên bản nộp COD');
 DECLARE @t SYSNAME, @v NVARCHAR(200);
 DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT t, d FROM @d;
 OPEN c; FETCH NEXT FROM c INTO @t, @v;
@@ -1885,7 +1854,7 @@ GO
 -- UC57 / UC64 Tạo yêu cầu hoàn tiền (chỉ Chủ tiệm): không vượt số còn được hoàn của giao dịch gốc.
 CREATE OR ALTER PROCEDURE dbo.sp_Refund_Create
     @OrderId INT, @Amount DECIMAL(12,0), @Reason NVARCHAR(60), @ActorId INT, @Note NVARCHAR(300) = NULL,
-    @PaymentId INT = NULL, @Method VARCHAR(10) = NULL, @FeedbackId INT = NULL, @RefundId INT = NULL OUTPUT
+    @PaymentId INT = NULL, @Method VARCHAR(10) = NULL, @RefundId INT = NULL OUTPUT
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
@@ -1907,10 +1876,8 @@ BEGIN
     END
     IF LTRIM(RTRIM(ISNULL(@Reason, ''))) = '' THROW 51513, N'Vui lòng chọn lý do hoàn tiền.', 1;
     IF @Reason = N'Khác' AND LTRIM(RTRIM(ISNULL(@Note, ''))) = '' THROW 51514, N'Lý do "Khác" cần ghi rõ nội dung.', 1;
-    IF @FeedbackId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Feedbacks WHERE FeedbackId = @FeedbackId AND OrderId = @OrderId)
-        THROW 51515, N'Phản ánh không thuộc đơn hàng này.', 1;
-    INSERT dbo.Refunds (OrderId, PaymentId, FeedbackId, RefundType, Amount, Method, Reason, Note, RequestedBy)
-    VALUES (@OrderId, @PaymentId, @FeedbackId, CASE WHEN @Amount = @payAmount THEN 'full' ELSE 'partial' END, @Amount,
+    INSERT dbo.Refunds (OrderId, PaymentId, RefundType, Amount, Method, Reason, Note, RequestedBy)
+    VALUES (@OrderId, @PaymentId, CASE WHEN @Amount = @payAmount THEN 'full' ELSE 'partial' END, @Amount,
             ISNULL(@Method, @payMethod), @Reason, @Note, @ActorId);
     SET @RefundId = SCOPE_IDENTITY();
 END
@@ -2087,7 +2054,7 @@ GO
 INSERT dbo.Roles (RoleCode, RoleName, Permissions) VALUES
  ('admin',   N'Quản trị hệ thống', 'store.config,storage.config,category.config,staff.manage,notification.config'),
  ('owner',   N'Chủ tiệm',          'order.*,price.*,stock.*,cost.view,dispatch,cod.confirm,payment.*,refund.*,promotion.*,report.*,config.view'),
- ('staff',   N'Nhân viên',         'order.create,order.confirm,order.fulfill,stock.receive,stock.view,customer.*,feedback.*'),
+ ('staff',   N'Nhân viên',         'order.create,order.confirm,order.fulfill,stock.receive,stock.view,customer.*'),
  ('shipper', N'Shipper',           'delivery.own,cod.submit');
 
 INSERT dbo.Stores (StoreCode, StoreName, Address, Phone, OpenTime, CloseTime, SameDayCutoff, MinLeadMinutes, MaxAdvanceDays,
@@ -2477,21 +2444,8 @@ EXEC dbo.sp_Order_Place @Channel = 'web', @ReceiverName = N'Lê Quốc Bảo', @
      @AddressText = N'Thôn 2, Bình Yên, Thạch Thất', @ZoneId = @z1, @DistanceKm = 1.8, @SlotDate = @tmr, @SlotStart = '18:00', @SlotEnd = '19:00',
      @PaymentMethod = 'cod', @CustomerNote = N'[DEMO-NEW-04]', @Quiet = 1, @Items = @i14, @OrderId = @o OUTPUT;
 
-/* ---------- Phản ánh ---------- */
-INSERT dbo.Feedbacks (CustomerId, ContactPhone, OrderId, ProductId, FeedbackType, Channel, Priority, Status, Title, Content, AssigneeId,
-                      ReceivedAt, Resolution, ResolutionNote, ResolvedAt)
-SELECT 1, '0912345678', @order2, p.ProductId, 'weight', 'zalo', 'normal', 'processing', N'Thăn bò thiếu cân',
-       N'Gói thăn bò 500 g cân lại chỉ khoảng 450 g.', @hoa, DATEADD(MINUTE, -50, SYSDATETIME()), NULL, NULL, NULL
-FROM dbo.Products p WHERE p.Sku = 'BO-THAN';
-INSERT dbo.Feedbacks (CustomerId, ContactPhone, FeedbackType, Channel, Priority, Status, Title, Content, ReceivedAt, Resolution, ResolutionNote, ResolvedAt, AssigneeId)
-VALUES (2, '0987654321', 'late', 'phone', 'low', 'resolved', N'Giao trễ khung giờ', N'Hẹn 10h nhưng 10h40 mới nhận.',
-        DATEADD(DAY, -2, SYSDATETIME()), N'Xin lỗi & tặng mã', N'Gửi mã FREESHIPHL cho đơn sau', DATEADD(DAY, -2, DATEADD(HOUR, 1, SYSDATETIME())), @lan),
-       (NULL, '0907123456', 'quality', 'web', 'high', 'new', N'Hỏi về nguồn gốc thịt heo', N'Thịt heo có giấy kiểm dịch không?',
-        DATEADD(MINUTE, -20, SYSDATETIME()), NULL, NULL, NULL, NULL);
-
--- hoàn một phần cho phản ánh thiếu cân của đơn 2 (chờ Chủ tiệm duyệt)
-DECLARE @fb INT = (SELECT TOP (1) FeedbackId FROM dbo.Feedbacks WHERE OrderId = @order2);
-EXEC dbo.sp_Refund_Create @order2, 42000, N'Thiếu cân', @owner, @Note = N'Hoàn phần thiếu 50 g', @FeedbackId = @fb;
+-- hoàn một phần cho đơn 2 (chờ Chủ tiệm duyệt)
+EXEC dbo.sp_Refund_Create @order2, 42000, N'Thiếu cân', @owner, @Note = N'Hoàn phần thiếu 50 g';
 GO
 
 PRINT N'03_seed.sql: đã nạp dữ liệu mẫu.';

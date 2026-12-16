@@ -1,11 +1,13 @@
 # Bản đồ Luồng Xử Lý & Mapping Database — FreshMeat
 
+> **Cập nhật schema 2026-12-16:** `Feedbacks` và `Refunds.FeedbackId` đã bị loại bỏ. Các đoạn mapping phản ánh bên dưới là ghi chép lịch sử của giao diện mock, không còn mô tả database hiện tại. `OtpCodes` và `Notifications` vẫn được giữ.
+
 > **Tài liệu sống (Living Document):** File này ghi nhận toàn bộ mapping **Màn hình → Button/Hành động → Frontend → Backend (`Source_BE`) → Database (`FreshMeat_full.sql`)** và luồng **PayOS / VietQR**. Mỗi khi tạo hoặc sửa module Backend mới trong `Source_BE/src/modules/`, tài liệu này cần được cập nhật đồng bộ ngay.
 
 - **Cập nhật lần cuối:** 2026-12-10 (Đã nối hoàn chỉnh `FE → BE → SQL Server` cho `Checkout.jsx` & `OrderSuccess.jsx` + luồng PayOS / giả lập ghi DB)
 - **Phạm vi kiểm tra thực tế trong code:**
   - `Source_BE/`: Hiện có **12 endpoint** (`GET /api/health`, 4 endpoint trong `auth`, 6 endpoint trong `storefront` cho Checkout & OrderSuccess, và 1 endpoint Webhook PayOS trong `payments`). Đã bổ sung tích hợp PayOS REST API v2 tại `Source_BE/src/utils/payos.js` kèm chế độ `PAYOS_SIMULATE=true` ghi giao dịch giả lập vào SQL Server khi chưa cấu hình khóa PayOS thật.
-  - `Source_BE/database/FreshMeat_full.sql`: Đã hoàn chỉnh **25 bảng**, **6 view**, **4 trigger**, **30 stored procedure**.
+  - `Source_BE/database/FreshMeat_full.sql`: Schema cơ sở hiện có **24 bảng** sau khi bỏ `Feedbacks`.
   - `Source_FE/`: Đã nối API Backend cho module `auth` (`Login`, `ForgotPassword`, `ChangePassword`, `SessionProvider`). Các module khác đang chạy state/store cục bộ (mock).
   - `Source_Storefront/`: **Đã nối API Backend xuống SQL Server cho `Checkout.jsx` và `OrderSuccess.jsx`** (qua `Source_Storefront/src/lib/api.js` + proxy `/api` trong `Source_Storefront/vite.config.js`, đồng thời đồng bộ sang `ordersStore` qua `upsertServerOrder` để `TrackOrder`/`OrderDetail`/`Account` vẫn xem được đơn mới đặt). Các màn còn lại đang dùng `localStorage`.
 
@@ -67,7 +69,7 @@
   12. `POST /api/payments/payos-webhook` (`payments.routes.js` → `validate(payosWebhookSchema)` + `handlePayosWebhook`) → xác thực chữ ký HMAC-SHA256 + xử lý ping test Dashboard + gọi `dbo.sp_Payment_GatewayCallback`
 
 ### 1.2. Database (`Source_BE/database/FreshMeat_full.sql`)
-- **25 Bảng:** `Roles`, `Stores`, `DeliveryZones`, `StaffAccounts`, `OtpCodes`, `Notifications`, `Categories`, `StorageTypes`, `Products`, `ProductOptions`, `ComboComponents`, `PriceLists`, `PriceListItems`, `StockBatches`, `Customers`, `CustomerAddresses`, `Promotions`, `Orders`, `OrderItems`, `StockMovements`, `CodHandovers`, `DeliveryAttempts`, `Payments`, `Feedbacks`, `Refunds`.
+- **24 Bảng trong schema cơ sở:** `Roles`, `Stores`, `DeliveryZones`, `StaffAccounts`, `OtpCodes`, `Notifications`, `Categories`, `StorageTypes`, `Products`, `ProductOptions`, `ComboComponents`, `PriceLists`, `PriceListItems`, `StockBatches`, `Customers`, `CustomerAddresses`, `Promotions`, `Orders`, `OrderItems`, `StockMovements`, `CodHandovers`, `DeliveryAttempts`, `Payments`, `Refunds`.
 - **6 Views:** `vw_BatchStatus`, `vw_ProductAvailability`, `vw_DealOffers`, `vw_SlotLoad`, `vw_DailySales`, `vw_ShipperCodPending`.
 - **4 Triggers:** `trg_Categories_TwoLevels`, `trg_Staff_KeepAdmin`, `trg_Batches_NoCombo`, `trg_Refunds_Limit`.
 - **30 Stored Procedures:** `sp_Staff_Login`, `sp_Staff_Create`, `sp_Staff_Deactivate`, `sp_Shipper_SetDuty`, `sp_Customer_RequestOtp`, `sp_Customer_VerifyOtp`, `sp_Address_Save`, `sp_Order_Place`, `sp__AutoRefund`, `sp__CheckOrderStep`, `sp_Order_Confirm`, `sp_Order_StartPicking`, `sp_Order_MarkItemPicked`, `sp_Order_MarkReady`, `sp_Order_CompletePickup`, `sp_Order_Cancel`, `sp_Delivery_Assign`, `sp_Delivery_Pickup`, `sp_Delivery_Start`, `sp_Delivery_Complete`, `sp_Delivery_Fail`, `sp_Cod_Submit`, `sp_Cod_Confirm`, `sp_Payment_GatewayCallback`, `sp_Refund_Create`, `sp_Refund_Decide`, `sp_Stock_Receive`, `sp_Stock_Adjust`, `sp_Stock_DiscardExpired`, `sp_Job_Daily`.

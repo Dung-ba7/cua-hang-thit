@@ -157,8 +157,15 @@ export default function Inventory() {
 
   const [search, setSearch] = useState('')
   const [cat, setCat] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [reqFilter, setReqFilter] = useState('all')
   const [reqTypeFilter, setReqTypeFilter] = useState('all')
+  const [reqSearch, setReqSearch] = useState('')
+  const [reqPreset, setReqPreset] = useState('all')
+  const [reqFrom, setReqFrom] = useState('')
+  const [reqTo, setReqTo] = useState('')
+  const [reqView, setReqView] = useState('receipts') // 'receipts' | 'items'
+  const [expandedReqs, setExpandedReqs] = useState(() => new Set())
   const [expiryFilter, setExpiryFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [modal, setModal] = useState(null) // { type: 'add' | 'batches', productId }
@@ -172,7 +179,7 @@ export default function Inventory() {
         inventoryApi.summary(),
         inventoryApi.batches(),
         inventoryApi.movements({ limit: 100 }),
-        inventoryApi.requests(),
+        inventoryApi.requests({ from: reqFrom || undefined, to: reqTo || undefined }),
         storageTypesApi.list(),
       ])
       setSummaryItems(sumRes.items ?? [])
@@ -186,7 +193,7 @@ export default function Inventory() {
     } finally {
       setLoading(false)
     }
-  }, [toast])
+  }, [toast, reqFrom, reqTo])
 
   useEffect(() => {
     loadAll()
@@ -225,7 +232,8 @@ export default function Inventory() {
         const deals = pctMap ? [...pctMap.entries()].map(([pct, qty]) => ({ pct, qty })).sort((a, b) => b.pct - a.pct) : []
         return { ...p, deals, level: stockLevel(p, p.sellableQty) }
       })
-  }, [stocked, dealsByProduct, search, cat])
+      .filter((p) => !statusFilter || p.level === statusFilter)
+  }, [stocked, dealsByProduct, search, cat, statusFilter])
 
   const attention = useMemo(() => batches.filter(needsAttention), [batches])
   const expiredBatches = useMemo(() => attention.filter((b) => b.state === 'expired'), [attention])
@@ -268,16 +276,101 @@ export default function Inventory() {
   )
 
   const filteredRequests = useMemo(() => {
+    const s = reqSearch.trim().toLowerCase()
     return requests.filter((r) => {
       if (reqFilter !== 'all' && r.status !== reqFilter) return false
       if (reqTypeFilter !== 'all' && r.type !== reqTypeFilter) return false
+      if (s) {
+        const hay = [
+          r.code,
+          r.supplierName,
+          r.note,
+          r.requestedByName,
+          ...(r.items ?? []).flatMap((it) => [it.productName, it.sku, it.batchCode]),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        if (!hay.includes(s)) return false
+      }
       return true
     })
-  }, [requests, reqFilter, reqTypeFilter])
+  }, [requests, reqFilter, reqTypeFilter, reqSearch])
+
+  const flatRequestItems = useMemo(() => {
+    const s = reqSearch.trim().toLowerCase()
+    const list = []
+    for (const r of filteredRequests) {
+      for (const it of r.items ?? []) {
+        if (s) {
+          const matchReq = [r.code, r.supplierName, r.note, r.requestedByName].filter(Boolean).join(' ').toLowerCase().includes(s)
+          const matchItem = [it.productName, it.sku, it.batchCode].filter(Boolean).join(' ').toLowerCase().includes(s)
+          if (!matchReq && !matchItem) continue
+        }
+        list.push({
+          rowKey: `${r.id}-${it.id}`,
+          req: r,
+          ...it,
+          requestCode: r.code,
+          requestType: r.type,
+          requestStatus: r.status,
+          requestedAt: r.requestedAt,
+          reviewedAt: r.reviewedAt,
+          supplierName: r.supplierName,
+          requestedByName: r.requestedByName,
+        })
+      }
+    }
+    return list
+  }, [filteredRequests, reqSearch])
+
+  const flatTotals = useMemo(() => {
+    let grams = 0
+    let units = 0
+    for (const it of flatRequestItems) {
+      if (it.productType === 'cut') grams += it.qty ?? 0
+      else units += it.qty ?? 0
+    }
+    return { grams, units }
+  }, [flatRequestItems])
+
+  const applyDatePreset = (preset) => {
+    setReqPreset(preset)
+    const today = realTodayIso()
+    if (preset === 'all') {
+      setReqFrom('')
+      setReqTo('')
+    } else if (preset === 'today') {
+      setReqFrom(today)
+      setReqTo(today)
+    } else if (preset === '7d') {
+      setReqFrom(addDays(today, -6))
+      setReqTo(today)
+    } else if (preset === '30d') {
+      setReqFrom(addDays(today, -29))
+      setReqTo(today)
+    }
+  }
+
+  const toggleExpandReq = (id) => {
+    setExpandedReqs((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const clearReqFilters = () => {
+    setReqSearch('')
+    setReqFilter('all')
+    setReqTypeFilter('all')
+    applyDatePreset('all')
+  }
 
   useEffect(() => {
     setPage(1)
-  }, [tab, search, cat, expiryFilter, reqFilter, reqTypeFilter])
+  }, [tab, search, cat, statusFilter, expiryFilter, reqFilter, reqTypeFilter, reqSearch, reqFrom, reqTo, reqView])
 
   const paginate = (list) => {
     const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
@@ -294,11 +387,13 @@ export default function Inventory() {
   const pagedExpiry = paginate(filteredAttention)
   const pagedCombo = paginate(comboRows)
   const pagedRequests = paginate(filteredRequests)
+  const pagedFlatItems = paginate(flatRequestItems)
   const pagedHistory = paginate(movements)
 
   const clearFilters = () => {
     setSearch('')
     setCat('')
+    setStatusFilter('')
   }
 
   const runAction = async (fn, successMsg) => {
@@ -503,56 +598,67 @@ export default function Inventory() {
   const requestColumns = [
     {
       key: 'code',
-      header: 'Mã phiếu',
+      header: 'Mã phiếu & Thời gian',
       render: (r) => (
         <div className="space-y-1">
           <div className="flex items-center gap-1.5">
             <span className="num font-medium text-ink whitespace-nowrap">{r.code}</span>
             <StatusBadge map={REQUEST_TYPES} value={r.type} />
           </div>
-          <p className="num text-xs text-ink-subtle whitespace-nowrap">{dateTime(r.requestedAt)}</p>
+          <p className="num text-xs text-ink-subtle whitespace-nowrap">Gửi: {dateTime(r.requestedAt)}</p>
+          {r.reviewedAt && <p className="num text-xs text-ink-subtle whitespace-nowrap">Duyệt: {dateTime(r.reviewedAt)}</p>}
         </div>
       ),
     },
     {
       key: 'items',
-      header: 'Chi tiết đề xuất',
+      header: 'Chi tiết sản phẩm & HSD',
       render: (r) => {
-        const preview = (r.items ?? []).slice(0, 2)
-        const rest = (r.items?.length ?? 0) - preview.length
+        const items = r.items ?? []
+        const expanded = expandedReqs.has(r.id)
+        const visible = expanded ? items : items.slice(0, 3)
         return (
-          <div className="space-y-0.5 text-xs max-w-sm">
+          <div className="space-y-1 text-xs max-w-md">
             <p className="font-medium text-ink">
               {r.itemCount} {r.type === 'in' ? 'mặt hàng' : 'lần nhập'}
             </p>
-            {preview.map((it) => {
+            {visible.map((it) => {
               const pObj = { type: it.productType, unit: it.unit }
               return (
-                <p key={it.id} className="text-ink-muted truncate">
-                  {it.productName}
+                <p key={it.id} className="text-ink-muted">
+                  <span className="font-medium text-ink">{it.productName}</span>
                   {r.type === 'in' ? (
                     <>
-                      : <span className="num font-medium text-ink">{formatStock(pObj, it.qty)}</span>
+                      : <span className="num font-semibold text-ink">{formatStock(pObj, it.qty)}</span>
                       <span className="text-ink-subtle num"> · HSD {day(it.expiryDate)}</span>
+                      {it.batchCode && <span className="text-fresh num"> · {it.batchCode}</span>}
                     </>
                   ) : r.type === 'adjust' ? (
                     <>
                       {' '}
                       (<span className="num">{it.batchCode}</span>):{' '}
                       <span className="num">{formatStock(pObj, it.currentQtySnapshot ?? 0)}</span> →{' '}
-                      <span className="num font-medium text-ink">{formatStock(pObj, it.qty)}</span>
+                      <span className="num font-semibold text-ink">{formatStock(pObj, it.qty)}</span>
                     </>
                   ) : (
                     <>
                       {' '}
                       (<span className="num">{it.batchCode}</span>): hủy{' '}
-                      <span className="num text-danger font-medium">{formatStock(pObj, it.currentQtySnapshot ?? 0)}</span>
+                      <span className="num text-danger font-semibold">{formatStock(pObj, it.currentQtySnapshot ?? 0)}</span>
                     </>
                   )}
                 </p>
               )
             })}
-            {rest > 0 && <p className="text-ink-subtle">+{rest} dòng khác…</p>}
+            {items.length > 3 && (
+              <button
+                type="button"
+                className="text-primary font-medium hover:underline"
+                onClick={() => toggleExpandReq(r.id)}
+              >
+                {expanded ? 'Thu gọn' : `+ Xem tất cả ${items.length} món`}
+              </button>
+            )}
           </div>
         )
       },
@@ -614,6 +720,62 @@ export default function Inventory() {
         </div>
       ),
     },
+  ]
+
+  const requestItemColumns = [
+    {
+      key: 'at',
+      header: 'Thời gian',
+      render: (it) => (
+        <div className="text-xs whitespace-nowrap">
+          <p className="num text-ink">{dateTime(it.requestedAt)}</p>
+          {it.reviewedAt && <p className="num text-ink-subtle">Duyệt: {dateTime(it.reviewedAt)}</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'code',
+      header: 'Phiếu',
+      render: (it) => (
+        <button
+          type="button"
+          className="text-left group"
+          onClick={() => setModal({ type: 'reqDetail', req: it.req })}
+        >
+          <p className="num font-medium text-primary group-hover:underline whitespace-nowrap">{it.requestCode}</p>
+          <StatusBadge map={REQUEST_TYPES} value={it.requestType} />
+        </button>
+      ),
+    },
+    {
+      key: 'product',
+      header: 'Sản phẩm',
+      render: (it) => <ProductCell product={productMap.get(it.productId) ?? { name: it.productName, sku: it.sku }} sub={it.sku} />,
+    },
+    {
+      key: 'qty',
+      header: 'Số lượng',
+      align: 'right',
+      render: (it) => {
+        const pObj = { type: it.productType, unit: it.unit }
+        if (it.requestType === 'expire') {
+          return <span className="num font-semibold text-danger whitespace-nowrap">−{formatStock(pObj, it.currentQtySnapshot ?? 0)}</span>
+        }
+        return <span className="num font-semibold whitespace-nowrap">{formatStock(pObj, it.qty)}</span>
+      },
+    },
+    { key: 'expiry', header: 'HSD', render: (it) => <ExpiryCell expiry={it.expiryDate} /> },
+    {
+      key: 'batch',
+      header: 'Lô kho',
+      render: (it) => (it.batchCode ? <span className="num text-xs font-medium text-fresh">{it.batchCode}</span> : <span className="text-ink-subtle text-xs">—</span>),
+    },
+    {
+      key: 'supplier',
+      header: 'Bên cung cấp',
+      render: (it) => <span className="text-xs text-ink-muted">{it.supplierName || '—'}</span>,
+    },
+    { key: 'status', header: 'Trạng thái', render: (it) => <StatusBadge map={REQUEST_STATUS} value={it.requestStatus} /> },
   ]
 
   const historyColumns = [
@@ -707,7 +869,15 @@ export default function Inventory() {
                 placeholder="Tất cả danh mục"
                 options={stockCategories.map((c) => ({ value: c.id, label: c.name }))}
               />
-              {(search || cat) && (
+              <Select
+                size="sm"
+                className="w-44"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                placeholder="Tất cả tình trạng"
+                options={Object.entries(STOCK_LEVEL).map(([value, meta]) => ({ value, label: meta.label }))}
+              />
+              {(search || cat || statusFilter) && (
                 <Button variant="ghost" size="sm" onClick={clearFilters}>
                   Xóa lọc
                 </Button>
@@ -722,7 +892,7 @@ export default function Inventory() {
                 <EmptyState
                   icon={Boxes}
                   title="Không có sản phẩm phù hợp"
-                  description="Thử đổi danh mục hoặc từ khóa tìm kiếm."
+                  description="Thử đổi danh mục, tình trạng hoặc từ khóa tìm kiếm."
                   action={<Button variant="secondary" size="sm" onClick={clearFilters}>Xóa bộ lọc</Button>}
                 />
               }
@@ -781,53 +951,141 @@ export default function Inventory() {
           </>
         ) : tab === 'requests' ? (
           <>
-            <div className="px-4 py-3 border-b border-line flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <p className="text-xs text-ink-muted">
-                {isOwner
-                  ? 'Xem xét các phiếu yêu cầu kho (Nhập kho, Điều chỉnh, Xuất hủy) do Staff gửi lên.'
-                  : 'Các phiếu yêu cầu bạn gửi sẽ chờ Chủ tiệm duyệt trước khi cập nhật vào tồn kho.'}
-              </p>
-              <div className="flex items-center gap-2 shrink-0">
-                <Select
-                  size="sm"
-                  className="w-36"
-                  value={reqTypeFilter}
-                  onChange={(e) => setReqTypeFilter(e.target.value)}
-                  options={[
-                    { value: 'all', label: 'Tất cả loại' },
-                    { value: 'in', label: 'Nhập kho' },
-                    { value: 'adjust', label: 'Điều chỉnh' },
-                    { value: 'expire', label: 'Xuất hủy' },
-                  ]}
-                />
-                <Select
-                  size="sm"
-                  className="w-40"
-                  value={reqFilter}
-                  onChange={(e) => setReqFilter(e.target.value)}
-                  options={[
-                    { value: 'all', label: 'Tất cả trạng thái' },
-                    { value: 'pending', label: 'Chờ duyệt' },
-                    { value: 'approved', label: 'Đã duyệt' },
-                    { value: 'rejected', label: 'Từ chối' },
-                    { value: 'cancelled', label: 'Đã hủy' },
-                  ]}
-                />
+            <div className="px-4 py-3 border-b border-line flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all', label: 'Tất cả thời gian' },
+                  { id: 'today', label: 'Hôm nay' },
+                  { id: '7d', label: '7 ngày' },
+                  { id: '30d', label: '30 ngày' },
+                ].map((p) => (
+                  <Button
+                    key={p.id}
+                    size="xs"
+                    variant={reqPreset === p.id ? 'primary' : 'secondary'}
+                    onClick={() => applyDatePreset(p.id)}
+                  >
+                    {p.label}
+                  </Button>
+                ))}
+                <div className="flex items-center gap-1.5 ml-1">
+                  <Input
+                    type="date"
+                    size="sm"
+                    className="num w-36"
+                    value={reqFrom}
+                    onChange={(e) => {
+                      setReqPreset('custom')
+                      setReqFrom(e.target.value)
+                    }}
+                  />
+                  <span className="text-ink-subtle text-xs">→</span>
+                  <Input
+                    type="date"
+                    size="sm"
+                    className="num w-36"
+                    value={reqTo}
+                    onChange={(e) => {
+                      setReqPreset('custom')
+                      setReqTo(e.target.value)
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button size="xs" variant={reqView === 'receipts' ? 'dark' : 'secondary'} onClick={() => setReqView('receipts')}>
+                  Theo phiếu ({filteredRequests.length})
+                </Button>
+                <Button size="xs" variant={reqView === 'items' ? 'dark' : 'secondary'} onClick={() => setReqView('items')}>
+                  Theo mặt hàng ({flatRequestItems.length})
+                </Button>
               </div>
             </div>
-            <Table
-              columns={requestColumns}
-              rows={pagedRequests.rows}
-              rowClassName={(r) => clsx(r.status === 'pending' && 'bg-warning-soft/30')}
-              empty={
-                <EmptyState
-                  icon={ClipboardCheck}
-                  title="Chưa có phiếu nhập kho"
-                  description="Tạo phiếu nhập kho mới để gửi lên Chủ tiệm xem xét."
+            <FilterBar search={reqSearch} onSearch={setReqSearch} placeholder="Tìm mã phiếu, tên sản phẩm, SKU, NCC…">
+              <Select
+                size="sm"
+                className="w-40"
+                value={reqTypeFilter}
+                onChange={(e) => setReqTypeFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'Tất cả loại' },
+                  { value: 'in', label: 'Chỉ Phiếu nhập kho' },
+                  { value: 'adjust', label: 'Điều chỉnh' },
+                  { value: 'expire', label: 'Xuất hủy' },
+                ]}
+              />
+              <Select
+                size="sm"
+                className="w-40"
+                value={reqFilter}
+                onChange={(e) => setReqFilter(e.target.value)}
+                options={[
+                  { value: 'all', label: 'Tất cả trạng thái' },
+                  { value: 'pending', label: 'Chờ duyệt' },
+                  { value: 'approved', label: 'Đã duyệt' },
+                  { value: 'rejected', label: 'Từ chối' },
+                  { value: 'cancelled', label: 'Đã hủy' },
+                ]}
+              />
+              {(reqSearch || reqFilter !== 'all' || reqTypeFilter !== 'all' || reqFrom || reqTo) && (
+                <Button variant="ghost" size="sm" onClick={clearReqFilters}>
+                  Xóa lọc
+                </Button>
+              )}
+            </FilterBar>
+            {reqView === 'items' && flatRequestItems.length > 0 && (
+              <div className="px-4 py-2 bg-surface-muted/70 border-b border-line text-xs text-ink-muted flex flex-wrap gap-4">
+                <span>
+                  Tổng cộng trong bộ lọc: <strong className="num text-ink">{number(flatRequestItems.length)}</strong> dòng
+                </span>
+                {flatTotals.grams > 0 && (
+                  <span>
+                    Thịt cắt: <strong className="num text-ink">{number(Math.round((flatTotals.grams / 1000) * 100) / 100)} kg</strong>
+                  </span>
+                )}
+                {flatTotals.units > 0 && (
+                  <span>
+                    Đóng sẵn: <strong className="num text-ink">{number(flatTotals.units)} đơn vị</strong>
+                  </span>
+                )}
+              </div>
+            )}
+            {reqView === 'receipts' ? (
+              <>
+                <Table
+                  columns={requestColumns}
+                  rows={pagedRequests.rows}
+                  rowClassName={(r) => clsx(r.status === 'pending' && 'bg-warning-soft/30')}
+                  empty={
+                    <EmptyState
+                      icon={ClipboardCheck}
+                      title="Không có phiếu phù hợp"
+                      description="Thử đổi khoảng thời gian, loại phiếu hoặc từ khóa tìm kiếm."
+                      action={<Button variant="secondary" size="sm" onClick={clearReqFilters}>Xóa bộ lọc</Button>}
+                    />
+                  }
                 />
-              }
-            />
-            <Pagination page={pagedRequests.page} total={pagedRequests.total} onChange={setPage} />
+                <Pagination page={pagedRequests.page} total={pagedRequests.total} onChange={setPage} />
+              </>
+            ) : (
+              <>
+                <Table
+                  columns={requestItemColumns}
+                  rows={pagedFlatItems.rows}
+                  rowKey="rowKey"
+                  rowClassName={(it) => clsx(it.requestStatus === 'pending' && 'bg-warning-soft/30')}
+                  empty={
+                    <EmptyState
+                      icon={ClipboardCheck}
+                      title="Không có mặt hàng phù hợp"
+                      description="Thử đổi khoảng thời gian hoặc từ khóa tìm kiếm."
+                      action={<Button variant="secondary" size="sm" onClick={clearReqFilters}>Xóa bộ lọc</Button>}
+                    />
+                  }
+                />
+                <Pagination page={pagedFlatItems.page} total={pagedFlatItems.total} onChange={setPage} />
+              </>
+            )}
           </>
         ) : (
           <>
@@ -854,8 +1112,6 @@ export default function Inventory() {
           product={productMap.get(modal.productId)}
           batches={batches.filter((b) => b.productId === modal.productId)}
           actionProps={batchActionProps}
-          isStaff={isStaff}
-          onAdd={() => setModal({ type: 'add', productId: modal.productId })}
           onClose={() => setModal(null)}
         />
       )}
@@ -1003,7 +1259,7 @@ function QtyInput({ product, ...props }) {
   return <Input type="number" min="0" step={weighed ? '0.1' : '1'} suffix={weighed ? 'kg' : UNIT_NAMES[product?.unit]} className="num" {...props} />
 }
 
-function BatchesModal({ product, batches, actionProps, isStaff, onAdd, onClose }) {
+function BatchesModal({ product, batches, actionProps, onClose }) {
   const columns = [
     { key: 'code', header: 'Mã', render: (b) => <span className="num text-xs whitespace-nowrap">{b.code}</span> },
     { key: 'received', header: 'Ngày nhập', render: (b) => <span className="num text-xs whitespace-nowrap">{dateTime(b.receivedAt)}</span> },
@@ -1030,16 +1286,9 @@ function BatchesModal({ product, batches, actionProps, isStaff, onAdd, onClose }
       title={`Lần nhập — ${product?.name}`}
       subtitle="Lần nhập còn hàng, hạn gần nhất trước. Đơn bán trừ lần nhập có hạn gần nhất trước."
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Đóng
-          </Button>
-          {isStaff && (
-            <Button icon={PackagePlus} onClick={onAdd}>
-              Tạo phiếu nhập
-            </Button>
-          )}
-        </>
+        <Button variant="secondary" onClick={onClose}>
+          Đóng
+        </Button>
       }
     >
       <div className="border border-line rounded-lg overflow-hidden">

@@ -71,8 +71,12 @@ export async function fetchOrderByCode(code) {
   const normCode = String(code ?? '').trim().toUpperCase()
   if (!normCode) return null
   try {
-    const order = await api.get(`/storefront/orders/${encodeURIComponent(normCode)}`)
-    return upsertOrder(order)
+    const res = await api.get(`/storefront/orders/${encodeURIComponent(normCode)}`)
+    if (res?.order?.orderCode) {
+      upsertServerOrder(res.order)
+      return getOrder(normCode) ?? null
+    }
+    return upsertOrder(res)
   } catch {
     return getOrder(normCode) ?? null
   }
