@@ -40,6 +40,10 @@
   html, body, #root { height: 100%; }
   body { @apply bg-canvas text-ink font-sans text-sm antialiased; }
   :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+  /* Khi in (vd. hóa đơn): bỏ chiều cao cố định để trang in dài theo nội dung */
+  @media print {
+    html, body, #root { height: auto; }
+  }
 }
 
 @utility num {

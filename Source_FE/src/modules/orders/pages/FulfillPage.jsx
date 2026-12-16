@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Tag } from 'lucide-react'
+import { ArrowLeft, Check, FileText, Tag } from 'lucide-react'
 import { Alert, Badge, Button, Card, CardHeader, Checkbox, EmptyState, Field, Money, PageHeader, ProductThumb, Progress, Textarea, useToast } from '@/components/ui'
 import { orderTotal, productOf } from '@/mocks/data'
 import { formatStock, stockStore } from '@/modules/inventory/store'
@@ -114,9 +114,14 @@ export default function FulfillPage() {
           </span>
         }
         actions={
-          <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate(`/app/orders/${order.id}`)}>
-            Chi tiết đơn
-          </Button>
+          <>
+            <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/app/orders')}>
+              Quay lại
+            </Button>
+            <Button variant="secondary" icon={FileText} onClick={() => navigate(`/app/orders/${order.id}`)}>
+              Chi tiết đơn
+            </Button>
+          </>
         }
       />
 

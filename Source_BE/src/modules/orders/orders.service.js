@@ -640,3 +640,61 @@ export async function cancelOrderByCode(code, { actorId = null, customerPhone = 
   })
   return getOrderDetailByCode(row.OrderCode)
 }
+
+// ---------- Hóa đơn bán hàng: chỉ Staff xuất và in ----------
+export function mapInvoice(row) {
+  if (!row) return null
+  return {
+    id: Number(row.InvoiceId),
+    code: row.InvoiceCode,
+    status: row.Status,
+    printCount: Number(row.PrintCount),
+    lastPrintedAt: toIsoLocal(row.LastPrintedAt),
+    issuedAt: toIsoLocal(row.IssuedAt),
+    issuedBy: row.IssuedByName ?? null,
+    voidedAt: toIsoLocal(row.VoidedAt),
+  }
+}
+
+async function invoiceRowOf(orderId) {
+  return knex('Invoices as i')
+    .leftJoin('StaffAccounts as s', 's.StaffId', 'i.IssuedBy')
+    .where('i.OrderId', orderId)
+    .orderBy('i.InvoiceId', 'desc')
+    .first(
+      'i.InvoiceId',
+      'i.InvoiceCode',
+      'i.Status',
+      'i.PrintCount',
+      'i.LastPrintedAt',
+      'i.IssuedAt',
+      'i.VoidedAt',
+      's.FullName as IssuedByName',
+    )
+}
+
+/** Hóa đơn gần nhất của đơn, null nếu đơn chưa xuất hóa đơn. Đơn bị hủy sau khi xuất → status = 'voided'. */
+export async function getInvoiceByCode(code) {
+  const row = await resolveOrderIdByCode(code)
+  return mapInvoice(await invoiceRowOf(row.OrderId))
+}
+
+/** Xuất hóa đơn: đơn đã có hóa đơn hiệu lực thì thủ tục trả về hóa đơn đó, không cấp số mới. */
+export async function issueInvoiceByCode(code, actorId) {
+  const row = await resolveOrderIdByCode(code)
+  await callSp('sp_Invoice_Issue', {
+    input: { OrderId: [sql.Int, row.OrderId], ActorId: [sql.Int, actorId] },
+    output: { InvoiceId: sql.Int },
+  })
+  return mapInvoice(await invoiceRowOf(row.OrderId))
+}
+
+/** Ghi một lượt in của hóa đơn đang hiệu lực. */
+export async function logInvoicePrintByCode(code, actorId) {
+  const row = await resolveOrderIdByCode(code)
+  await callSp('sp_Invoice_LogPrint', {
+    input: { OrderId: [sql.Int, row.OrderId], ActorId: [sql.Int, actorId] },
+    output: { PrintCount: sql.Int },
+  })
+  return mapInvoice(await invoiceRowOf(row.OrderId))
+}

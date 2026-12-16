@@ -97,6 +97,25 @@ export async function cancelOrderApi(code, { reason, note }) {
   return upsertOne(updated)
 }
 
+// ---------- Hóa đơn bán hàng (chỉ Staff) ----------
+
+/** Hóa đơn gần nhất của đơn, null nếu chưa xuất */
+export async function fetchInvoiceApi(code) {
+  if (!code || !tokenStore.get()) return null
+  const { invoice } = await api.get(`/orders/${encodeURIComponent(code)}/invoice`)
+  return invoice
+}
+
+/** Xuất hóa đơn; đơn đã xuất thì trả về hóa đơn đó (không cấp số mới) */
+export async function issueInvoiceApi(code) {
+  return api.post(`/orders/${encodeURIComponent(code)}/invoice`)
+}
+
+/** Ghi một lượt in, trả về hóa đơn kèm số lần in */
+export async function logInvoicePrintApi(code) {
+  return api.post(`/orders/${encodeURIComponent(code)}/invoice/print`)
+}
+
 export function useOrders() {
   const list = useStore(ordersStore)
   useEffect(() => {

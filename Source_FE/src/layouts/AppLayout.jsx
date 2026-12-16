@@ -86,8 +86,8 @@ export default function AppLayout() {
 
   return (
     <div className="flex h-full">
-      {/* Sidebar desktop */}
-      <aside className={clsx('hidden lg:flex flex-col bg-sidebar text-sidebar-ink transition-[width] duration-200', collapsed ? 'w-[72px]' : 'w-[248px]')}>
+      {/* Sidebar desktop — ẩn khi in (vd. hóa đơn) */}
+      <aside className={clsx('print:hidden hidden lg:flex flex-col bg-sidebar text-sidebar-ink transition-[width] duration-200', collapsed ? 'w-[72px]' : 'w-[248px]')}>
         <div className={clsx('h-14 flex items-center border-b border-white/10', collapsed ? 'justify-center' : 'px-5')}>
           <Logo dark compact={collapsed} />
         </div>
@@ -100,7 +100,7 @@ export default function AppLayout() {
 
       {/* Sidebar mobile */}
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-40">
+        <div className="print:hidden lg:hidden fixed inset-0 z-40">
           <div className="absolute inset-0 bg-ink/50" onClick={() => setMobileOpen(false)} />
           <aside className="absolute left-0 top-0 h-full w-[260px] bg-sidebar text-sidebar-ink flex flex-col">
             <div className="h-14 flex items-center justify-between px-5 border-b border-white/10">
@@ -114,8 +114,8 @@ export default function AppLayout() {
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Topbar */}
-        <header className="h-14 shrink-0 bg-surface border-b border-line flex items-center gap-3 px-4 lg:px-6">
+        {/* Topbar — ẩn khi in */}
+        <header className="print:hidden h-14 shrink-0 bg-surface border-b border-line flex items-center gap-3 px-4 lg:px-6">
           <button className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Mở menu"><Menu className="size-5" /></button>
           {canAccess(role, '/app/orders') && (
             <form onSubmit={submitSearch} className="relative hidden md:block flex-1 max-w-md">
@@ -150,7 +150,8 @@ export default function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
+        {/* Khi in: nội dung dài hơn một trang không bị khung cuộn cắt */}
+        <main className="flex-1 overflow-y-auto print:overflow-visible">
           <div className="max-w-[1440px] mx-auto p-4 lg:p-6">
             {/* key theo vai trò: đổi vai trò thì trang khởi tạo lại dữ liệu theo phạm vi mới */}
             <Fragment key={role}>{allowed ? <Outlet /> : <Forbidden />}</Fragment>
