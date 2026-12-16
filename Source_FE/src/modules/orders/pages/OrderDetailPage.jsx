@@ -5,7 +5,7 @@ import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, KeyValue, M
 import { lineAmount, optionOf, orderTotal, productOf, staffOf, unitPrice } from '@/mocks/data'
 import { dateTime } from '@/lib/format'
 import { useSession } from '@/lib/session'
-import { cancelOrderApi, completePickupApi, confirmOrderApi, fetchOrderDetailApi, nowIso, updateOrder, useOrder } from '../store'
+import { cancelOrderApi, completePickupApi, confirmOrderApi, fetchInvoiceApi, fetchOrderDetailApi, issueInvoiceApi, nowIso, updateOrder, useOrder } from '../store'
 import { FULFILLMENT, PAY_METHODS, activeLines, codAmount, comboParts, orderCustomer, paidAmount, pickSources, shortDate } from '../mocks'
 import { ChannelTag, OrderBadges, PrintModal, SlotTag } from '../components/OrderBits'
 
@@ -19,10 +19,25 @@ export default function OrderDetailPage() {
   const [print, setPrint] = useState(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [invoice, setInvoice] = useState(null)
 
   useEffect(() => {
     if (id) fetchOrderDetailApi(id).catch(() => {})
   }, [id])
+
+  // Hóa đơn chỉ dành cho Staff: các vai trò khác không gọi API hóa đơn
+  useEffect(() => {
+    if (!id || user?.role !== 'staff') return
+    let alive = true
+    fetchInvoiceApi(id)
+      .then((inv) => {
+        if (alive) setInvoice(inv)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [id, user?.role])
 
   if (!order)
     return (
@@ -74,6 +89,20 @@ export default function OrderDetailPage() {
       toast(`Đã hủy đơn ${order.id}${paid > 0 ? ' — tạo yêu cầu hoàn tiền' : ''}`, 'danger')
     } catch (err) {
       toast(err?.message || 'Không hủy được đơn', 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const printInvoice = async () => {
+    setBusy(true)
+    try {
+      // Chưa xuất thì Backend cấp số; đã xuất thì trả về hóa đơn cũ. Sau đó mở trang in (trang in tự ghi lượt in)
+      const issued = invoice ?? (await issueInvoiceApi(order.id))
+      setInvoice(issued)
+      setPrint(null)
+      navigate(`/app/orders/${order.id}/invoice`)
+    } catch (err) {
+      toast(err?.message || 'Không xuất được hóa đơn', 'danger')
     } finally {
       setBusy(false)
     }
@@ -163,11 +192,9 @@ export default function OrderDetailPage() {
         }
         actions={
           <>
-            {order.status === 'ready' && (
-              <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/app/orders')}>
-                Quay lại
-              </Button>
-            )}
+            <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/app/orders')}>
+              Quay lại
+            </Button>
             {isStaff && order.status === 'new' && (
               <Button icon={CheckCheck} onClick={confirm} loading={busy} disabled={busy}>
                 Xác nhận & chuẩn bị hàng
@@ -188,8 +215,14 @@ export default function OrderDetailPage() {
                 Soạn hàng
               </Button>
             )}
-            {!['preparing', 'completed'].includes(order.status) && !(isManager && order.status === 'new') && (
+            {/* Hóa đơn: chỉ Staff, chỉ xuất sau khi hàng đã soạn xong; đơn chưa soạn xong thì khóa kèm lý do */}
+            {isStaff && ['ready', 'delivering', 'completed'].includes(order.status) && (
               <Button variant="secondary" icon={FileText} onClick={() => setPrint('invoice')}>
+                {invoice ? 'In lại hóa đơn' : 'In hóa đơn'}
+              </Button>
+            )}
+            {isStaff && ['pay_pending', 'new', 'preparing'].includes(order.status) && (
+              <Button variant="secondary" icon={FileText} disabled title="Đơn chưa soạn xong — chưa xuất được hóa đơn">
                 In hóa đơn
               </Button>
             )}
@@ -343,6 +376,22 @@ export default function OrderDetailPage() {
               </div>
             )}
           </Card>
+
+          {isStaff && invoice && (
+            <Card>
+              <CardHeader title="Hóa đơn" subtitle={invoice.status === 'voided' ? 'Đã vô hiệu vì đơn bị hủy' : 'In lại không cấp số mới'} />
+              <KeyValue
+                items={[
+                  ['Số hóa đơn', <span key="code" className="num">{invoice.code}</span>],
+                  ['Ngày xuất', dateTime(invoice.issuedAt)],
+                  ['Người xuất', invoice.issuedBy],
+                  invoice.status === 'issued' && ['Số lần in', <span key="prints" className="num">{invoice.printCount}</span>],
+                  invoice.status === 'issued' && invoice.lastPrintedAt && ['In lần cuối', dateTime(invoice.lastPrintedAt)],
+                  invoice.status === 'voided' && ['Vô hiệu lúc', dateTime(invoice.voidedAt)],
+                ]}
+              />
+            </Card>
+          )}
         </div>
       </div>
 
@@ -356,7 +405,7 @@ export default function OrderDetailPage() {
         reasons={['Khách yêu cầu hủy', 'Khách đổi lịch', 'Hết hàng / không đủ hàng', 'Ngoài vùng giao', 'Không liên lạc được khách']}
         confirmLabel="Hủy đơn"
       />
-      <PrintModal open={!!print} onClose={() => setPrint(null)} order={order} />
+      <PrintModal open={!!print} onClose={() => setPrint(null)} order={order} invoice={invoice} busy={busy} onPrint={printInvoice} />
     </>
   )
 }

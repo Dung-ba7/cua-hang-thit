@@ -17,9 +17,12 @@ import {
   cancelOrderByCode,
   completePickupByCode,
   confirmOrderByCode,
+  getInvoiceByCode,
   getOrderDetailByCode,
+  issueInvoiceByCode,
   listAllOrders,
   listCustomerOrdersByPhone,
+  logInvoicePrintByCode,
   markItemPickedById,
   markOrderReadyByCode,
 } from './orders.service.js'
@@ -100,6 +103,38 @@ backofficeOrdersRouter.post(
         note: req.valid.body.note,
       }),
     )
+  },
+)
+
+// Hóa đơn bán hàng: chỉ Staff xuất (POST /invoice), xem (GET /invoice) và ghi lượt in (POST /invoice/print).
+// Đơn đã có hóa đơn hiệu lực thì POST /invoice trả về hóa đơn đó, không cấp số mới.
+backofficeOrdersRouter.get(
+  '/:code/invoice',
+  requireAuth,
+  requireRole('staff'),
+  validate({ params: orderCodeParamSchema }),
+  async (req, res) => {
+    res.json({ invoice: await getInvoiceByCode(req.valid.params.code) })
+  },
+)
+
+backofficeOrdersRouter.post(
+  '/:code/invoice',
+  requireAuth,
+  requireRole('staff'),
+  validate({ params: orderCodeParamSchema }),
+  async (req, res) => {
+    res.json(await issueInvoiceByCode(req.valid.params.code, req.user.id))
+  },
+)
+
+backofficeOrdersRouter.post(
+  '/:code/invoice/print',
+  requireAuth,
+  requireRole('staff'),
+  validate({ params: orderCodeParamSchema }),
+  async (req, res) => {
+    res.json(await logInvoicePrintByCode(req.valid.params.code, req.user.id))
   },
 )
 
