@@ -1,28 +1,31 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Bell, ChevronRight, Clock, MapPin, Wallet } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Clock, MapPin, Wallet } from 'lucide-react'
 import { Avatar, Badge, EmptyState, Money, StatusBadge } from '@/components/ui'
 import { DELIVERY_STATUS } from '@/mocks/data'
 import { time } from '@/lib/format'
+import { useSession } from '@/lib/session'
 import { minutesSince, nowDate, useOrders } from '@/modules/orders/store'
-import { POLICY, codAmount, orderCustomer } from '@/modules/orders/mocks'
-import { ME, codSummary, shipperOf, slotEnd, useHandovers } from '../mocks'
+import { POLICY, codAmount, compareSlot, orderCustomer } from '@/modules/orders/mocks'
+import { codSummary, slotEnd } from '../utils'
+import { useDelivery } from '../store'
 
 const TODO = ['assigned', 'picked']
 
 export default function ShipperHomePage() {
   const orders = useOrders()
-  const handovers = useHandovers()
-  const me = shipperOf(ME)
+  const { handovers, shippers } = useDelivery()
+  const { user } = useSession()
+  const me = shippers.find((s) => Number(s.id) === Number(user.id)) ?? { ...user, workHours: 'Theo ca', checkIn: null }
   const [tab, setTab] = useState('todo')
-  const mine = orders.filter((o) => o.shipperId === ME && o.fulfillment === 'delivery')
+  const mine = orders.filter((o) => Number(o.shipperId) === Number(user.id) && o.fulfillment === 'delivery')
   const groups = {
-    todo: mine.filter((o) => TODO.includes(o.delivery)).sort((a, b) => a.slot.localeCompare(b.slot) || a.distanceKm - b.distanceKm),
+    todo: mine.filter((o) => TODO.includes(o.delivery)).sort((a, b) => compareSlot(a.slot, b.slot)),
     doing: mine.filter((o) => o.delivery === 'delivering'),
     done: mine.filter((o) => ['delivered', 'failed'].includes(o.delivery)).sort((a, b) => new Date(b.deliveredAt ?? b.createdAt) - new Date(a.deliveredAt ?? a.createdAt)),
   }
-  const cod = codSummary(ME, orders, handovers)
+  const cod = codSummary(user.id, orders, handovers)
   const list = groups[tab]
 
   return (
@@ -34,13 +37,9 @@ export default function ShipperHomePage() {
             <p className="text-xs text-white/60">Xin chào,</p>
             <p className="font-semibold text-lg leading-tight">{me.name}</p>
           </div>
-          <button className="relative size-11 inline-flex items-center justify-center rounded-full bg-white/10" aria-label="Thông báo">
-            <Bell className="size-5" />
-            <span className="absolute top-2 right-2 size-2 rounded-full bg-primary" />
-          </button>
         </div>
         <p className="text-xs text-white/60 mt-3">
-          {me.workHours} · FreshMeat Hòa Lạc · bắt đầu {time(me.checkIn)}
+          {me.workHours} · FreshMeat Hòa Lạc{me.checkIn ? ` · bắt đầu ${time(me.checkIn)}` : ''}
         </p>
       </header>
 
@@ -118,7 +117,6 @@ export function OrderCard({ order: o }) {
       <p className="flex items-start gap-1.5 mt-1.5 text-sm">
         <MapPin className="size-4 mt-0.5 text-ink-subtle shrink-0" />
         <span className="flex-1">{o.address}</span>
-        <span className="num text-xs text-ink-muted whitespace-nowrap">{o.distanceKm} km</span>
       </p>
       <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
         {cod > 0 ? (

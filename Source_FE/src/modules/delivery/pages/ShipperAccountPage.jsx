@@ -1,26 +1,26 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, Bike, ChevronRight, Clock, HelpCircle, LogOut, MapPin, Phone, ShieldCheck, Star } from 'lucide-react'
+import { Bell, ChevronRight, Clock, HelpCircle, LogOut, MapPin, Phone, ShieldCheck, Star } from 'lucide-react'
 import { Avatar, Badge, Button, ConfirmDialog, Switch, useToast } from '@/components/ui'
 import { time } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { useOrders } from '@/modules/orders/store'
-import { ME, shipperOf } from '../mocks'
+import { setDutyApi, useDelivery } from '../store'
 import { MobileTopBar } from '../components/MobileBits'
 
 export default function ShipperAccountPage() {
   const orders = useOrders()
   const navigate = useNavigate()
-  const { logout: signOut } = useSession()
+  const { logout: signOut, user } = useSession()
+  const { shippers } = useDelivery()
   const toast = useToast()
-  const me = shipperOf(ME)
+  const me = shippers.find((s) => Number(s.id) === Number(user.id)) ?? user
   const [notify, setNotify] = useState(true)
-  const [available, setAvailable] = useState(true)
+  const [available, setAvailable] = useState(me.onDuty ?? true)
   const [logout, setLogout] = useState(false)
-  const mine = orders.filter((o) => o.shipperId === ME)
+  const mine = orders.filter((o) => Number(o.shipperId) === Number(user.id))
   const delivered = mine.filter((o) => o.delivery === 'delivered').length
   const failed = mine.filter((o) => o.delivery === 'failed').length
-  const km = mine.filter((o) => ['delivered', 'failed', 'delivering'].includes(o.delivery)).reduce((s, o) => s + (o.distanceKm ?? 0) * 2, 0)
   const rate = delivered + failed ? Math.round((delivered / (delivered + failed)) * 100) : 100
 
   return (
@@ -53,22 +53,18 @@ export default function ShipperAccountPage() {
               <Clock className="size-4 text-ink-subtle" /> {me.workHours} · bắt đầu <span className="num">{time(me.checkIn)}</span>
             </p>
             <p className="flex items-center gap-2">
-              <MapPin className="size-4 text-ink-subtle" /> FreshMeat Hòa Lạc · khu {me.zone}
-            </p>
-            <p className="flex items-center gap-2">
-              <Bike className="size-4 text-ink-subtle" /> {me.vehicle}
+              <MapPin className="size-4 text-ink-subtle" /> FreshMeat Hòa Lạc
             </p>
           </div>
           <div className="mt-3 pt-3 border-t border-line">
-            <Switch checked={available} onChange={(v) => { setAvailable(v); toast(v ? 'Đã bật nhận đơn mới' : 'Tạm ngưng nhận đơn mới') }} label="Sẵn sàng nhận đơn mới" />
+            <Switch checked={available} onChange={async (v) => { try { await setDutyApi(v); setAvailable(v); toast(v ? 'Đã bật nhận đơn mới' : 'Tạm ngưng nhận đơn mới') } catch (err) { toast(err.message, 'danger') } }} label="Sẵn sàng nhận đơn mới" />
           </div>
         </section>
 
-        <section className="grid grid-cols-2 gap-3">
+        <section className="grid grid-cols-3 gap-3">
           <Stat label="Đã giao hôm nay" value={delivered} />
           <Stat label="Thất bại" value={failed} />
           <Stat label="Tỉ lệ thành công" value={`${rate}%`} />
-          <Stat label="Quãng đường ước tính" value={`${km.toFixed(1)} km`} />
         </section>
 
         <section className="rounded-xl bg-surface border border-line divide-y divide-line">

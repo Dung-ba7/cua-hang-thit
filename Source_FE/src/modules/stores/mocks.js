@@ -23,11 +23,11 @@ const CFG = {
   lat: 21.0124,
   lng: 105.5253,
   weekly: hours('05:00', '20:00', ['05:00', '18:00']),
-  zoneMode: 'radius',
+  zoneMode: 'area',
   zones: [
-    { id: 'z1', name: 'Vùng 1 — trung tâm Hòa Lạc', type: 'radius', from: 0, to: 2, areas: 'Khu CNC Hòa Lạc, Thạch Hòa, Tân Xã', fee: 15000, minOrder: 150000, freeShip: 400000, eta: 30, active: true },
-    { id: 'z2', name: 'Vùng 2 — lân cận', type: 'radius', from: 2, to: 4, areas: 'Bình Yên, Hạ Bằng, Đồng Trúc', fee: 25000, minOrder: 250000, freeShip: 600000, eta: 45, active: true },
-    { id: 'z3', name: 'Vùng 3 — mở rộng', type: 'radius', from: 4, to: 6, areas: 'Phú Cát, Tiến Xuân, Đông Xuân', fee: 35000, minOrder: 400000, freeShip: 1000000, eta: 60, active: false },
+    { id: 'z1', name: 'Vùng 1 — trung tâm Hòa Lạc', type: 'area', areas: 'Khu CNC Hòa Lạc, Thạch Hòa, Tân Xã', fee: 15000, minOrder: 150000, freeShip: 400000, eta: 30, active: true },
+    { id: 'z2', name: 'Vùng 2 — lân cận', type: 'area', areas: 'Bình Yên, Hạ Bằng, Đồng Trúc', fee: 25000, minOrder: 250000, freeShip: 600000, eta: 45, active: true },
+    { id: 'z3', name: 'Vùng 3 — mở rộng', type: 'area', areas: 'Phú Cát, Tiến Xuân, Đông Xuân', fee: 35000, minOrder: 400000, freeShip: 1000000, eta: 60, active: false },
   ],
   cutoff: { sameDayUntil: '15:00', leadMinutes: 90, maxDaysAhead: 3, prepMinutes: 45 },
   deliverySlots: [

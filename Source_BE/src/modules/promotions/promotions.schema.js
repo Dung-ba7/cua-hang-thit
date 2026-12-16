@@ -23,8 +23,9 @@ export const createPromotionSchema = z
     applyCategoryId: z.coerce.number().int().positive().nullable().optional(),
     requiresCombo: z.boolean().default(false),
     channels: z
-      .array(z.enum(['web', 'phone', 'social']))
-      .min(1, 'Chọn ít nhất một kênh bán'),
+      .array(z.enum(['web']))
+      .min(1, 'Chọn ít nhất một kênh bán')
+      .default(['web']),
     customerGroup: z.enum(['new', 'regular']).nullable().optional(),
     start: z.string().min(1, 'Chọn thời gian bắt đầu'),
     end: z.string().min(1, 'Chọn thời gian kết thúc'),

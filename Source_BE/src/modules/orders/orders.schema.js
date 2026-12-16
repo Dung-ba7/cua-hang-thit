@@ -31,10 +31,6 @@ export const placeStorefrontOrderSchema = z.object({
   items: z.array(orderItemSchema).min(1, 'Giỏ hàng đang trống').max(50),
 })
 
-export const createBackofficeOrderSchema = placeStorefrontOrderSchema.extend({
-  channel: z.enum(['phone', 'social', 'web']).default('phone'),
-})
-
 export const orderCodeParamSchema = z.object({
   code: z.string().trim().min(3).max(20),
 })
@@ -51,4 +47,8 @@ export const markPickedSchema = z.object({
 
 export const markReadySchema = z.object({
   packingNote: z.string().trim().max(300).nullable().optional(),
+})
+
+export const completePickupSchema = z.object({
+  cashReceived: z.coerce.number().nonnegative().nullable().optional(),
 })

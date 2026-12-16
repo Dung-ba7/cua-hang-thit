@@ -239,16 +239,16 @@ CREATE TABLE dbo.ComboComponents (
     CONSTRAINT CK_Combo_Amount  CHECK ((Grams > 0 AND Qty IS NULL) OR (Grams IS NULL AND Qty > 0))
 );
 
--- BẢNG GIÁ theo kênh bán (BR-51). Cửa hàng chỉ bán lẻ nên không chia bảng giá theo nhóm khách.
+-- BẢNG GIÁ trên website (BR-51). Cửa hàng chỉ bán lẻ qua website.
 CREATE TABLE dbo.PriceLists (
     PriceListId    INT IDENTITY(1,1) CONSTRAINT PK_PriceLists PRIMARY KEY,
     PriceListCode  VARCHAR(20)    NOT NULL CONSTRAINT UQ_PriceLists_Code UNIQUE,
     PriceListName  NVARCHAR(100)  NOT NULL,
-    Channel        VARCHAR(10)    NOT NULL,          -- web | order (đơn đặt qua điện thoại / Zalo / FB)
+    Channel        VARCHAR(10)    NOT NULL CONSTRAINT DF_PriceLists_Channel DEFAULT ('web'), -- web
     Status         VARCHAR(10)    NOT NULL CONSTRAINT DF_PriceLists_Status DEFAULT ('draft'),
     EffectiveFrom  DATE           NOT NULL,
     IsDefault      BIT            NOT NULL CONSTRAINT DF_PriceLists_Default DEFAULT (0),
-    CONSTRAINT CK_PriceLists_Channel CHECK (Channel IN ('web', 'order')),
+    CONSTRAINT CK_PriceLists_Channel CHECK (Channel IN ('web')),
     CONSTRAINT CK_PriceLists_Status  CHECK (Status IN ('draft', 'scheduled', 'active', 'archived')),
     CONSTRAINT CK_PriceLists_Default CHECK (IsDefault = 0 OR Status = 'active')
 );
@@ -338,7 +338,7 @@ CREATE TABLE dbo.Promotions (
     MinOrder         DECIMAL(12,0)  NOT NULL CONSTRAINT DF_Promotions_Min DEFAULT (0),
     ApplyCategoryId  INT            NULL CONSTRAINT FK_Promotions_Category REFERENCES dbo.Categories(CategoryId),
     RequiresCombo    BIT            NOT NULL CONSTRAINT DF_Promotions_Combo DEFAULT (0),
-    Channels         VARCHAR(30)    NOT NULL CONSTRAINT DF_Promotions_Channels DEFAULT ('web'),  -- 'web,phone,social'
+    Channels         VARCHAR(30)    NOT NULL CONSTRAINT DF_Promotions_Channels DEFAULT ('web'),  -- 'web'
     CustomerGroup    VARCHAR(10)    NULL,              -- NULL = mọi nhóm khách
     StartAt          DATETIME2(0)   NOT NULL,
     EndAt            DATETIME2(0)   NOT NULL,
@@ -362,7 +362,7 @@ CREATE TABLE dbo.Promotions (
     CONSTRAINT CK_Promo_Limits   CHECK ((UsageLimit IS NULL OR UsageLimit > 0) AND (PerCustomerLimit IS NULL OR PerCustomerLimit > 0)
                                      AND (UsageLimit IS NULL OR PerCustomerLimit IS NULL OR PerCustomerLimit <= UsageLimit)
                                      AND (UsageLimit IS NULL OR UsedCount <= UsageLimit) AND UsedCount >= 0),
-    CONSTRAINT CK_Promo_Channels CHECK (Channels <> '' AND Channels NOT LIKE '%[^a-z,]%'),
+    CONSTRAINT CK_Promo_Channels CHECK (Channels = 'web'),
     CONSTRAINT CK_Promo_Group    CHECK (CustomerGroup IS NULL OR CustomerGroup IN ('new', 'regular')),
     CONSTRAINT CK_Promo_Stack    CHECK (StackRule IN ('none', 'shipping', 'all') AND Priority BETWEEN 1 AND 5),
     CONSTRAINT CK_Promo_Status   CHECK (Status IN ('draft', 'scheduled', 'running', 'paused', 'ended'))
@@ -377,7 +377,7 @@ CREATE TABLE dbo.Orders (
     OrderId         INT IDENTITY(1,1) CONSTRAINT PK_Orders PRIMARY KEY,
     OrderCode       VARCHAR(20)    NOT NULL CONSTRAINT UQ_Orders_Code UNIQUE,
     StoreId         INT            NOT NULL CONSTRAINT FK_Orders_Store REFERENCES dbo.Stores(StoreId),
-    Channel         VARCHAR(10)    NOT NULL,          -- web | phone | social
+    Channel         VARCHAR(10)    NOT NULL CONSTRAINT DF_Orders_Channel DEFAULT ('web'), -- web
     CustomerId      INT            NULL CONSTRAINT FK_Orders_Customer REFERENCES dbo.Customers(CustomerId),
     ReceiverName    NVARCHAR(120)  NOT NULL,
     ReceiverPhone   VARCHAR(11)    NOT NULL,
@@ -413,13 +413,12 @@ CREATE TABLE dbo.Orders (
     CancelReason    NVARCHAR(200)  NULL,
     CancelledBy     NVARCHAR(120)  NULL,
     RowVer          ROWVERSION,
-    CONSTRAINT CK_Orders_Channel   CHECK (Channel IN ('web', 'phone', 'social')),
-    CONSTRAINT CK_Orders_ByStaff   CHECK (Channel = 'web' OR CreatedBy IS NOT NULL),          -- đơn ĐT / Zalo phải có người ghi nhận
+    CONSTRAINT CK_Orders_Channel   CHECK (Channel IN ('web')),
     CONSTRAINT CK_Orders_Phone     CHECK (ReceiverPhone NOT LIKE '%[^0-9]%' AND LEN(ReceiverPhone) BETWEEN 9 AND 11 AND LEFT(ReceiverPhone, 1) = '0'),
     CONSTRAINT CK_Orders_Fulfill   CHECK ((Fulfillment = 'delivery' AND AddressText IS NOT NULL AND ZoneId IS NOT NULL AND DeliveryStatus <> 'none')
                                        OR (Fulfillment = 'pickup' AND DeliveryStatus = 'none' AND ShippingFee = 0)),
     CONSTRAINT CK_Orders_Slot      CHECK (SlotStart < SlotEnd),
-    CONSTRAINT CK_Orders_Status    CHECK (Status IN ('new', 'confirmed', 'preparing', 'ready', 'delivering', 'completed', 'cancelled', 'failed', 'returned')),
+    CONSTRAINT CK_Orders_Status    CHECK (Status IN ('pay_pending', 'new', 'preparing', 'ready', 'delivering', 'completed', 'cancelled', 'failed', 'returned')),
     CONSTRAINT CK_Orders_PayMethod CHECK (PaymentMethod IN ('cash', 'vietqr', 'bank', 'cod')),
     CONSTRAINT CK_Orders_PayStatus CHECK (PaymentStatus IN ('unpaid', 'cod_pending', 'paid', 'partial_refund', 'refunded')),
     CONSTRAINT CK_Orders_DelStatus CHECK (DeliveryStatus IN ('none', 'unassigned', 'assigned', 'picked', 'delivering', 'delivered', 'failed')),
@@ -1043,7 +1042,7 @@ GO
 
 /* ===================================== 512xx ĐẶT HÀNG ===================================== */
 
--- UC14 / UC42 Đặt hàng (storefront) hoặc ghi nhận đơn điện thoại / Zalo.
+-- UC14 Đặt hàng qua website (storefront).
 -- Kiểm tra: người nhận, sản phẩm, quy cách, khu vực, khung giờ, hình thức thanh toán, mã khuyến mãi, tồn kho.
 -- Trừ kho theo FEFO (hết hạn trước xuất trước) và khóa lần nhập để hai đơn đồng thời không bán vượt tồn (BR-54).
 CREATE OR ALTER PROCEDURE dbo.sp_Order_Place
@@ -1067,9 +1066,7 @@ BEGIN
 
     /* --- 1. kênh, người đặt, người nhận --- */
     SET @ReceiverPhone = REPLACE(@ReceiverPhone, ' ', '');
-    IF @Channel NOT IN ('web', 'phone', 'social') OR @Channel IS NULL THROW 51213, N'Kênh đặt hàng không hợp lệ.', 1;
-    IF @Channel <> 'web' AND ISNULL(dbo.fn_ActorRole(@CreatedBy), '') NOT IN ('owner', 'staff')
-        THROW 51203, N'Đơn điện thoại / Zalo phải do nhân viên đang làm việc ghi nhận.', 1;
+    IF @Channel <> 'web' OR @Channel IS NULL THROW 51213, N'Chỉ hỗ trợ đặt hàng qua website.', 1;
     IF LTRIM(RTRIM(ISNULL(@ReceiverName, ''))) = '' THROW 51201, N'Vui lòng nhập họ tên người nhận.', 1;
     IF @ReceiverPhone IS NULL OR @ReceiverPhone LIKE '%[^0-9]%' OR LEN(@ReceiverPhone) <> 10 OR LEFT(@ReceiverPhone, 1) <> '0'
         THROW 51202, N'Số điện thoại người nhận không hợp lệ (10 chữ số, bắt đầu bằng 0).', 1;
@@ -1078,7 +1075,7 @@ BEGIN
         SELECT @group = CustomerGroup FROM dbo.Customers WHERE CustomerId = @CustomerId;
         IF @@ROWCOUNT = 0 THROW 51204, N'Không tìm thấy khách hàng.', 1;
     END
-    SET @plChannel = CASE WHEN @Channel = 'web' THEN 'web' ELSE 'order' END;
+    SET @plChannel = 'web';
 
     /* --- 2. giỏ hàng --- */
     IF NOT EXISTS (SELECT 1 FROM @Items) THROW 51205, N'Giỏ hàng đang trống.', 1;
@@ -1218,10 +1215,11 @@ BEGIN
         FROM dbo.Orders WITH (UPDLOCK, HOLDLOCK) WHERE OrderCode LIKE @prefix + '___';
         SET @OrderCode = @prefix + RIGHT('00' + CAST(@seq AS VARCHAR(3)), 3);
 
-        INSERT dbo.Orders (OrderCode, StoreId, Channel, CustomerId, ReceiverName, ReceiverPhone, Fulfillment, AddressText, ZoneId, DistanceKm,
+        INSERT dbo.Orders (OrderCode, StoreId, Channel, CustomerId, ReceiverName, ReceiverPhone, Fulfillment, AddressText, ZoneId, DistanceKm, Status,
                            SlotDate, SlotStart, SlotEnd, PaymentMethod, PaymentStatus, DeliveryStatus, Subtotal, ShippingFee, Discount,
                            PromotionId, CustomerNote, CreatedBy)
         VALUES (@OrderCode, @StoreId, @Channel, @CustomerId, LTRIM(RTRIM(@ReceiverName)), @ReceiverPhone, @Fulfillment, @AddressText, @ZoneId, @DistanceKm,
+                CASE WHEN @PaymentMethod IN ('vietqr', 'bank') THEN 'pay_pending' ELSE 'new' END,
                 @SlotDate, @SlotStart, @SlotEnd, @PaymentMethod,
                 CASE @PaymentMethod WHEN 'cod' THEN 'cod_pending' ELSE 'unpaid' END,
                 CASE WHEN @Fulfillment = 'delivery' THEN 'unassigned' ELSE 'none' END,
@@ -1278,11 +1276,16 @@ BEGIN
             SET @i += 1;
         END
 
-        -- báo đơn mới cho Chủ tiệm & Nhân viên
+        -- Thông báo đơn website mới cho Chủ tiệm & Nhân viên (LinkUrl dùng OrderCode)
         INSERT dbo.Notifications (RecipientId, Category, Title, Body, LinkUrl)
-        SELECT StaffId, 'order_new', CONCAT(N'Đơn mới ', @OrderCode), CONCAT(@ReceiverName, N' · ', FORMAT(@sub + @fee - @disc, 'N0', 'vi-VN'), N' đ'),
-               CONCAT('/app/orders/', @OrderId)
-        FROM dbo.StaffAccounts WHERE Status = 'active' AND RoleCode IN ('owner', 'staff');
+        SELECT StaffId,
+               'order_new',
+               CONCAT(N'Đơn website mới ', @OrderCode),
+               CONCAT(@ReceiverName, N' · ', CASE WHEN @Fulfillment = 'delivery' THEN N'Giao tận nơi' ELSE N'Nhận tại tiệm' END, N' · ', FORMAT(@sub + @fee - @disc, 'N0', 'vi-VN'), N' ₫'),
+               CONCAT('/app/orders/', @OrderCode)
+        FROM dbo.StaffAccounts
+        WHERE Status = 'active' AND RoleCode IN ('owner', 'staff')
+          AND @PaymentMethod NOT IN ('vietqr', 'bank');
 
         COMMIT;
     END TRY
@@ -1341,47 +1344,46 @@ BEGIN
 END
 GO
 
--- UC44 Xác nhận đơn: chỉ đơn "new". @RowVer (tùy chọn) chống hai người cùng xác nhận / sửa.
+-- UC44 Xác nhận & chuẩn bị hàng: Staff chuyển thẳng new → preparing trong một thao tác.
 CREATE OR ALTER PROCEDURE dbo.sp_Order_Confirm @OrderId INT, @ActorId INT, @RowVer BINARY(8) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
-    EXEC dbo.sp__CheckOrderStep @OrderId, @ActorId, 'owner,staff', 'new', 51302, @RowVer;
-    UPDATE dbo.Orders SET Status = 'confirmed', ConfirmedBy = @ActorId, ConfirmedAt = SYSDATETIME()
+    EXEC dbo.sp__CheckOrderStep @OrderId, @ActorId, 'staff', 'new', 51302, @RowVer;
+    UPDATE dbo.Orders SET Status = 'preparing', ConfirmedBy = @ActorId, ConfirmedAt = SYSDATETIME()
     WHERE OrderId = @OrderId AND Status = 'new';
     IF @@ROWCOUNT = 0 THROW 51302, N'Đơn vừa được người khác xử lý.', 1;
 END
 GO
 
--- UC45 Soạn hàng — bắt đầu soạn: confirmed → preparing.
+-- Tương thích dữ liệu/script cũ: sau UC44 đơn đã ở preparing nên lời gọi này chỉ kiểm tra quyền/trạng thái.
 CREATE OR ALTER PROCEDURE dbo.sp_Order_StartPicking @OrderId INT, @ActorId INT
 AS
 BEGIN
     SET NOCOUNT ON;
-    EXEC dbo.sp__CheckOrderStep @OrderId, @ActorId, 'owner,staff', 'confirmed', 51303;
-    UPDATE dbo.Orders SET Status = 'preparing' WHERE OrderId = @OrderId AND Status = 'confirmed';
+    EXEC dbo.sp__CheckOrderStep @OrderId, @ActorId, 'staff', 'preparing', 51303;
 END
 GO
 
--- UC45 Soạn hàng — đánh dấu đã soạn một dòng.
+-- UC45 Soạn hàng — đánh dấu đã soạn một dòng (chỉ Staff).
 CREATE OR ALTER PROCEDURE dbo.sp_Order_MarkItemPicked @OrderItemId INT, @ActorId INT, @Picked BIT = 1
 AS
 BEGIN
     SET NOCOUNT ON;
     DECLARE @orderId INT = (SELECT OrderId FROM dbo.OrderItems WHERE OrderItemId = @OrderItemId);
     IF @orderId IS NULL THROW 51300, N'Không tìm thấy dòng đơn.', 1;
-    EXEC dbo.sp__CheckOrderStep @orderId, @ActorId, 'owner,staff', 'preparing', 51304;
+    EXEC dbo.sp__CheckOrderStep @orderId, @ActorId, 'staff', 'preparing', 51304;
     UPDATE dbo.OrderItems SET IsPicked = @Picked WHERE OrderItemId = @OrderItemId;
 END
 GO
 
--- UC45 Soạn hàng — hoàn tất: mọi dòng đã soạn; đơn trả trước (VietQR qua PayOS / chuyển khoản) phải nhận đủ tiền.
+-- UC45 Soạn hàng — hoàn tất (chỉ Staff): mọi dòng đã soạn; đơn trả trước phải nhận đủ tiền; tự báo thông báo cho Manager điều phối giao.
 CREATE OR ALTER PROCEDURE dbo.sp_Order_MarkReady @OrderId INT, @ActorId INT, @PackingNote NVARCHAR(300) = NULL
 AS
 BEGIN
-    SET NOCOUNT ON;
-    DECLARE @left INT, @m NVARCHAR(400);
-    EXEC dbo.sp__CheckOrderStep @OrderId, @ActorId, 'owner,staff', 'preparing', 51303;
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    DECLARE @left INT, @m NVARCHAR(400), @code VARCHAR(20), @fulfill VARCHAR(10), @receiver NVARCHAR(120), @staffName NVARCHAR(100);
+    EXEC dbo.sp__CheckOrderStep @OrderId, @ActorId, 'staff', 'preparing', 51303;
     SELECT @left = COUNT(*) FROM dbo.OrderItems WHERE OrderId = @OrderId AND IsPicked = 0 AND IsRemoved = 0;
     IF @left > 0
     BEGIN
@@ -1390,19 +1392,45 @@ BEGIN
     END
     IF EXISTS (SELECT 1 FROM dbo.Orders WHERE OrderId = @OrderId AND PaymentMethod IN ('vietqr', 'bank') AND PaidAmount < Total)
         THROW 51306, N'Đơn thanh toán trước chưa nhận đủ tiền — chưa thể bàn giao.', 1;
-    UPDATE dbo.Orders SET Status = 'ready', ReadyAt = SYSDATETIME(), PackingNote = ISNULL(@PackingNote, PackingNote)
-    WHERE OrderId = @OrderId;
+
+    SELECT @code = OrderCode, @fulfill = Fulfillment, @receiver = ReceiverName FROM dbo.Orders WHERE OrderId = @OrderId;
+    SELECT @staffName = FullName FROM dbo.StaffAccounts WHERE StaffId = @ActorId;
+
+    BEGIN TRY
+        BEGIN TRAN;
+        UPDATE dbo.Orders
+        SET Status = 'ready', ReadyAt = SYSDATETIME(), PackingNote = ISNULL(@PackingNote, PackingNote)
+        WHERE OrderId = @OrderId;
+
+        INSERT dbo.Notifications (RecipientId, Category, Title, Body, LinkUrl)
+        SELECT StaffId,
+               CASE WHEN @fulfill = 'delivery' THEN 'delivery' ELSE 'order_new' END,
+               CASE WHEN @fulfill = 'delivery'
+                    THEN CONCAT(N'Đơn ', @code, N' đã chuẩn bị xong — chờ điều phối')
+                    ELSE CONCAT(N'Đơn ', @code, N' đã chuẩn bị xong — chờ khách nhận') END,
+               CONCAT(ISNULL(@staffName, N'Staff'), N' đã chuẩn bị xong cho khách ', @receiver),
+               CASE WHEN @fulfill = 'delivery' THEN '/app/dispatch' ELSE CONCAT('/app/orders/', @code) END
+        FROM dbo.StaffAccounts
+        WHERE Status = 'active' AND RoleCode = 'owner';
+
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
 END
 GO
 
--- Khách nhận tại cửa hàng: ready → completed; trả tiền mặt tại quầy phải đủ số còn lại.
+-- Khách nhận tại cửa hàng (chỉ Staff bấm "Khách đã nhận hàng"): ready → completed; trả tiền mặt tại quầy phải đủ số còn lại.
 CREATE OR ALTER PROCEDURE dbo.sp_Order_CompletePickup @OrderId INT, @ActorId INT, @CashReceived DECIMAL(12,0) = NULL
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
-    DECLARE @due DECIMAL(12,0), @method VARCHAR(10), @m NVARCHAR(400);
-    EXEC dbo.sp__CheckOrderStep @OrderId, @ActorId, 'owner,staff', 'ready', 51307;
-    SELECT @due = Total - PaidAmount, @method = PaymentMethod FROM dbo.Orders WHERE OrderId = @OrderId AND Fulfillment = 'pickup';
+    DECLARE @due DECIMAL(12,0), @method VARCHAR(10), @code VARCHAR(20), @receiver NVARCHAR(120), @m NVARCHAR(400);
+    EXEC dbo.sp__CheckOrderStep @OrderId, @ActorId, 'staff', 'ready', 51307;
+    SELECT @due = Total - PaidAmount, @method = PaymentMethod, @code = OrderCode, @receiver = ReceiverName
+    FROM dbo.Orders WHERE OrderId = @OrderId AND Fulfillment = 'pickup';
     IF @method IS NULL THROW 51307, N'Đơn giao tận nơi — hoàn tất qua shipper.', 1;
     IF @method = 'cash' AND @due > 0 AND ISNULL(@CashReceived, 0) < @due
     BEGIN
@@ -1417,6 +1445,12 @@ BEGIN
             UPDATE dbo.Orders SET PaidAmount = PaidAmount + @due, PaymentStatus = 'paid' WHERE OrderId = @OrderId;
         END
         UPDATE dbo.Orders SET Status = 'completed', CompletedAt = SYSDATETIME() WHERE OrderId = @OrderId;
+
+        INSERT dbo.Notifications (RecipientId, Category, Title, Body, LinkUrl)
+        SELECT StaffId, 'order_new', CONCAT(N'Hoàn tất nhận tại tiệm: ', @code),
+               CONCAT(N'Khách ', @receiver, N' đã nhận hàng tại cửa hàng'), CONCAT('/app/orders/', @code)
+        FROM dbo.StaffAccounts WHERE Status = 'active' AND RoleCode = 'owner';
+
         COMMIT;
     END TRY
     BEGIN CATCH
@@ -1426,7 +1460,7 @@ BEGIN
 END
 GO
 
--- UC46 (Chủ tiệm) / UC19 (khách, chỉ đơn "new", xác minh bằng SĐT) Hủy đơn.
+-- UC46 (Chủ tiệm) / UC19 (khách, đơn chờ thanh toán hoặc mới, xác minh bằng SĐT) Hủy đơn.
 -- Trả hàng về đúng lần nhập đã lấy, hoàn lượt dùng mã, đóng lần giao đang mở, tạo yêu cầu hoàn tiền nếu khách đã trả (BR-72).
 CREATE OR ALTER PROCEDURE dbo.sp_Order_Cancel
     @OrderId INT, @ActorId INT = NULL, @CustomerPhone VARCHAR(20) = NULL, @Reason NVARCHAR(100), @Note NVARCHAR(100) = NULL
@@ -1445,7 +1479,7 @@ BEGIN
     IF @Reason = N'Khác' AND LTRIM(RTRIM(ISNULL(@Note, ''))) = '' THROW 51314, N'Lý do "Khác" cần ghi rõ nội dung.', 1;
     IF @status IN ('completed', 'cancelled', 'returned') THROW 51315, N'Đơn đã kết thúc, không thể hủy.', 1;
     IF @status = 'delivering' THROW 51316, N'Shipper đang giao đơn này, không thể hủy lúc này.', 1;
-    IF @ActorId IS NULL AND @status <> 'new'
+    IF @ActorId IS NULL AND @status NOT IN ('pay_pending', 'new')
         THROW 51312, N'Cửa hàng đã xác nhận đơn — vui lòng gọi cửa hàng để được hỗ trợ hủy.', 1;
     SET @by = CASE WHEN @ActorId IS NULL THEN N'Khách hàng' ELSE (SELECT FullName FROM dbo.StaffAccounts WHERE StaffId = @ActorId) END;
 
@@ -1499,10 +1533,10 @@ BEGIN
     SELECT @status = Status, @dstatus = DeliveryStatus, @fulfill = Fulfillment, @cur = ShipperId FROM dbo.Orders WHERE OrderId = @OrderId;
     IF @status IS NULL THROW 51300, N'Không tìm thấy đơn hàng.', 1;
     IF @fulfill = 'pickup' THROW 51400, N'Đơn nhận tại cửa hàng, không cần giao.', 1;
-    IF @dstatus IN ('picked', 'delivering') THROW 51402, N'Shipper đã lấy hàng, không thể đổi người giao.', 1;
+    IF @dstatus IN ('picked', 'delivering') THROW 51402, N'Shipper đã nhận hàng đi giao, không thể đổi người giao.', 1;
     IF NOT (@status = 'ready' OR @status = 'failed')
     BEGIN
-        SET @m = CONCAT(N'Đơn chưa sẵn sàng để giao (trạng thái "', @status, N'").');
+        SET @m = CONCAT(N'Đơn chưa được Staff chuẩn bị xong (trạng thái "', @status, N'").');
         THROW 51401, @m, 1;
     END
     SELECT @fails = COUNT(*) FROM dbo.DeliveryAttempts WHERE OrderId = @OrderId AND Result = 'failed';
@@ -1518,8 +1552,34 @@ BEGIN
         INSERT dbo.DeliveryAttempts (OrderId, AttemptNo, ShipperId, AssignedBy)
         SELECT @OrderId, ISNULL(MAX(AttemptNo), 0) + 1, @ShipperId, @ActorId FROM dbo.DeliveryAttempts WITH (UPDLOCK, HOLDLOCK) WHERE OrderId = @OrderId;
         UPDATE dbo.Orders SET ShipperId = @ShipperId, DeliveryStatus = 'assigned', Status = 'ready' WHERE OrderId = @OrderId;
-        INSERT dbo.Notifications (RecipientId, Category, Title, LinkUrl)
-        SELECT @ShipperId, 'delivery', CONCAT(N'Đơn cần giao: ', OrderCode), CONCAT('/shipper/orders/', OrderId) FROM dbo.Orders WHERE OrderId = @OrderId;
+        INSERT dbo.Notifications (RecipientId, Category, Title, Body, LinkUrl)
+        SELECT @ShipperId, 'delivery', CONCAT(N'Đơn mới cần giao: ', OrderCode), CONCAT(ReceiverName, N' · ', AddressText), CONCAT('/shipper/orders/', OrderCode)
+        FROM dbo.Orders WHERE OrderId = @OrderId;
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
+END
+GO
+
+-- Manager bỏ phân công khi shipper chưa nhận hàng đi giao.
+CREATE OR ALTER PROCEDURE dbo.sp_Delivery_Unassign @OrderId INT, @ActorId INT
+AS
+BEGIN
+    SET NOCOUNT ON; SET XACT_ABORT ON;
+    DECLARE @dstatus VARCHAR(12);
+    IF ISNULL(dbo.fn_ActorRole(@ActorId), '') <> 'owner' THROW 51001, N'Chỉ Chủ tiệm mới được bỏ phân công shipper.', 1;
+    SELECT @dstatus = DeliveryStatus FROM dbo.Orders WHERE OrderId = @OrderId;
+    IF @dstatus IS NULL THROW 51300, N'Không tìm thấy đơn hàng.', 1;
+    IF @dstatus <> 'assigned' THROW 51402, N'Chỉ bỏ phân công được khi shipper chưa nhận hàng đi giao.', 1;
+
+    BEGIN TRY
+        BEGIN TRAN;
+        UPDATE dbo.DeliveryAttempts SET Result = 'cancelled', FinishedAt = SYSDATETIME()
+        WHERE OrderId = @OrderId AND Result = 'in_progress';
+        UPDATE dbo.Orders SET ShipperId = NULL, DeliveryStatus = 'unassigned' WHERE OrderId = @OrderId;
         COMMIT;
     END TRY
     BEGIN CATCH
@@ -1538,7 +1598,7 @@ BEGIN
 END
 GO
 
--- UC49 Shipper lấy hàng tại cửa hàng.
+-- UC49 Shipper lấy hàng tại cửa hàng (giữ tương thích).
 CREATE OR ALTER PROCEDURE dbo.sp_Delivery_Pickup @OrderId INT, @ShipperId INT
 AS
 BEGIN
@@ -1553,34 +1613,52 @@ BEGIN
 END
 GO
 
--- UC49 Shipper bắt đầu giao.
+-- UC49 Shipper Chạm 1: Nhận hàng & bắt đầu đi giao (gộp gọn 1 chạm từ assigned -> delivering).
 CREATE OR ALTER PROCEDURE dbo.sp_Delivery_Start @OrderId INT, @ShipperId INT
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
-    DECLARE @a INT = dbo.fn_OpenAttempt(@OrderId, @ShipperId);
+    DECLARE @a INT = dbo.fn_OpenAttempt(@OrderId, @ShipperId), @assignedAt DATETIME2(0), @now DATETIME2(0) = SYSDATETIME();
     IF @a IS NULL THROW 51410, N'Đơn này không được phân công cho bạn.', 1;
-    IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND PickedAt IS NULL) THROW 51412, N'Chưa lấy hàng tại cửa hàng.', 1;
-    IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND StartedAt IS NOT NULL) THROW 51411, N'Đơn đang được giao rồi.', 1;
-    BEGIN TRAN;
-    UPDATE dbo.DeliveryAttempts SET StartedAt = SYSDATETIME() WHERE AttemptId = @a;
-    UPDATE dbo.Orders SET DeliveryStatus = 'delivering' WHERE OrderId = @OrderId;
-    COMMIT;
+    IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND StartedAt IS NOT NULL)
+        THROW 51411, N'Đơn đang được giao rồi.', 1;
+    SELECT @assignedAt = AssignedAt FROM dbo.DeliveryAttempts WHERE AttemptId = @a;
+    IF @now < @assignedAt SET @now = @assignedAt;
+
+    BEGIN TRY
+        BEGIN TRAN;
+        UPDATE dbo.DeliveryAttempts
+        SET PickedAt = ISNULL(PickedAt, @now),
+            StartedAt = @now
+        WHERE AttemptId = @a;
+
+        UPDATE dbo.Orders
+        SET Status = 'delivering',
+            DeliveryStatus = 'delivering'
+        WHERE OrderId = @OrderId;
+        COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH
 END
 GO
 
--- UC51 Xác nhận giao thành công: bắt buộc ảnh bằng chứng; đơn COD phải chọn cách khách trả và xác nhận đã thu đủ (BR-82, BR-84).
--- Tiền mặt → shipper giữ, chờ nộp (PaymentStatus vẫn cod_pending); chuyển khoản → ghi giao dịch, đơn đã thanh toán.
+-- UC51 Shipper Chạm 2 — Xác nhận giao thành công: bắt buộc ảnh bằng chứng; đơn COD phải chọn cách khách trả và xác nhận đã thu đủ (BR-82, BR-84).
+-- Tiền mặt → shipper giữ, chờ nộp (PaymentStatus vẫn cod_pending); chuyển khoản → ghi giao dịch, đơn đã thanh toán. Báo thông báo cho Manager.
 CREATE OR ALTER PROCEDURE dbo.sp_Delivery_Complete
     @OrderId INT, @ShipperId INT, @ProofPhotoUrl VARCHAR(300), @CodMethod VARCHAR(10) = NULL, @CodConfirmed BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
-    DECLARE @a INT = dbo.fn_OpenAttempt(@OrderId, @ShipperId), @due DECIMAL(12,0), @method VARCHAR(10), @m NVARCHAR(400);
+    DECLARE @a INT = dbo.fn_OpenAttempt(@OrderId, @ShipperId), @due DECIMAL(12,0), @method VARCHAR(10),
+            @code VARCHAR(20), @shipperName NVARCHAR(100), @m NVARCHAR(400);
     IF @a IS NULL THROW 51410, N'Đơn này không được phân công cho bạn.', 1;
     IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND StartedAt IS NULL) THROW 51413, N'Chưa bắt đầu giao đơn này.', 1;
     IF LTRIM(RTRIM(ISNULL(@ProofPhotoUrl, ''))) = '' THROW 51414, N'Cần chụp ảnh bằng chứng giao hàng.', 1;
-    SELECT @due = Total - PaidAmount, @method = PaymentMethod FROM dbo.Orders WHERE OrderId = @OrderId;
+    SELECT @due = Total - PaidAmount, @method = PaymentMethod, @code = OrderCode FROM dbo.Orders WHERE OrderId = @OrderId;
+    SELECT @shipperName = FullName FROM dbo.StaffAccounts WHERE StaffId = @ShipperId;
     IF @method = 'cod' AND @due > 0
     BEGIN
         IF ISNULL(@CodMethod, '') NOT IN ('cash', 'transfer') THROW 51415, N'Chọn cách khách trả tiền: tiền mặt hoặc chuyển khoản.', 1;
@@ -1607,6 +1685,19 @@ BEGIN
             WHERE OrderId = @OrderId;
         END
         UPDATE dbo.Orders SET Status = 'completed', CompletedAt = SYSDATETIME(), DeliveryStatus = 'delivered' WHERE OrderId = @OrderId;
+
+        INSERT dbo.Notifications (RecipientId, Category, Title, Body, LinkUrl)
+        SELECT StaffId,
+               'delivery',
+               CONCAT(N'Giao thành công ', @code),
+               CONCAT(ISNULL(@shipperName, N'Shipper'), N' đã giao hoàn tất',
+                      CASE WHEN @CodMethod = 'cash' THEN CONCAT(N' · thu COD ', FORMAT(@due, 'N0', 'vi-VN'), N' ₫')
+                           WHEN @CodMethod = 'transfer' THEN N' · khách chuyển khoản'
+                           ELSE N'' END),
+               CONCAT('/app/orders/', @code)
+        FROM dbo.StaffAccounts
+        WHERE Status = 'active' AND RoleCode = 'owner';
+
         COMMIT;
     END TRY
     BEGIN CATCH
@@ -1624,7 +1715,7 @@ BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     DECLARE @a INT = dbo.fn_OpenAttempt(@OrderId, @ShipperId), @paid DECIMAL(12,0);
     IF @a IS NULL THROW 51410, N'Đơn này không được phân công cho bạn.', 1;
-    IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND PickedAt IS NULL) THROW 51412, N'Chưa lấy hàng tại cửa hàng.', 1;
+    IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND PickedAt IS NULL) THROW 51412, N'Chưa nhận hàng tại cửa hàng.', 1;
     IF ISNULL(@Result, '') NOT IN ('failed', 'refused') THROW 51417, N'Kết quả phải là "giao thất bại" hoặc "khách từ chối nhận".', 1;
     IF LTRIM(RTRIM(ISNULL(@Reason, ''))) = '' THROW 51418, N'Vui lòng chọn lý do giao không thành công.', 1;
     SELECT @paid = PaidAmount - RefundedAmount FROM dbo.Orders WHERE OrderId = @OrderId;
@@ -1635,7 +1726,8 @@ BEGIN
         WHERE OrderId = @OrderId;
         IF @Result = 'refused' AND @paid > 0 EXEC dbo.sp__AutoRefund @OrderId, NULL, N'Khách từ chối nhận';
         INSERT dbo.Notifications (RecipientId, Category, Title, Body, LinkUrl)
-        SELECT s.StaffId, 'delivery', CONCAT(N'Giao không thành công: ', o.OrderCode), @Reason, CONCAT('/app/orders/', o.OrderId)
+        SELECT s.StaffId, 'delivery', CONCAT(N'Giao không thành công: ', o.OrderCode), @Reason,
+               CASE WHEN @Result = 'failed' THEN '/app/dispatch' ELSE CONCAT('/app/orders/', o.OrderCode) END
         FROM dbo.StaffAccounts s CROSS JOIN dbo.Orders o WHERE o.OrderId = @OrderId AND s.RoleCode = 'owner' AND s.Status = 'active';
         COMMIT;
     END TRY
@@ -1723,7 +1815,7 @@ CREATE OR ALTER PROCEDURE dbo.sp_Payment_GatewayCallback
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
-    DECLARE @orderId INT, @status VARCHAR(12), @total DECIMAL(12,0), @paid DECIMAL(12,0), @m NVARCHAR(400);
+    DECLARE @orderId INT, @status VARCHAR(20), @total DECIMAL(12,0), @paid DECIMAL(12,0), @m NVARCHAR(400);
     IF LTRIM(RTRIM(ISNULL(@GatewayRef, ''))) = '' THROW 51500, N'Thiếu mã tham chiếu giao dịch của cổng thanh toán.', 1;
     SET @OrderCode = UPPER(LTRIM(RTRIM(@OrderCode)));
     IF @OrderCode LIKE '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]' SET @OrderCode = 'DH' + @OrderCode;   -- orderCode số của PayOS
@@ -1754,8 +1846,17 @@ BEGIN
             VALUES ('charge', @orderId, 'vietqr', @Amount, 'success', @GatewayRef);
             UPDATE dbo.Orders
             SET PaidAmount = PaidAmount + @Amount,
-                PaymentStatus = CASE WHEN PaidAmount + @Amount >= Total THEN 'paid' ELSE PaymentStatus END
+                PaymentStatus = CASE WHEN PaidAmount + @Amount >= Total THEN 'paid' ELSE PaymentStatus END,
+                Status = CASE WHEN Status = 'pay_pending' AND PaidAmount + @Amount >= Total THEN 'new' ELSE Status END
             WHERE OrderId = @orderId;
+            IF @status = 'pay_pending' AND @paid + @Amount >= @total
+                INSERT dbo.Notifications (RecipientId, Category, Title, Body, LinkUrl)
+                SELECT s.StaffId, 'order_new', CONCAT(N'Đơn website mới ', o.OrderCode),
+                       CONCAT(o.ReceiverName, N' · ', CASE WHEN o.Fulfillment = 'delivery' THEN N'Giao tận nơi' ELSE N'Nhận tại tiệm' END,
+                              N' · đã thanh toán ', FORMAT(o.Total, 'N0', 'vi-VN'), N' ₫'),
+                       CONCAT('/app/orders/', o.OrderCode)
+                FROM dbo.Orders o CROSS JOIN dbo.StaffAccounts s
+                WHERE o.OrderId = @orderId AND s.Status = 'active' AND s.RoleCode IN ('owner', 'staff');
             IF @status = 'cancelled'
                 EXEC dbo.sp__AutoRefund @orderId, NULL, N'Thanh toán sau khi hủy', @Amount;
             ELSE IF @paid + @Amount > @total
@@ -2091,7 +2192,6 @@ DECLARE @owner INT = (SELECT StaffId FROM dbo.StaffAccounts WHERE Phone = '09030
         @hoa   INT = (SELECT StaffId FROM dbo.StaffAccounts WHERE Phone = '0903000222');
 INSERT dbo.PriceLists (PriceListCode, PriceListName, Channel, Status, EffectiveFrom, IsDefault) VALUES
  ('BG-LE',  N'Giá bán lẻ trên website',  'web',   'active', DATEADD(DAY, -21, @today), 1),
- ('BG-DAT', N'Giá đơn đặt giao tận nơi', 'order', 'active', DATEADD(DAY, -21, @today), 0),
  ('BG-TET', N'Giá Tết 2027 (dự kiến)',   'web',   'draft',  DATEADD(DAY, 45, @today),  0);
 
 -- dòng giá: mỗi quy cách (thịt cắt) hoặc mỗi sản phẩm
@@ -2105,11 +2205,9 @@ WITH lines AS (
 INSERT dbo.PriceListItems (PriceListId, ProductId, OptionId, Price)
 SELECT l.PriceListId, x.ProductId, x.OptionId,
        CASE l.PriceListCode WHEN 'BG-LE' THEN x.Price
-                            WHEN 'BG-DAT' THEN x.Price + CASE WHEN x.ProductType = 'cut' THEN 3000 ELSE 0 END
                             ELSE ROUND(x.Price * 1.12, -3) END
 FROM dbo.PriceLists l
 JOIN lines x ON l.PriceListCode = 'BG-LE'
-             OR (l.PriceListCode = 'BG-DAT' AND x.Status <> 'paused')
              OR (l.PriceListCode = 'BG-TET' AND ISNULL(x.ParentCode, x.CategoryCode) IN ('heo', 'bo', 'combo'));
 
 -- giá đã lên lịch (UC34)
@@ -2121,7 +2219,6 @@ JOIN dbo.Products p ON p.ProductId = i.ProductId
 LEFT JOIN dbo.ProductOptions o ON o.OptionId = i.OptionId
 JOIN (VALUES ('BG-LE',   'HEO-BACHI',  500,  88000,  4, N'Giá nhập tăng',                     1),
              ('BG-LE',   'BO-THAN',    1000, 435000, 9, N'Tỷ giá nhập khẩu',                  1),
-             ('BG-DAT',  'GA-UC',      1000, 95000,  1, N'Khuyến khích khách đặt qua Zalo',   0),
              ('BG-LE',   'SET-LAUBO2', NULL, 279000, 2, N'Khuyến mãi',                        1)
      ) v (List, Sku, Grams, NewPrice, InDays, Reason, ByOwner)
   ON v.List = l.PriceListCode AND v.Sku = p.Sku AND (v.Grams = o.Grams OR (v.Grams IS NULL AND o.OptionId IS NULL));
@@ -2192,14 +2289,14 @@ INSERT dbo.Promotions (PromoName, PromoType, CouponCode, ValueType, Value, MaxDi
 SELECT v.Name, v.PType, v.Code, v.VType, v.Val, v.MaxD, v.MinO, c.CategoryId, v.Combo, v.Channels, v.Grp,
        DATEADD(DAY, v.StartIn, @now), DATEADD(DAY, v.EndIn, @now), v.Lim, v.PerC, v.Used, v.Stack, v.Prio, v.Status, v.Ended, @owner
 FROM (VALUES
- (N'Chào khách mới giảm 10%',       'coupon',      'CHAO10',     'percent',  10,    50000, 200000, NULL,  0, 'web,social',       'new',     -21,  25,  500, 1,    186, 'shipping', 2, 'running',   NULL),
- (N'Đơn từ 500K giảm 30K',          'order_value', NULL,         'fixed',    30000, NULL,  500000, NULL,  0, 'social,phone',     NULL,      -5,   25,  NULL, NULL, 97,  'shipping', 3, 'running',   NULL),
- (N'Freeship khu vực Hòa Lạc',      'coupon',      'FREESHIPHL', 'freeship', 0,     20000, 300000, NULL,  0, 'web,social',       NULL,      -35,  56,  1000, 10,   612, 'all',      5, 'running',   NULL),
- (N'Lẩu cuối tuần giảm 50K',        'coupon',      'LAU50',      'fixed',    50000, NULL,  0,      NULL,  1, 'web,phone,social', NULL,      -2,   12,  200,  2,    41,  'shipping', 2, 'running',   NULL),
- (N'Flash sale bò Úc 20%',          'coupon',      'FLASH20',    'percent',  20,    100000, 0,     'bo',  0, 'web',              NULL,      -1,   1,   50,   1,    50,  'none',     1, 'running',   NULL),
- (N'Noel ấm áp — giảm 50K',         'coupon',      'NOEL50',     'fixed',    50000, NULL,  600000, 'bo',  0, 'web,social',       NULL,       14,  21,  300,  1,    0,   'shipping', 2, 'scheduled', NULL),
- (N'Giảm 15% sườn non cuối tuần',   'coupon',      'SUON15',     'percent',  15,    40000, 0,      'heo', 0, 'social',           'regular', -8,   1,   150,  2,    63,  'none',     2, 'paused',    NULL),
- (N'Black Friday thịt bò',          'coupon',      'BF2026',     'percent',  12,    80000, 400000, 'bo',  0, 'web,social,phone', NULL,      -9,   -6,  400,  1,    400, 'shipping', 1, 'ended',     N'Hết thời gian')
+ (N'Chào khách mới giảm 10%',       'coupon',      'CHAO10',     'percent',  10,    50000, 200000, NULL,  0, 'web', 'new',     -21,  25,  500, 1,    186, 'shipping', 2, 'running',   NULL),
+ (N'Đơn từ 500K giảm 30K',          'order_value', NULL,         'fixed',    30000, NULL,  500000, NULL,  0, 'web', NULL,      -5,   25,  NULL, NULL, 97,  'shipping', 3, 'running',   NULL),
+ (N'Freeship khu vực Hòa Lạc',      'coupon',      'FREESHIPHL', 'freeship', 0,     20000, 300000, NULL,  0, 'web', NULL,      -35,  56,  1000, 10,   612, 'all',      5, 'running',   NULL),
+ (N'Lẩu cuối tuần giảm 50K',        'coupon',      'LAU50',      'fixed',    50000, NULL,  0,      NULL,  1, 'web', NULL,      -2,   12,  200,  2,    41,  'shipping', 2, 'running',   NULL),
+ (N'Flash sale bò Úc 20%',          'coupon',      'FLASH20',    'percent',  20,    100000, 0,     'bo',  0, 'web', NULL,      -1,   1,   50,   1,    50,  'none',     1, 'running',   NULL),
+ (N'Noel ấm áp — giảm 50K',         'coupon',      'NOEL50',     'fixed',    50000, NULL,  600000, 'bo',  0, 'web', NULL,       14,  21,  300,  1,    0,   'shipping', 2, 'scheduled', NULL),
+ (N'Giảm 15% sườn non cuối tuần',   'coupon',      'SUON15',     'percent',  15,    40000, 0,      'heo', 0, 'web', 'regular', -8,   1,   150,  2,    63,  'none',     2, 'paused',    NULL),
+ (N'Black Friday thịt bò',          'coupon',      'BF2026',     'percent',  12,    80000, 400000, 'bo',  0, 'web', NULL,      -9,   -6,  400,  1,    400, 'shipping', 1, 'ended',     N'Hết thời gian')
 ) v (Name, PType, Code, VType, Val, MaxD, MinO, Cat, Combo, Channels, Grp, StartIn, EndIn, Lim, PerC, Used, Stack, Prio, Status, Ended)
 LEFT JOIN dbo.Categories c ON c.CategoryCode = v.Cat;
 GO
@@ -2248,13 +2345,13 @@ EXEC dbo.sp_Delivery_Start @o, @tuan;
 EXEC dbo.sp_Delivery_Complete @o, @tuan, @ProofPhotoUrl = '/uploads/proof/dh2.jpg';
 DECLARE @order2 INT = @o;
 
--- Đơn 3: khách quen gọi điện đặt cho đám giỗ (giá bảng đặt hàng BG-DAT), cửa hàng gửi mã VietQR của PayOS, khách trả trước — đang soạn
+-- Đơn 3: khách quen đặt qua website cho đám giỗ, trả trước VietQR qua PayOS — đang soạn
 DECLARE @i3 dbo.OrderItemInput;
 INSERT @i3 SELECT 1, ProductId, OptionId, 3, N'Nguyên miếng', NULL FROM @P WHERE Sku = 'BO-BAP' AND Grams = 1000;
 INSERT @i3 SELECT 2, ProductId, OptionId, 2, N'Thái lát', NULL FROM @P WHERE Sku = 'HEO-BACHI' AND Grams = 1000;
-EXEC dbo.sp_Order_Place @Channel = 'phone', @CustomerId = 3, @ReceiverName = N'Cô Ba', @ReceiverPhone = '0909111222', @Fulfillment = 'delivery',
+EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 3, @ReceiverName = N'Cô Ba', @ReceiverPhone = '0909111222', @Fulfillment = 'delivery',
      @AddressText = N'Chợ Hòa Lạc, Thạch Hòa, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 1.7, @SlotDate = @tmr, @SlotStart = '06:00', @SlotEnd = '07:00',
-     @PaymentMethod = 'vietqr', @CustomerNote = N'Giao trước 6h30, nấu đám giỗ', @CreatedBy = @hoa, @Quiet = 1, @Items = @i3, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
+     @PaymentMethod = 'vietqr', @CustomerNote = N'Giao trước 6h30, nấu đám giỗ', @Quiet = 1, @Items = @i3, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
 SELECT @t = Total FROM dbo.Orders WHERE OrderId = @o;
 SET @ref = 'FT' + RIGHT(@code, 9);
 SET @code = RIGHT(@code, 9);   -- PayOS gửi orderCode dạng số
@@ -2304,17 +2401,19 @@ EXEC dbo.sp_Order_Cancel @o, @ActorId = @owner, @Reason = N'Hết hàng', @Note 
 SELECT @r = RefundId FROM dbo.Refunds WHERE OrderId = @o;
 EXEC dbo.sp_Refund_Decide @r, @owner, @Approve = 1, @GatewayRef = 'HOAN-FT0001';
 
--- Đơn 7: khách đặt qua Zalo, nhận tại cửa hàng, trả tiền mặt tại quầy
+-- Đơn 7: khách đặt qua website, nhận tại cửa hàng, thanh toán VietQR trước khi nhận
 DECLARE @i7 dbo.OrderItemInput;
 INSERT @i7 SELECT 1, ProductId, OptionId, 1, N'Chặt miếng', NULL FROM @P WHERE Sku = 'GA-DUI' AND Grams = 1000;
-EXEC dbo.sp_Order_Place @Channel = 'social', @CustomerId = 8, @ReceiverName = N'Võ Thanh Sơn', @ReceiverPhone = '0905456789', @Fulfillment = 'pickup',
-     @SlotDate = @tmr, @SlotStart = '07:00', @SlotEnd = '09:00', @PaymentMethod = 'cash', @CreatedBy = @lan, @Quiet = 1, @Items = @i7, @OrderId = @o OUTPUT;
+EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 8, @ReceiverName = N'Võ Thanh Sơn', @ReceiverPhone = '0905456789', @Fulfillment = 'pickup',
+     @SlotDate = @tmr, @SlotStart = '07:00', @SlotEnd = '09:00', @PaymentMethod = 'vietqr', @Quiet = 1, @Items = @i7, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
 SELECT @t = Total FROM dbo.Orders WHERE OrderId = @o;
+SET @ref = 'FT' + RIGHT(@code, 9);
+EXEC dbo.sp_Payment_GatewayCallback @GatewayRef = @ref, @OrderCode = @code, @Amount = @t, @Success = 1;
 EXEC dbo.sp_Order_Confirm @o, @lan;
 EXEC dbo.sp_Order_StartPicking @o, @lan;
 UPDATE dbo.OrderItems SET IsPicked = 1 WHERE OrderId = @o;
 EXEC dbo.sp_Order_MarkReady @o, @lan;
-EXEC dbo.sp_Order_CompletePickup @o, @lan, @CashReceived = @t;
+EXEC dbo.sp_Order_CompletePickup @o, @lan;
 
 -- Đơn 8: giao thất bại (không liên lạc được) → chờ Chủ tiệm giao lại
 DECLARE @i8 dbo.OrderItemInput;
@@ -2350,6 +2449,33 @@ EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 1, @ReceiverName = N'Ngu
      @AddressText = N'Lô E, Khu CNC Hòa Lạc, Thạch Thất', @ZoneId = @z2, @DistanceKm = 2.6, @SlotDate = @tmr, @SlotStart = '18:00', @SlotEnd = '19:00',
      @PaymentMethod = 'cod', @Quiet = 1, @Items = @i10, @OrderId = @o OUTPUT;
 EXEC dbo.sp_Order_Confirm @o, @hoa;
+
+-- Đơn 11–13: dữ liệu mẫu giữ ở trạng thái Mới để Staff thao tác trực tiếp trên Kanban.
+DECLARE @i11 dbo.OrderItemInput;
+INSERT @i11 SELECT 1, ProductId, OptionId, 1, N'Thái miếng', NULL FROM @P WHERE Sku = 'NT-GAN' AND Grams = 300;
+EXEC dbo.sp_Order_Place @Channel = 'web', @ReceiverName = N'Phạm Ngọc Anh', @ReceiverPhone = '0906111222', @Fulfillment = 'delivery',
+     @AddressText = N'Thôn 3, Thạch Hòa, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 1.2, @SlotDate = @tmr, @SlotStart = '10:00', @SlotEnd = '11:00',
+     @PaymentMethod = 'cod', @CustomerNote = N'[DEMO-NEW-01]', @Quiet = 1, @Items = @i11, @OrderId = @o OUTPUT;
+
+DECLARE @i12 dbo.OrderItemInput;
+INSERT @i12 SELECT 1, ProductId, NULL, 2, NULL, NULL FROM @P WHERE Sku = 'KH-MUOI';
+EXEC dbo.sp_Order_Place @Channel = 'web', @ReceiverName = N'Trần Minh Châu', @ReceiverPhone = '0906333444', @Fulfillment = 'pickup',
+     @SlotDate = @tmr, @SlotStart = '14:00', @SlotEnd = '15:00', @PaymentMethod = 'vietqr',
+     @CustomerNote = N'[DEMO-NEW-02]', @Quiet = 1, @Items = @i12, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
+SELECT @t = Total FROM dbo.Orders WHERE OrderId = @o;
+EXEC dbo.sp_Payment_GatewayCallback @GatewayRef = 'DEMO-NEW-02-PAID', @OrderCode = @code, @Amount = @t, @Success = 1;
+
+DECLARE @i13 dbo.OrderItemInput;
+INSERT @i13 SELECT 1, ProductId, NULL, 1, NULL, NULL FROM @P WHERE Sku = 'BO-DONG';
+EXEC dbo.sp_Order_Place @Channel = 'web', @ReceiverName = N'Nguyễn Thu Hà', @ReceiverPhone = '0906555666', @Fulfillment = 'delivery',
+     @AddressText = N'Khu Đại học FPT, Hòa Lạc', @ZoneId = @z2, @DistanceKm = 2.8, @SlotDate = @tmr, @SlotStart = '16:00', @SlotEnd = '17:00',
+     @PaymentMethod = 'cod', @CustomerNote = N'[DEMO-NEW-03]', @Quiet = 1, @Items = @i13, @OrderId = @o OUTPUT;
+
+DECLARE @i14 dbo.OrderItemInput;
+INSERT @i14 SELECT 1, ProductId, NULL, 1, NULL, NULL FROM @P WHERE Sku = 'KH-MUOI';
+EXEC dbo.sp_Order_Place @Channel = 'web', @ReceiverName = N'Lê Quốc Bảo', @ReceiverPhone = '0906777888', @Fulfillment = 'delivery',
+     @AddressText = N'Thôn 2, Bình Yên, Thạch Thất', @ZoneId = @z1, @DistanceKm = 1.8, @SlotDate = @tmr, @SlotStart = '18:00', @SlotEnd = '19:00',
+     @PaymentMethod = 'cod', @CustomerNote = N'[DEMO-NEW-04]', @Quiet = 1, @Items = @i14, @OrderId = @o OUTPUT;
 
 /* ---------- Phản ánh ---------- */
 INSERT dbo.Feedbacks (CustomerId, ContactPhone, OrderId, ProductId, FeedbackType, Channel, Priority, Status, Title, Content, AssigneeId,

@@ -81,10 +81,10 @@ export function Pagination({ page = 1, total = 1, count, onChange }) {
 }
 
 /** Thanh lọc phía trên bảng: ô tìm kiếm + children (select, date...) + actions bên phải */
-export function FilterBar({ search, onSearch, placeholder = 'Tìm kiếm…', children, actions, className }) {
+export function FilterBar({ search, onSearch, placeholder = 'Tìm kiếm…', searchClassName = 'w-60', children, actions, className }) {
   return (
     <div className={clsx('flex flex-wrap items-center gap-2 px-4 py-3 border-b border-line', className)}>
-      {onSearch && <Input icon={Search} value={search} onChange={(e) => onSearch(e.target.value)} placeholder={placeholder} className="w-60" size="sm" />}
+      {onSearch && <Input icon={Search} value={search} onChange={(e) => onSearch(e.target.value)} placeholder={placeholder} className={searchClassName} size="sm" />}
       {children}
       {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
     </div>

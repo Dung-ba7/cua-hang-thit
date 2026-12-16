@@ -1,13 +1,12 @@
 import clsx from 'clsx'
 import { NavLink, Outlet } from 'react-router-dom'
-import { Banknote, ListChecks, Map, User } from 'lucide-react'
+import { Banknote, ListChecks, User } from 'lucide-react'
 import { useSession } from '@/lib/session'
 import { canUseSurface } from '@/app/navigation'
 import Forbidden from '@/components/Forbidden'
 
 const TABS = [
   { to: '/shipper', label: 'Đơn', icon: ListChecks, end: true },
-  { to: '/shipper/map', label: 'Bản đồ', icon: Map },
   { to: '/shipper/cod', label: 'COD', icon: Banknote },
   { to: '/shipper/account', label: 'Tài khoản', icon: User },
 ]
@@ -27,7 +26,7 @@ export default function ShipperLayout() {
         <main className="flex-1 pb-20">
           <Outlet />
         </main>
-        <nav className="fixed bottom-0 w-full max-w-[420px] bg-surface border-t border-line grid grid-cols-4 h-16 z-20">
+        <nav className="fixed bottom-0 w-full max-w-[420px] bg-surface border-t border-line grid grid-cols-3 h-16 z-20">
           {TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => clsx('flex flex-col items-center justify-center gap-1 text-[11px] font-medium', isActive ? 'text-primary' : 'text-ink-muted')}>
               <t.icon className="size-5" />

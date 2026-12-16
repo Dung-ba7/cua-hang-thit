@@ -5,17 +5,19 @@ import { QRCodeSVG } from 'qrcode.react'
 import { CheckCircle2, Clock, HandCoins, Info } from 'lucide-react'
 import { Badge, Button, EmptyState, Money, useToast } from '@/components/ui'
 import { dateTime, time } from '@/lib/format'
-import { nowIso, ordersStore, useOrders } from '@/modules/orders/store'
+import { useOrders } from '@/modules/orders/store'
+import { useSession } from '@/lib/session'
 import { codAmount, orderCustomer } from '@/modules/orders/mocks'
-import { ME, addHandover, codSummary, handoverExpected, handoverReceived, nextHandoverId, shipperOf, useHandovers } from '../mocks'
+import { codSummary, handoverExpected, handoverReceived } from '../utils'
+import { submitCodApi, useDelivery } from '../store'
 import { BottomSheet, MobileTopBar, StickyCta } from '../components/MobileBits'
 
 export default function ShipperCodPage() {
   const orders = useOrders()
-  const handovers = useHandovers()
+  const { handovers } = useDelivery()
+  const { user: me } = useSession()
   const toast = useToast()
-  const me = shipperOf(ME)
-  const cod = codSummary(ME, orders, handovers)
+  const cod = codSummary(me.id, orders, handovers)
   const pendingIds = new Set(handovers.filter((h) => h.status === 'pending').map((h) => h.id))
   const notSubmitted = cod.unsubmittedOrders.filter((o) => !pendingIds.has(o.handoverId))
   const [sheet, setSheet] = useState(false)
@@ -23,21 +25,19 @@ export default function ShipperCodPage() {
   const [created, setCreated] = useState(null)
   const selected = sel ?? notSubmitted.map((o) => o.id)
   const selTotal = notSubmitted.filter((o) => selected.includes(o.id)).reduce((s, o) => s + codAmount(o), 0)
-  const myHandovers = handovers.filter((h) => h.shipperId === ME)
+  const myHandovers = handovers.filter((h) => Number(h.shipperId) === Number(me.id))
   const showH = created ? handovers.find((h) => h.id === created) : null
 
-  const createHandover = () => {
-    const id = nextHandoverId()
-    addHandover({ id, shipperId: ME, createdAt: nowIso(), orderIds: selected, expected: selTotal, received: null, receivedBy: null, status: 'pending' })
-    ordersStore.set((list) => list.map((o) => (selected.includes(o.id) ? { ...o, handoverId: id } : o)))
-    setCreated(id)
-    setSel(null)
-    toast(`Đã tạo mã bàn giao ${id}`)
+  const createHandover = async () => {
+    try {
+      const result = await submitCodApi(selected)
+      setCreated(result.id); setSel(null); toast(`Đã tạo mã bàn giao ${result.code ?? result.id}`)
+    } catch (err) { toast(err.message, 'danger') }
   }
 
   return (
     <>
-      <MobileTopBar title="Ví COD" subtitle={`${me.name} · hôm nay 03/12`} />
+      <MobileTopBar title="Ví COD" subtitle={me.name} />
       <div className="p-4 space-y-3">
         <div className="rounded-xl bg-ink text-white p-4">
           <p className="text-xs text-white/60">COD đang giữ</p>
@@ -186,7 +186,7 @@ export default function ShipperCodPage() {
         {showH && (
           <div className="flex flex-col items-center text-center">
             <div className="p-3 rounded-xl border border-line bg-white">
-              <QRCodeSVG value={`FRESHMEAT|${showH.id}|${ME}|${handoverExpected(showH, orders)}`} size={200} level="M" />
+              <QRCodeSVG value={`FRESHMEAT|${showH.id}|${me.id}|${handoverExpected(showH, orders)}`} size={200} level="M" />
             </div>
             <p className="num text-2xl font-bold mt-3 tracking-wider">{showH.id}</p>
             <Money value={handoverExpected(showH, orders)} className="text-xl font-semibold mt-1" />

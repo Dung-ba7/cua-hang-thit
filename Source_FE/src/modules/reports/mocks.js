@@ -19,6 +19,7 @@ const addDays = (iso, n) => {
 const ddmm = (d) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
 const WEEKDAY = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 
+// ===== Dashboard hôm nay =====
 /** Đơn vị đếm của hàng không bán theo kg */
 export const UNIT_LABEL = { tray: 'khay', pack: 'gói', portion: 'phần', set: 'set' }
 
@@ -35,7 +36,7 @@ export function dailySales(days, to = TODAY) {
   })
 }
 
-/** Đơn Website do nhân viên xác nhận / xử lý */
+/** Đơn do nhân viên xác nhận / soạn hàng trên website */
 export const salesByStaff = (total) => {
   const sellers = staff.filter((s) => ['staff', 'owner'].includes(s.role) && s.status === 'active')
   const shares = [0.29, 0.24, 0.21, 0.16, 0.1]

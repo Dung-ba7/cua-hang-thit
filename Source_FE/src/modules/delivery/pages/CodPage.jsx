@@ -4,14 +4,14 @@ import { Link } from 'react-router-dom'
 import { CheckCircle2, HandCoins, Wallet } from 'lucide-react'
 import { Alert, Avatar, Badge, Button, Card, EmptyState, Field, FilterBar, Input, Modal, Money, PageHeader, Select, StatCard, Table, Tabs, Textarea, useToast } from '@/components/ui'
 import { dateTime, time } from '@/lib/format'
-import { useSession } from '@/lib/session'
-import { nowIso, ordersStore, useOrders } from '@/modules/orders/store'
+import { useOrders } from '@/modules/orders/store'
 import { codAmount, orderCustomer } from '@/modules/orders/mocks'
-import { addHandover, codSummary, handoverExpected, handoverReceived, nextHandoverId, shipperOf, shippers, updateHandover, useHandovers } from '../mocks'
+import { codSummary, handoverExpected, handoverReceived } from '../utils'
+import { confirmCodApi, useDelivery } from '../store'
 
 export default function CodPage() {
   const orders = useOrders()
-  const handovers = useHandovers()
+  const { handovers, shippers } = useDelivery()
   const [tab, setTab] = useState('shippers')
   const [receive, setReceive] = useState(null) // { shipperId, handoverId? }
   const [hq, setHq] = useState('')
@@ -23,7 +23,7 @@ export default function CodPage() {
 
   const hRows = useMemo(
     () =>
-      handovers.filter((h) => (!hShipper || h.shipperId === hShipper) && (!hq || `${h.id} ${h.orderIds.join(' ')}`.toLowerCase().includes(hq.toLowerCase()))).map((h) => ({ ...h, exp: handoverExpected(h, orders), rec: h.status === 'confirmed' ? handoverReceived(h, orders) : null })),
+      handovers.filter((h) => (!hShipper || String(h.shipperId) === String(hShipper)) && (!hq || `${h.id} ${(h.orderIds ?? []).join(' ')}`.toLowerCase().includes(hq.toLowerCase()))).map((h) => ({ ...h, exp: handoverExpected(h, orders), rec: h.status === 'confirmed' ? handoverReceived(h, orders) : null })),
     [handovers, orders, hq, hShipper],
   )
 
@@ -36,7 +36,6 @@ export default function CodPage() {
           <Avatar name={r.name} size="sm" />
           <div>
             <p className="font-medium">{r.name}</p>
-            <p className="text-[11px] text-ink-muted">{r.zone}</p>
           </div>
         </div>
       ),
@@ -74,7 +73,7 @@ export default function CodPage() {
 
   const hColumns = [
     { key: 'id', header: 'Mã bàn giao', render: (h) => <span className="num font-semibold">{h.id}</span> },
-    { key: 'shipper', header: 'Shipper', render: (h) => shipperOf(h.shipperId)?.name },
+    { key: 'shipper', header: 'Shipper', render: (h) => shippers.find((s) => Number(s.id) === Number(h.shipperId))?.name ?? h.shipperName ?? '—' },
     {
       key: 'orders',
       header: 'Đơn',
@@ -172,8 +171,8 @@ export default function CodPage() {
 
 function ReceiveModal({ shipperId, handoverId, orders, handovers, onClose }) {
   const toast = useToast()
-  const { user } = useSession()
-  const s = shipperOf(shipperId)
+  const { shippers } = useDelivery()
+  const s = shippers.find((x) => Number(x.id) === Number(shipperId))
   const summary = codSummary(shipperId, orders, handovers)
   const pendingH = handovers.find((h) => h.id === handoverId)
   const candidates = summary.unsubmittedOrders
@@ -185,15 +184,13 @@ function ReceiveModal({ shipperId, handoverId, orders, handovers, onClose }) {
   const diff = Number(counted || 0) - expected
   const valid = sel.length > 0 && counted !== '' && (diff === 0 || reason.trim())
 
-  const confirm = () => {
-    const at = nowIso()
-    const id = pendingH?.id ?? nextHandoverId()
-    const rec = { shipperId, orderIds: sel, expected, received: Number(counted), receivedBy: user.name, status: 'confirmed', confirmedAt: at, note: diff !== 0 ? `${diff < 0 ? 'Thiếu' : 'Thừa'} ${Math.abs(diff).toLocaleString('vi-VN')} ₫ — ${reason}` : undefined }
-    if (pendingH) updateHandover(id, rec)
-    else addHandover({ id, createdAt: at, ...rec })
-    ordersStore.set((list) => list.map((o) => (sel.includes(o.id) ? { ...o, handoverId: id } : o)))
-    toast(`Đã nhận ${Number(counted).toLocaleString('vi-VN')} ₫ từ ${s.name} — ${id}`)
-    onClose()
+  const confirm = async () => {
+    if (!pendingH) return toast('Shipper cần tạo biên bản COD trước', 'danger')
+    try {
+      await confirmCodApi(pendingH.id, Number(counted), reason || null)
+      toast(`Đã nhận ${Number(counted).toLocaleString('vi-VN')} ₫ từ ${s.name} — ${pendingH.code ?? pendingH.id}`)
+      onClose()
+    } catch (err) { toast(err.message, 'danger') }
   }
 
   return (

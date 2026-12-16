@@ -1,104 +1,119 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { CalendarClock, Copy, Lock, Percent, Play, Plus, Save, Tags, X } from 'lucide-react'
+import { Archive, Copy, Lock, Percent, Play, Plus, Save, Star, Tags } from 'lucide-react'
 import {
-  Alert, Badge, Button, Can, Card, CardHeader, ConfirmDialog, EmptyState, Field, FilterBar, IconButton, Input, Modal, Money, PageHeader,
-  ProductThumb, ReasonModal, Select, StatCard, StatusBadge, Table, unitLabel, useToast,
+  Alert, Badge, Button, Can, Card, ConfirmDialog, EmptyState, Field, FilterBar, Input, Modal, Money, PageHeader, ProductThumb, ReasonModal,
+  Select, StatCard, StatusBadge, Table, unitLabel, useToast,
 } from '@/components/ui'
-import { date, diffPct, money, number, pct } from '@/lib/format'
+import { date, diffPct, number, pct } from '@/lib/format'
+import { productEmoji } from '@/lib/look'
 import { useSession } from '@/lib/session'
-import { lineLabel, optionOf, productOf, TODAY } from '@/mocks/data'
-import {
-  CHANNEL_OPTIONS, channelLabel, costOf, GROUP_OPTIONS, groupLabel, initialPriceLists, initialScheduledPrices, listPriceOf, PRICE_LIST_STATUS,
-  PRICE_REASONS, priceKey,
-} from '../mocks'
+import { useLoad } from '@/lib/useLoad'
+import { priceListsApi } from '../api'
+import { channelLabel, PRICE_LIST_STATUS, PRICE_REASONS } from '../mocks'
 
-const roundK = (v) => Math.round(v / 1000) * 1000
+const roundK = (v) => Math.max(1000, Math.round(v / 1000) * 1000)
+/** Ngày hôm nay theo máy (YYYY-MM-DD) — bảng giá dùng ngày thật như database */
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const lineName = (it) => `${it.name}${it.optionLabel ? ` · ${it.optionLabel}` : ''}`
 
 export default function PriceLists() {
   const toast = useToast()
-  const { can, user } = useSession()
+  const { can } = useSession()
   const canPrice = can('price.edit')
   const lockTitle = canPrice ? undefined : 'Bạn không có quyền sửa giá bán (price.edit)'
 
-  const [lists, setLists] = useState(initialPriceLists)
-  const [scheduled, setScheduled] = useState(initialScheduledPrices)
-  const [selectedId, setSelectedId] = useState('BG-LE')
-  const [channelFilter, setChannelFilter] = useState('')
-  const [groupFilter, setGroupFilter] = useState('')
+  const lists = useLoad(() => priceListsApi.list(), [])
+  const all = useMemo(() => lists.data ?? [], [lists.data])
+  const [pickedId, setPickedId] = useState(null)
+  const selectedId = pickedId ?? (all.find((l) => l.isDefault) ?? all[0])?.id ?? null
+  const detail = useLoad(() => (selectedId ? priceListsApi.get(selectedId) : Promise.resolve(null)), [selectedId])
+  const list = detail.data?.id === selectedId ? detail.data : null
+
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState({})
-  const [effective, setEffective] = useState(TODAY)
   const [reasonOpen, setReasonOpen] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(null) // null | { source?: list }
   const [bulkOpen, setBulkOpen] = useState(false)
-  const [activateOpen, setActivateOpen] = useState(false)
-  const [cancelSch, setCancelSch] = useState(null)
+  const [confirm, setConfirm] = useState(null) // 'activate' | 'archive'
+  const [busy, setBusy] = useState(false)
 
-  const visibleLists = lists.filter((l) => (!channelFilter || l.channel === channelFilter) && (!groupFilter || l.group === groupFilter))
-  const list = lists.find((l) => l.id === selectedId)
-  const schedOf = (listId, key) => scheduled.find((s) => s.listId === listId && priceKey(s) === key)
+  const visibleLists = all
+  const editable = canPrice && list && list.status !== 'archived'
 
   const rows = useMemo(() => {
     if (!list) return []
     const q = search.trim().toLowerCase()
-    // Mỗi dòng = 1 sản phẩm (sơ chế sẵn / combo) hoặc 1 quy cách của hàng cắt
-    return list.items
-      .map((it) => {
-        const product = productOf(it.productId)
-        return { ...it, id: priceKey(it), product, option: optionOf(product, it.optionId), base: listPriceOf(it), cost: costOf(it) }
-      })
-      .filter((r) => r.product && (!q || `${r.product.name} ${r.product.sku} ${r.option?.label ?? ''}`.toLowerCase().includes(q)))
+    // Mỗi dòng = 1 sản phẩm (đóng sẵn / combo) hoặc 1 quy cách của hàng cắt
+    return list.items.filter((r) => !q || `${r.name} ${r.sku} ${r.optionLabel ?? ''}`.toLowerCase().includes(q))
   }, [list, search])
 
-  const itemOf = (key) => list?.items.find((i) => priceKey(i) === key)
-
-  const changed = Object.entries(draft).filter(([key, v]) => Number(v) > 0 && itemOf(key)?.price !== Number(v))
+  const itemOf = (id) => list?.items.find((i) => i.id === Number(id))
+  const changed = Object.entries(draft).filter(([id, v]) => Number(v) > 0 && itemOf(id)?.price !== Number(v))
+  const invalid = Object.values(draft).some((v) => v !== '' && !(Number(v) > 0))
 
   const selectList = (id) => {
-    setSelectedId(id)
+    setPickedId(id)
     setDraft({})
     setSearch('')
   }
 
-  const commit = ({ reason, note }) => {
-    const future = effective > TODAY
-    const why = note ? `${reason} — ${note}` : reason
-    if (future) {
-      setScheduled((s) => [
-        ...s.filter((x) => !(x.listId === list.id && changed.some(([key]) => key === priceKey(x)))),
-        ...changed.map(([key, v]) => {
-          const it = itemOf(key)
-          return { id: `sch-${key}-${Date.now()}`, listId: list.id, productId: it.productId, optionId: it.optionId, oldPrice: it.price, newPrice: Number(v), effectiveFrom: effective, by: user.name, reason: why }
-        }),
-      ])
-      toast(`Đã lên lịch ${changed.length} giá mới từ ${date(effective)}`)
-    } else {
-      const map = Object.fromEntries(changed.map(([key, v]) => [key, Number(v)]))
-      setLists((ls) => ls.map((l) => (l.id === list.id ? { ...l, items: l.items.map((i) => (map[priceKey(i)] ? { ...i, price: map[priceKey(i)] } : i)) } : l)))
-      toast(`Đã cập nhật ${changed.length} giá trong “${list.name}”`)
+  /** Chạy thao tác API, báo lỗi bằng toast; trả kết quả hoặc undefined */
+  const run = async (fn) => {
+    setBusy(true)
+    try {
+      return await fn()
+    } catch (e) {
+      toast(e.message, 'danger')
+    } finally {
+      setBusy(false)
     }
-    setDraft({})
+  }
+
+  const commit = async ({ reason, note }) => {
+    const saved = await run(() =>
+      priceListsApi.updatePrices(list.id, changed.map(([id, v]) => ({ id: Number(id), price: Number(v) })), note ? `${reason} — ${note}` : reason),
+    )
     setReasonOpen(false)
+    if (!saved) return
+    detail.setData(saved)
+    setDraft({})
+    toast(`Đã cập nhật ${changed.length} giá trong “${list.name}”`)
   }
 
-  const applyNow = (s) => {
-    setLists((ls) => ls.map((l) => (l.id === s.listId ? { ...l, items: l.items.map((i) => (priceKey(i) === priceKey(s) ? { ...i, price: s.newPrice } : i)) } : l)))
-    setScheduled((x) => x.filter((y) => y.id !== s.id))
-    toast(`Đã áp dụng ngay giá mới cho ${lineLabel(s)}`)
+  const action = async (kind) => {
+    const fn = { activate: priceListsApi.activate, default: priceListsApi.setDefault, archive: priceListsApi.archive }[kind]
+    const saved = await run(() => fn(list.id))
+    setConfirm(null)
+    if (!saved) return
+    detail.setData(saved)
+    lists.reload()
+    toast({ activate: 'Đã kích hoạt bảng giá — áp dụng từ hôm nay', default: `“${list.name}” là bảng giá mặc định`, archive: 'Đã ngừng dùng bảng giá' }[kind])
   }
 
-  const upcoming = [...scheduled].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
+  const create = async (body) => {
+    const saved = await run(() => priceListsApi.create(body))
+    if (!saved) return
+    setCreateOpen(null)
+    lists.reload()
+    selectList(saved.id)
+    toast(`Đã tạo bảng giá nháp “${saved.name}” (${saved.lineCount} dòng giá)`)
+  }
+
+  const count = (st) => all.filter((l) => l.status === st).length
 
   return (
     <div>
       <PageHeader
         title="Bảng giá"
-        subtitle="Giá bán theo kênh và nhóm khách — thịt cắt theo từng quy cách, hàng sơ chế sẵn / set theo sản phẩm; lên lịch giá tương lai."
+        subtitle="Giá bán trên website — thịt cắt theo từng quy cách, hàng đóng sẵn / set theo sản phẩm. Sửa giá có hiệu lực ngay."
         breadcrumbs={[{ label: 'Sản phẩm', to: '/app/products' }, { label: 'Bảng giá' }]}
         actions={
-          <Button icon={Plus} disabled={!canPrice} title={lockTitle} onClick={() => setCreateOpen(true)}>
+          <Button icon={Plus} disabled={!canPrice} title={lockTitle} onClick={() => setCreateOpen({})}>
             Tạo bảng giá
           </Button>
         }
@@ -106,59 +121,62 @@ export default function PriceLists() {
 
       {!canPrice && (
         <Alert tone="warning" title="Chế độ chỉ xem" className="mb-6">
-          Vai trò hiện tại không có quyền <span className="font-medium">Sửa giá bán</span>. Các ô giá và thao tác lên lịch bị khóa.
+          Vai trò hiện tại không có quyền <span className="font-medium">Sửa giá bán</span>. Các ô giá và thao tác bị khóa.
         </Alert>
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Bảng giá đang áp dụng" value={lists.filter((l) => l.status === 'active').length} icon={Tags} tone="fresh" />
-        <StatCard label="Bảng giá nháp" value={lists.filter((l) => l.status === 'draft').length} icon={Tags} />
-        <StatCard label="Giá đã lên lịch" value={scheduled.length} icon={CalendarClock} tone="info" hint={upcoming[0] ? `gần nhất ${date(upcoming[0].effectiveFrom)}` : undefined} />
-        <StatCard label="Kênh × nhóm khách" value={`${CHANNEL_OPTIONS.length} × ${GROUP_OPTIONS.length}`} icon={Percent} hint="Website / Đơn đặt · Lẻ / Sỉ" />
+        <StatCard label="Bảng giá đang áp dụng" value={count('active')} icon={Tags} tone="fresh" />
+        <StatCard label="Bảng giá nháp" value={count('draft')} icon={Tags} />
+        <StatCard label="Ngừng dùng" value={count('archived')} icon={Archive} />
+        <StatCard label="Kênh bán" value="Website" icon={Percent} hint="Áp dụng duy nhất cho website" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3 items-start">
         <Card padded={false}>
-          <div className="p-4 border-b border-line flex gap-2">
-            <Select size="sm" value={channelFilter} onChange={(e) => setChannelFilter(e.target.value)} placeholder="Mọi kênh" options={CHANNEL_OPTIONS} />
-            <Select size="sm" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} placeholder="Mọi nhóm khách" options={GROUP_OPTIONS} />
-          </div>
-          {visibleLists.length === 0 ? (
-            <EmptyState icon={Tags} title="Không có bảng giá" description="Không có bảng giá phù hợp bộ lọc." />
+          {lists.error ? (
+            <EmptyState icon={Tags} title="Không tải được bảng giá" description={lists.error.message} action={<Button size="sm" variant="secondary" onClick={lists.reload}>Thử lại</Button>} />
+          ) : visibleLists.length === 0 ? (
+            <EmptyState icon={Tags} title={lists.loading ? 'Đang tải…' : 'Không có bảng giá'} description={lists.loading ? undefined : 'Không có bảng giá phù hợp bộ lọc.'} />
           ) : (
             <ul className="divide-y divide-line">
-              {visibleLists.map((l) => {
-                const nSch = scheduled.filter((s) => s.listId === l.id).length
-                return (
-                  <li key={l.id}>
-                    <button type="button" onClick={() => selectList(l.id)} className={clsx('w-full text-left px-4 py-3 transition', l.id === selectedId ? 'bg-primary-soft/50 border-l-2 border-primary' : 'hover:bg-surface-muted border-l-2 border-transparent')}>
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-medium text-ink">{l.name}</p>
-                        <StatusBadge map={PRICE_LIST_STATUS} value={l.status} />
-                      </div>
-                      <p className="text-xs text-ink-muted mt-1">
-                        {channelLabel(l.channel)} · {groupLabel(l.group)}
-                      </p>
-                      <div className="flex items-center gap-2 mt-1.5 text-xs text-ink-subtle">
-                        <span className="num">{new Set(l.items.map((i) => i.productId)).size} SP · {l.items.length} giá</span>·<span>Từ {date(l.effectiveFrom)}</span>
-                        {nSch > 0 && (
-                          <Badge tone="info" icon={CalendarClock}>
-                            {nSch} sắp đổi
-                          </Badge>
-                        )}
-                        {l.isDefault && <Badge dot={false}>Mặc định</Badge>}
-                      </div>
-                    </button>
-                  </li>
-                )
-              })}
+              {visibleLists.map((l) => (
+                <li key={l.id}>
+                  <button
+                    type="button"
+                    onClick={() => selectList(l.id)}
+                    className={clsx(
+                      'w-full text-left px-4 py-3 transition',
+                      l.id === selectedId ? 'bg-primary-soft/50 border-l-2 border-primary' : 'hover:bg-surface-muted border-l-2 border-transparent',
+                      l.status === 'archived' && 'opacity-60',
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-medium text-ink">{l.name}</p>
+                      <StatusBadge map={PRICE_LIST_STATUS} value={l.status} />
+                    </div>
+                    <p className="text-xs text-ink-muted mt-1">{channelLabel(l.channel)}</p>
+                    <div className="flex items-center gap-2 mt-1.5 text-xs text-ink-subtle">
+                      <span className="num">
+                        {l.productCount} SP · {l.lineCount} giá
+                      </span>
+                      ·<span>Từ {date(l.effectiveFrom)}</span>
+                      {l.isDefault && <Badge dot={false}>Mặc định</Badge>}
+                    </div>
+                  </button>
+                </li>
+              ))}
             </ul>
           )}
         </Card>
 
         <Card padded={false} className="lg:col-span-2">
-          {!list ? (
+          {!selectedId ? (
             <EmptyState icon={Tags} title="Chọn một bảng giá" description="Chọn bảng giá bên trái để xem và chỉnh giá." />
+          ) : detail.error ? (
+            <EmptyState icon={Tags} title="Không tải được bảng giá" description={detail.error.message} action={<Button size="sm" variant="secondary" onClick={detail.reload}>Thử lại</Button>} />
+          ) : !list ? (
+            <EmptyState icon={Tags} title="Đang tải…" />
           ) : (
             <>
               <div className="p-5 border-b border-line">
@@ -167,77 +185,94 @@ export default function PriceLists() {
                     <div className="flex items-center gap-2">
                       <h2 className="text-lg font-semibold">{list.name}</h2>
                       <StatusBadge map={PRICE_LIST_STATUS} value={list.status} />
+                      {list.isDefault && <Badge tone="primary" icon={Star}>Mặc định</Badge>}
                     </div>
                     <p className="text-xs text-ink-muted mt-1">
-                      <span className="num">{list.id}</span> · {channelLabel(list.channel)} · {groupLabel(list.group)} · hiệu lực từ {date(list.effectiveFrom)}
+                      <span className="num">{list.code}</span> · {channelLabel(list.channel)} · hiệu lực từ {date(list.effectiveFrom)}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {list.status === 'draft' && (
-                      <Button size="sm" variant="fresh" icon={Play} disabled={!canPrice} title={lockTitle} onClick={() => setActivateOpen(true)}>
+                      <Button size="sm" variant="fresh" icon={Play} disabled={!canPrice || busy} title={lockTitle} onClick={() => setConfirm('activate')}>
                         Kích hoạt
                       </Button>
                     )}
-                    <Button size="sm" variant="secondary" icon={Percent} disabled={!canPrice} title={lockTitle} onClick={() => setBulkOpen(true)}>
-                      Điều chỉnh theo %
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={Copy}
-                      disabled={!canPrice}
-                      title={lockTitle}
-                      onClick={() => {
-                        const id = `BG-${Date.now().toString().slice(-4)}`
-                        setLists((ls) => [...ls, { ...list, id, name: `${list.name} (bản sao)`, status: 'draft', isDefault: false, items: list.items.map((i) => ({ ...i })) }])
-                        selectList(id)
-                        toast('Đã sao chép thành bảng giá nháp')
-                      }}
-                    >
+                    {list.status === 'active' && !list.isDefault && (
+                      <Button size="sm" variant="secondary" icon={Star} disabled={!canPrice || busy} title={lockTitle} onClick={() => action('default')}>
+                        Đặt mặc định
+                      </Button>
+                    )}
+                    {list.status !== 'archived' && (
+                      <Button size="sm" variant="secondary" icon={Percent} disabled={!editable} title={lockTitle} onClick={() => setBulkOpen(true)}>
+                        Điều chỉnh theo %
+                      </Button>
+                    )}
+                    <Button size="sm" variant="secondary" icon={Copy} disabled={!canPrice} title={lockTitle} onClick={() => setCreateOpen({ source: list })}>
                       Sao chép
                     </Button>
+                    {list.status !== 'archived' && !list.isDefault && (
+                      <Button size="sm" variant="ghost" icon={Archive} disabled={!canPrice || busy} title={lockTitle} onClick={() => setConfirm('archive')}>
+                        Ngừng dùng
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
-              <FilterBar search={search} onSearch={setSearch} placeholder="Tìm sản phẩm trong bảng giá…" className="!border-b" actions={!canPrice && <span className="text-xs text-ink-subtle inline-flex items-center gap-1"><Lock className="size-3" /> Chỉ xem</span>} />
+              <FilterBar
+                search={search}
+                onSearch={setSearch}
+                placeholder="Tìm sản phẩm trong bảng giá…"
+                className="!border-b"
+                actions={
+                  !editable && (
+                    <span className="text-xs text-ink-subtle inline-flex items-center gap-1">
+                      <Lock className="size-3" /> {list.status === 'archived' ? 'Bảng đã ngừng dùng' : 'Chỉ xem'}
+                    </span>
+                  )
+                }
+              />
               <Table
                 dense
                 rows={rows}
+                rowClassName={(r) => (r.productStatus === 'paused' || r.optionActive === false) && 'opacity-60'}
                 columns={[
                   {
                     key: 'p',
                     header: 'Sản phẩm',
                     render: (r) => (
                       <Link to={`/app/products/${r.productId}`} className="flex items-center gap-2.5 min-w-48 hover:text-primary">
-                        <ProductThumb product={r.product} size="sm" />
+                        <ProductThumb product={{ image: productEmoji(r.sku, r.type) }} size="sm" />
                         <div className="min-w-0">
                           <p className="font-medium truncate">
-                            {r.product.name}
-                            {r.option && (
+                            {r.name}
+                            {r.optionLabel && (
                               <Badge dot={false} className="ml-1.5 align-middle">
-                                {r.option.label}
+                                {r.optionLabel}
                               </Badge>
                             )}
+                            {r.optionActive === false && <span className="ml-1.5 text-[11px] text-ink-subtle">(quy cách đã tắt)</span>}
                           </p>
                           <p className="num text-[11px] text-ink-subtle">
-                            {r.product.sku}
-                            {!r.option && ` · ${unitLabel(r.product.unit).replace('/', '1 ')}`}
+                            {r.sku}
+                            {!r.optionLabel && ` · ${unitLabel(r.unit).replace('/', '1 ')}`}
                           </p>
                         </div>
                       </Link>
                     ),
                   },
-                  { key: 'base', header: 'Giá niêm yết', align: 'right', render: (r) => <Money value={r.base} muted /> },
+                  { key: 'base', header: 'Giá niêm yết', align: 'right', render: (r) => <Money value={r.basePrice} muted /> },
                   {
                     key: 'price',
                     header: 'Giá bảng',
                     align: 'right',
                     render: (r) =>
-                      canPrice ? (
+                      editable ? (
                         <div className="w-32 ml-auto">
                           <Input
                             size="sm"
                             type="number"
+                            min={1000}
+                            step={1000}
                             value={draft[r.id] ?? r.price}
                             onChange={(e) => setDraft((d) => ({ ...d, [r.id]: e.target.value }))}
                             className={clsx('num text-right', draft[r.id] != null && Number(draft[r.id]) !== r.price && 'border-warning bg-warning-soft')}
@@ -252,7 +287,7 @@ export default function PriceLists() {
                     header: 'So niêm yết',
                     align: 'right',
                     render: (r) => {
-                      const d = diffPct(r.base, Number(draft[r.id] ?? r.price))
+                      const d = diffPct(r.basePrice, Number(draft[r.id] ?? r.price))
                       return <span className={clsx('num text-xs', Math.abs(d) < 0.05 ? 'text-ink-subtle' : d > 0 ? 'text-ink' : 'text-info')}>{pct(d)}</span>
                     },
                   },
@@ -262,44 +297,32 @@ export default function PriceLists() {
                     align: 'right',
                     render: (r) => {
                       const v = Number(draft[r.id] ?? r.price)
-                      const m = v ? ((v - r.cost) / v) * 100 : 0
+                      const m = v && r.cost != null ? ((v - r.cost) / v) * 100 : null
                       return (
                         <Can perm="cost.view" mode="mask">
-                          <span className={clsx('num text-xs font-medium', m < 20 ? 'text-danger' : m < 25 ? 'text-warning' : 'text-fresh')}>{number(m, 1)}%</span>
+                          {m == null ? (
+                            <span className="text-xs text-ink-subtle">—</span>
+                          ) : (
+                            <span className={clsx('num text-xs font-medium', m < 20 ? 'text-danger' : m < 25 ? 'text-warning' : 'text-fresh')}>{number(m, 1)}%</span>
+                          )}
                         </Can>
-                      )
-                    },
-                  },
-                  {
-                    key: 'sch',
-                    header: 'Lên lịch',
-                    render: (r) => {
-                      const s = schedOf(list.id, r.id)
-                      if (!s) return <span className="text-xs text-ink-subtle">—</span>
-                      return (
-                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs">
-                          <Badge tone="info" icon={CalendarClock}>{date(s.effectiveFrom).slice(0, 5)}</Badge>
-                          <Money value={s.newPrice} strong />
-                        </span>
                       )
                     },
                   },
                 ]}
                 empty={<EmptyState title="Không có sản phẩm" description={search ? 'Không có sản phẩm khớp từ khóa.' : 'Bảng giá chưa có sản phẩm.'} />}
               />
-              {canPrice && changed.length > 0 && (
-                <div className="flex flex-wrap items-end gap-3 p-4 border-t border-line bg-warning-soft/50 rounded-b-lg">
+              {editable && (changed.length > 0 || invalid) && (
+                <div className="flex flex-wrap items-center gap-3 p-4 border-t border-line bg-warning-soft/50 rounded-b-lg">
                   <p className="text-sm mr-auto">
-                    <span className="font-semibold num">{changed.length}</span> giá đã thay đổi
+                    <span className="font-semibold num">{changed.length}</span> giá đã thay đổi · áp dụng ngay khi lưu
+                    {invalid && <span className="block text-xs text-danger">Có ô giá trống hoặc ≤ 0 — sẽ bị bỏ qua</span>}
                   </p>
-                  <Field label="Áp dụng từ ngày">
-                    <Input size="sm" type="date" min={TODAY} value={effective} onChange={(e) => setEffective(e.target.value)} className="w-40" />
-                  </Field>
                   <Button size="sm" variant="ghost" onClick={() => setDraft({})}>
                     Bỏ thay đổi
                   </Button>
-                  <Button size="sm" icon={effective > TODAY ? CalendarClock : Save} onClick={() => setReasonOpen(true)}>
-                    {effective > TODAY ? 'Lên lịch giá mới' : 'Lưu giá'}
+                  <Button size="sm" icon={Save} disabled={!changed.length || busy} onClick={() => setReasonOpen(true)}>
+                    Lưu giá
                   </Button>
                 </div>
               )}
@@ -308,55 +331,14 @@ export default function PriceLists() {
         </Card>
       </div>
 
-      <Card padded={false} className="mt-6">
-        <div className="p-5 pb-0">
-          <CardHeader title="Giá đã lên lịch" subtitle="Tự động áp dụng vào 00:00 ngày hiệu lực. Có thể hủy hoặc áp dụng sớm." />
-        </div>
-        <Table
-          rows={upcoming}
-          columns={[
-            { key: 'eff', header: 'Áp dụng từ', render: (s) => <Badge tone="info" icon={CalendarClock}>{date(s.effectiveFrom)}</Badge> },
-            { key: 'list', header: 'Bảng giá', render: (s) => <button type="button" className="text-left hover:text-primary" onClick={() => selectList(s.listId)}>{lists.find((l) => l.id === s.listId)?.name ?? s.listId}</button> },
-            { key: 'p', header: 'Sản phẩm / quy cách', render: (s) => lineLabel(s) },
-            {
-              key: 'chg',
-              header: 'Giá hiện tại → mới',
-              align: 'right',
-              render: (s) => (
-                <span className="whitespace-nowrap">
-                  <Money value={s.oldPrice} muted /> → <Money value={s.newPrice} strong />{' '}
-                  <span className={clsx('num text-xs', s.newPrice > s.oldPrice ? 'text-warning' : 'text-fresh')}>({pct(diffPct(s.oldPrice, s.newPrice))})</span>
-                </span>
-              ),
-            },
-            { key: 'by', header: 'Người tạo', render: (s) => <span className="whitespace-nowrap">{s.by}</span> },
-            { key: 'reason', header: 'Lý do', render: (s) => <span className="text-xs text-ink-muted">{s.reason}</span> },
-            {
-              key: 'act',
-              header: '',
-              align: 'right',
-              render: (s) => (
-                <div className="flex justify-end gap-1">
-                  <Button size="xs" variant="secondary" disabled={!canPrice} title={lockTitle} onClick={() => applyNow(s)}>
-                    Áp dụng ngay
-                  </Button>
-                  <IconButton size="sm" icon={X} label="Hủy giá đã lên lịch" disabled={!canPrice} onClick={() => setCancelSch(s)} />
-                </div>
-              ),
-            },
-          ]}
-          empty={<EmptyState icon={CalendarClock} title="Không có giá nào được lên lịch" description="Chỉnh giá trong bảng giá và chọn ngày áp dụng trong tương lai để lên lịch." />}
-        />
-      </Card>
-
       <ReasonModal
         open={reasonOpen}
         onClose={() => setReasonOpen(false)}
         onConfirm={commit}
         title="Xác nhận thay đổi giá"
-        description={list ? `${changed.length} giá trong “${list.name}” sẽ ${effective > TODAY ? `áp dụng từ ${date(effective)}` : 'áp dụng ngay'}.` : ''}
+        description={list ? `${changed.length} giá trong “${list.name}” sẽ áp dụng ngay. Lý do chỉ để tham khảo — hệ thống chưa lưu lịch sử đổi giá.` : ''}
         reasons={PRICE_REASONS}
-        confirmLabel={effective > TODAY ? 'Lên lịch' : 'Lưu giá'}
+        confirmLabel="Lưu giá"
       />
       {bulkOpen && list && (
         <BulkAdjustModal
@@ -366,50 +348,31 @@ export default function PriceLists() {
             const next = {}
             list.items.forEach((i) => {
               const v = i.price * (1 + percent / 100)
-              next[priceKey(i)] = rounding ? roundK(v) : Math.round(v)
+              next[i.id] = rounding ? roundK(v) : Math.max(1, Math.round(v))
             })
             setDraft(next)
             setBulkOpen(false)
-            toast(`Đã tính giá mới ${pct(percent)} — kiểm tra rồi bấm Lưu`)
+            toast(`Đã tính giá mới ${pct(percent)} — kiểm tra rồi bấm Lưu giá`)
           }}
         />
       )}
-      {createOpen && (
-        <CreateListModal
-          lists={lists}
-          onClose={() => setCreateOpen(false)}
-          onCreate={(l) => {
-            setLists((ls) => [...ls, l])
-            selectList(l.id)
-            setCreateOpen(false)
-            toast(`Đã tạo bảng giá “${l.name}”`)
-          }}
-        />
-      )}
+      {createOpen && <CreateListModal lists={all} source={createOpen.source} busy={busy} onClose={() => setCreateOpen(null)} onCreate={create} />}
       <ConfirmDialog
-        open={activateOpen}
-        onClose={() => setActivateOpen(false)}
+        open={confirm === 'activate'}
+        onClose={() => setConfirm(null)}
         title="Kích hoạt bảng giá?"
-        description={list ? `“${list.name}” sẽ ${list.effectiveFrom > TODAY ? `tự động áp dụng từ ${date(list.effectiveFrom)}` : 'áp dụng ngay'} cho ${channelLabel(list.channel)} · ${groupLabel(list.group)}.` : ''}
+        description={list ? `“${list.name}” sẽ áp dụng ngay từ hôm nay cho kênh ${channelLabel(list.channel)}.` : ''}
         confirmLabel="Kích hoạt"
-        onConfirm={() => {
-          setLists((ls) => ls.map((l) => (l.id === list.id ? { ...l, status: l.effectiveFrom > TODAY ? 'scheduled' : 'active' } : l)))
-          setActivateOpen(false)
-          toast('Đã kích hoạt bảng giá')
-        }}
+        onConfirm={() => action('activate')}
       />
       <ConfirmDialog
-        open={!!cancelSch}
-        onClose={() => setCancelSch(null)}
+        open={confirm === 'archive'}
+        onClose={() => setConfirm(null)}
         danger
-        title="Hủy giá đã lên lịch?"
-        description={cancelSch ? `Giá ${money(cancelSch.newPrice)} cho ${lineLabel(cancelSch)} dự kiến từ ${date(cancelSch.effectiveFrom)} sẽ bị hủy.` : ''}
-        confirmLabel="Hủy giá"
-        onConfirm={() => {
-          setScheduled((s) => s.filter((x) => x.id !== cancelSch.id))
-          setCancelSch(null)
-          toast('Đã hủy giá đã lên lịch')
-        }}
+        title="Ngừng dùng bảng giá?"
+        description={list ? `“${list.name}” sẽ không còn áp cho đơn mới. Các dòng giá vẫn được giữ để xem lại.` : ''}
+        confirmLabel="Ngừng dùng"
+        onConfirm={() => action('archive')}
       />
     </div>
   )
@@ -452,8 +415,8 @@ function BulkAdjustModal({ list, onClose, onApply }) {
           {sample.map((i) => {
             const v = i.price * (1 + (Number(percent) || 0) / 100)
             return (
-              <div key={priceKey(i)} className="flex justify-between px-3 py-2 text-sm">
-                <span>{lineLabel(i)}</span>
+              <div key={i.id} className="flex justify-between px-3 py-2 text-sm">
+                <span>{lineName(i)}</span>
                 <span>
                   <Money value={i.price} muted /> → <Money value={rounding ? roundK(v) : v} strong />
                 </span>
@@ -467,18 +430,24 @@ function BulkAdjustModal({ list, onClose, onApply }) {
   )
 }
 
-function CreateListModal({ lists, onClose, onCreate }) {
-  const [f, setF] = useState({ name: '', channel: 'web', group: 'retail', effectiveFrom: TODAY, source: lists[0]?.id ?? '', adjust: 0 })
+function CreateListModal({ lists, source, busy, onClose, onCreate }) {
+  const [f, setF] = useState(() => ({
+    name: source ? `${source.name} (bản sao)` : '',
+    channel: 'web',
+    effectiveFrom: today(),
+    source: source ? String(source.id) : '',
+    adjust: 0,
+    rounding: true,
+  }))
   const [touched, setTouched] = useState(false)
   const s = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
-  const src = lists.find((l) => l.id === f.source)
-  const dup = lists.find((l) => l.status === 'active' && l.channel === f.channel && l.group === f.group)
+  const dup = lists.find((l) => l.status === 'active' && l.channel === 'web')
   return (
     <Modal
       open
       size="lg"
       onClose={onClose}
-      title="Tạo bảng giá"
+      title={source ? 'Sao chép bảng giá' : 'Tạo bảng giá'}
       subtitle="Bảng giá mới được tạo ở trạng thái Nháp; kích hoạt khi đã kiểm tra."
       footer={
         <>
@@ -486,49 +455,59 @@ function CreateListModal({ lists, onClose, onCreate }) {
             Hủy
           </Button>
           <Button
+            disabled={busy}
             onClick={() => {
               setTouched(true)
-              if (!f.name.trim() || !src) return
-              const k = 1 + (Number(f.adjust) || 0) / 100
+              if (!f.name.trim()) return
               onCreate({
-                id: `BG-${Date.now().toString().slice(-4)}`,
                 name: f.name.trim(),
                 channel: f.channel,
-                group: f.group,
-                status: 'draft',
                 effectiveFrom: f.effectiveFrom,
-                items: src.items.map((i) => ({ ...i, price: roundK(i.price * k) })),
+                sourceId: f.source ? Number(f.source) : null,
+                adjustPct: Number(f.adjust) || 0,
+                rounding: f.rounding,
               })
             }}
           >
-            Tạo bảng giá
+            {busy ? 'Đang tạo…' : 'Tạo bảng giá'}
           </Button>
         </>
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Tên bảng giá" required className="sm:col-span-2" error={touched && !f.name.trim() ? 'Nhập tên bảng giá' : undefined}>
-          <Input autoFocus value={f.name} onChange={s('name')} placeholder="VD: Giá sỉ nhà hàng 2027" />
+          <Input autoFocus value={f.name} maxLength={100} onChange={s('name')} placeholder="VD: Giá Tết 2027" />
         </Field>
         <Field label="Kênh bán">
-          <Select value={f.channel} onChange={s('channel')} options={CHANNEL_OPTIONS} />
+          <Input value="Website" disabled />
         </Field>
-        <Field label="Nhóm khách">
-          <Select value={f.group} onChange={s('group')} options={GROUP_OPTIONS} />
+        <Field label="Hiệu lực từ" hint="Ghi nhận ngày dự kiến; kích hoạt thì áp dụng ngay">
+          <Input type="date" value={f.effectiveFrom} onChange={s('effectiveFrom')} />
         </Field>
         <Field label="Sao chép giá từ">
-          <Select value={f.source} onChange={s('source')} options={lists.map((l) => ({ value: l.id, label: l.name }))} />
+          <Select
+            value={f.source}
+            onChange={s('source')}
+            options={[{ value: '', label: 'Giá niêm yết hiện tại (mọi sản phẩm đang bán)' }, ...lists.map((l) => ({ value: String(l.id), label: l.name }))]}
+          />
         </Field>
-        <Field label="Điều chỉnh so với bảng nguồn" hint="Làm tròn đến 1.000 ₫">
+        <Field label="Điều chỉnh so với nguồn">
           <Input type="number" value={f.adjust} onChange={s('adjust')} suffix="%" className="num" />
         </Field>
-        <Field label="Hiệu lực từ">
-          <Input type="date" min={TODAY} value={f.effectiveFrom} onChange={s('effectiveFrom')} />
+        <Field label="Làm tròn" className="sm:col-span-2">
+          <Select
+            value={f.rounding ? 'k' : 'none'}
+            onChange={(e) => setF((x) => ({ ...x, rounding: e.target.value === 'k' }))}
+            options={[
+              { value: 'k', label: 'Làm tròn đến 1.000 ₫' },
+              { value: 'none', label: 'Không làm tròn' },
+            ]}
+          />
         </Field>
       </div>
       {dup && (
         <Alert tone="info" className="mt-4">
-          Đã có bảng giá đang áp dụng cho tổ hợp này: <span className="font-medium">{dup.name}</span>. Khi kích hoạt, bảng mới sẽ được ưu tiên từ ngày hiệu lực.
+          Kênh này đang áp dụng <span className="font-medium">{dup.name}</span>. Khi kích hoạt bảng mới, hệ thống sẽ tự ngừng bảng đang áp dụng của cùng kênh.
         </Alert>
       )}
     </Modal>

@@ -8,17 +8,17 @@
 export const ROLES = {
   admin: { label: 'Quản trị hệ thống', short: 'Admin', home: '/app/store' },
   owner: { label: 'Chủ tiệm', short: 'Chủ tiệm', home: '/app' },
-  staff: { label: 'Staff', short: 'Staff', home: '/app' },
+  staff: { label: 'Staff', short: 'Staff', home: '/app/orders' },
   shipper: { label: 'Shipper', short: 'Shipper', home: '/shipper' },
 }
 
 export const PERMISSIONS = {
   'cost.view': 'Xem giá vốn / lợi nhuận',
+  'product.edit': 'Tạo / sửa sản phẩm',
   'price.edit': 'Sửa giá bán',
   'promo.edit': 'Tạo / sửa khuyến mãi',
   'order.cancel': 'Hủy đơn hàng',
   'refund.create': 'Hoàn tiền',
-  'customer.view': 'Xem dữ liệu khách hàng',
   'stock.adjust': 'Điều chỉnh kho',
   'staff.manage': 'Quản lý tài khoản nhân viên',
   'store.config': 'Cấu hình cửa hàng',
@@ -27,8 +27,8 @@ export const PERMISSIONS = {
 
 export const ROLE_PERMS = {
   admin: ['store.config', 'staff.manage', 'catalog.config'],
-  owner: ['cost.view', 'price.edit', 'promo.edit', 'order.cancel', 'refund.create', 'customer.view', 'stock.adjust'],
-  staff: ['customer.view'],
+  owner: ['cost.view', 'product.edit', 'price.edit', 'promo.edit', 'order.cancel', 'refund.create', 'stock.adjust'],
+  staff: [],
   shipper: [],
 }
 

@@ -2,12 +2,11 @@
 // Tách dữ liệu theo vai trò: Chủ tiệm (owner) nhận đủ KPI tài chính & vận hành; Staff/Shipper chỉ nhận số liệu vận hành.
 import { knex } from '../../db/knex.js'
 
-const PIPELINE_STATUSES = ['new', 'confirmed', 'preparing', 'ready', 'delivering', 'completed']
+const PIPELINE_STATUSES = ['new', 'preparing', 'ready', 'delivering', 'completed']
 const EXCLUDED_REV_STATUSES = ['cancelled', 'failed', 'returned']
-const CHANNEL_META = [
-  { key: 'web', name: 'Website', color: '#B42318' },
-  { key: 'social', name: 'Zalo / Facebook', color: '#1570EF' },
-  { key: 'phone', name: 'Điện thoại', color: '#0BA5EC' },
+const FULFILLMENT_META = [
+  { key: 'delivery', name: 'Giao tận nơi', color: '#B42318' },
+  { key: 'pickup', name: 'Nhận tại tiệm', color: '#1570EF' },
 ]
 
 function pctDelta(curr, prev) {
@@ -182,27 +181,26 @@ export async function getDashboard({ date: dateParam, role }) {
             ),
           )
           .first(),
-        // Doanh thu theo giờ hôm nay & TB 7 ngày trước
+        // Doanh thu theo giờ hôm nay (chia theo hình thức nhận) & TB 7 ngày trước
         knex.raw(
           `SELECT
              DATEPART(HOUR, CreatedAt) AS hr,
-             SUM(CASE WHEN CAST(CreatedAt AS DATE) = ? AND Channel = 'web' THEN Total ELSE 0 END) AS web,
-             SUM(CASE WHEN CAST(CreatedAt AS DATE) = ? AND Channel = 'social' THEN Total ELSE 0 END) AS social,
-             SUM(CASE WHEN CAST(CreatedAt AS DATE) = ? AND Channel = 'phone' THEN Total ELSE 0 END) AS phone,
+             SUM(CASE WHEN CAST(CreatedAt AS DATE) = ? AND Fulfillment = 'delivery' THEN Total ELSE 0 END) AS delivery,
+             SUM(CASE WHEN CAST(CreatedAt AS DATE) = ? AND Fulfillment = 'pickup' THEN Total ELSE 0 END) AS pickup,
              SUM(CASE WHEN CAST(CreatedAt AS DATE) BETWEEN DATEADD(DAY, -7, ?) AND DATEADD(DAY, -1, ?) THEN Total ELSE 0 END) / 7.0 AS avg7
            FROM dbo.Orders
            WHERE Status NOT IN ('cancelled','failed','returned')
              AND CAST(CreatedAt AS DATE) BETWEEN DATEADD(DAY, -7, ?) AND ?
              AND DATEPART(HOUR, CreatedAt) BETWEEN 6 AND 20
            GROUP BY DATEPART(HOUR, CreatedAt)`,
-          [date, date, date, date, date, date, date],
+          [date, date, date, date, date, date],
         ),
-        // Cơ cấu kênh bán hôm nay
+        // Cơ cấu hình thức nhận hôm nay
         knex('Orders')
           .whereRaw('CAST(CreatedAt AS DATE) = ?', [date])
           .whereNotIn('Status', EXCLUDED_REV_STATUSES)
-          .groupBy('Channel')
-          .select('Channel', knex.raw('COALESCE(SUM(Total), 0) AS total')),
+          .groupBy('Fulfillment')
+          .select('Fulfillment', knex.raw('COALESCE(SUM(Total), 0) AS total')),
         // Top 7 sản phẩm bán chạy hôm nay
         knex('OrderItems as oi')
           .join('Orders as o', 'o.OrderId', 'oi.OrderId')
@@ -234,7 +232,6 @@ export async function getDashboard({ date: dateParam, role }) {
         knex('Orders')
           .whereRaw('CAST(CreatedAt AS DATE) = ?', [date])
           .select(
-            knex.raw("COUNT(CASE WHEN Status = 'confirmed' THEN 1 END) AS confirmedCount"),
             knex.raw("COUNT(CASE WHEN Status = 'preparing' THEN 1 END) AS preparingCount"),
             knex.raw("COUNT(CASE WHEN Status IN ('ready','delivering') THEN 1 END) AS readyOrDelivering"),
             knex.raw("COUNT(CASE WHEN Status = 'ready' AND Fulfillment = 'pickup' THEN 1 END) AS pickupReadyCount"),
@@ -243,7 +240,7 @@ export async function getDashboard({ date: dateParam, role }) {
         knex('OrderItems as oi')
           .join('Orders as o', 'o.OrderId', 'oi.OrderId')
           .whereRaw('CAST(o.CreatedAt AS DATE) = ?', [date])
-          .whereIn('o.Status', ['confirmed', 'preparing'])
+          .where('o.Status', 'preparing')
           .where('oi.IsPicked', 0)
           .where('oi.IsRemoved', 0)
           .whereNotNull('oi.PrepNote')
@@ -421,7 +418,7 @@ export async function getDashboard({ date: dateParam, role }) {
       kind: 'Đơn mới',
       tone: 'info',
       title: `${newCount} đơn mới chờ xác nhận`,
-      meta: 'Website · Zalo / Facebook · Điện thoại',
+      meta: 'Đơn website chờ xác nhận',
       to: '/app/orders?status=new',
       cta: 'Xem đơn',
     })
@@ -441,9 +438,8 @@ export async function getDashboard({ date: dateParam, role }) {
     return {
       ...base,
       operationalKpis: {
-        toPrepare: Number(opCounts?.confirmedCount ?? 0) + Number(opCounts?.preparingCount ?? 0),
+        toPrepare: Number(opCounts?.preparingCount ?? 0),
         preparingCount: Number(opCounts?.preparingCount ?? 0),
-        confirmedCount: Number(opCounts?.confirmedCount ?? 0),
         prepLinesPending: Number(prepLines?.cnt ?? 0),
         readyOrDelivering: Number(opCounts?.readyOrDelivering ?? 0),
         pickupReadyCount: Number(opCounts?.pickupReadyCount ?? 0),
@@ -454,7 +450,7 @@ export async function getDashboard({ date: dateParam, role }) {
   }
 
   // Build owner-only metrics
-  const [[kpiRow], marginRow, hourRows, channelRows, topRows] = ownerStats
+  const [[kpiRow], marginRow, hourRows, fulfillmentRows, topRows] = ownerStats
   const revToday = Number(kpiRow?.revToday ?? 0)
   const revPrev = Number(kpiRow?.revPrev ?? 0)
   const ordersToday = Number(kpiRow?.ordersToday ?? 0)
@@ -480,17 +476,16 @@ export async function getDashboard({ date: dateParam, role }) {
     const r = hourMap.get(h)
     return {
       hour: `${h}h`,
-      web: r ? Number(r.web) : 0,
-      social: r ? Number(r.social) : 0,
-      phone: r ? Number(r.phone) : 0,
+      delivery: r ? Number(r.delivery) : 0,
+      pickup: r ? Number(r.pickup) : 0,
       avg: r ? Math.round(Number(r.avg7)) : 0,
     }
   })
 
-  const channelMap = Object.fromEntries(channelRows.map((c) => [c.Channel, Number(c.total)]))
-  const channelSplit = CHANNEL_META.map((c) => ({
+  const fulfillmentMap = Object.fromEntries(fulfillmentRows.map((c) => [c.Fulfillment, Number(c.total)]))
+  const fulfillmentSplit = FULFILLMENT_META.map((c) => ({
     ...c,
-    value: channelMap[c.key] ?? 0,
+    value: fulfillmentMap[c.key] ?? 0,
   }))
 
 const SKU_ICON = {
@@ -544,7 +539,7 @@ const SKU_ICON = {
       delivered: delivDoneToday,
     },
     revenueByHour,
-    channelSplit,
+    fulfillmentSplit,
     topProducts,
   }
 }

@@ -93,7 +93,6 @@ export default function DeliveryReport() {
             { key: 'late', header: 'Trễ', align: 'right', render: (s) => <span className="num">{number((s.late / s.orders) * 100, 1)}%</span> },
             { key: 'failed', header: 'Thất bại', align: 'right', render: (s) => <span className="num">{s.failed}</span> },
             { key: 'avg', header: 'TG giao TB', align: 'right', render: (s) => <span className={`num ${s.avgMin > 35 ? 'text-warning font-semibold' : ''}`}>{s.avgMin} phút</span> },
-            { key: 'km', header: 'Quãng đường', align: 'right', render: (s) => <span className="num text-ink-muted">{number(s.km)} km</span> },
             { key: 'cod', header: 'COD chưa nộp', align: 'right', render: (s) => (s.cod ? <Money value={s.cod} className="text-warning font-semibold" /> : <span className="text-ink-subtle">—</span>) },
           ]}
         />

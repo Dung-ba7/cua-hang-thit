@@ -205,7 +205,7 @@ export default function PromotionsList() {
       <PageHeader
         title="Khuyến mãi"
         subtitle="Mã giảm giá, ưu đãi theo đơn và phí giao hàng"
-        breadcrumbs={[{ label: 'Khách hàng' }, { label: 'Khuyến mãi' }]}
+        breadcrumbs={[{ label: 'Khuyến mãi' }]}
         actions={
           <>
             <Button variant="secondary" icon={RefreshCw} onClick={load} loading={loading}>Làm mới</Button>

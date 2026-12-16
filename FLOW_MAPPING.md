@@ -30,7 +30,7 @@
 | 2. Luồng **PayOS / VietQR** (tạo link, đối soát, webhook) | ✅ **Đã nối `Storefront ↔ BE ↔ DB`** (`payos.js`, `/api/payments/payos-webhook`, `/payos-link`, `/payos-sync` + `PAYOS_SIMULATE`) | `Orders`, `Payments`, `Refunds`, `Stores` |
 | 3. `stores` (Cấu hình cửa hàng, vùng giao, khung giờ) | 🟡 Chưa có BE | `Stores`, `DeliveryZones` |
 | 4. `accounts` (Quản lý nhân viên) | 🟡 Chưa có BE | `StaffAccounts`, `Roles`, `DeliveryAttempts` |
-| 5. `inventory` (Tồn kho FEFO, lô hàng, kiểu bảo quản) | 🟡 Chưa có BE | `StockBatches`, `StockMovements`, `StorageTypes`, `Products` |
+| 5. `inventory` (Tồn kho FEFO, lô hàng, yêu cầu kho Maker–Checker, kiểu bảo quản) | ✅ **Đã có BE & nối FE** (`10` endpoints `/api/inventory/*` + `/api/storage-types`) | `StockBatches`, `StockMovements`, `StockRequests`, `StockRequestItems`, `StorageTypes`, `Products`, `Notifications` |
 | 6. `catalog` (Sản phẩm, danh mục, bảng giá) | 🟡 Chưa có BE | `Categories`, `Products`, `ProductOptions`, `ComboComponents`, `PriceLists`, `PriceListItems` |
 | 7. `orders` (Đơn hàng, soạn hàng) | 🟡 Chưa có BE | `Orders`, `OrderItems`, `StockBatches`, `StockMovements`, `Promotions`, `Notifications`, `Payments`, `Refunds` |
 | 8. `delivery` (Điều phối, COD, App Shipper) | 🟡 Chưa có BE | `Orders`, `DeliveryAttempts`, `CodHandovers`, `StaffAccounts`, `Payments`, `Notifications`, `Refunds` |
@@ -205,17 +205,17 @@
 ### 3.4. Module `inventory`
 
 #### Màn hình 7: Tồn kho (`/app/inventory`)
-- **File:** `Source_FE/src/modules/inventory/pages/Inventory.jsx`, `Source_FE/src/modules/inventory/store.js`
-- **Bảng / View / SP DB liên quan:** `StockBatches`, `StockMovements`, `Products`, `StorageTypes`, `vw_BatchStatus`, `vw_ProductAvailability`, `vw_DealOffers`, `dbo.sp_Stock_Receive`, `dbo.sp_Stock_Adjust`, `dbo.sp_Stock_DiscardExpired`, `trg_Batches_NoCombo`
+- **File:** `Source_FE/src/modules/inventory/pages/Inventory.jsx`, `Source_FE/src/modules/inventory/api.js`
+- **Bảng / View / SP DB liên quan:** `StockBatches`, `StockMovements`, `StockRequests`, `StockRequestItems`, `Products`, `StorageTypes`, `Notifications`, `vw_BatchStatus`, `vw_ProductAvailability`, `dbo.StockRequestItemInput`, `dbo.StockRequestBatchActionInput`, `dbo.sp_Stock_Receive`, `dbo.sp_Stock_Adjust`, `dbo.sp_Stock_DiscardExpired`, `dbo.sp_StockRequest_Create`, `dbo.sp_StockRequest_CreateBatchAction`, `dbo.sp_StockRequest_Approve`, `dbo.sp_StockRequest_Reject`, `dbo.sp_StockRequest_Cancel`
 
 | Button / Hành động | Trạng thái | Luồng Frontend | Backend API | Database | Chạy đến đâu trong code hiện tại |
 |---|---|---|---|---|---|
-| **Nhập thêm** → `AddStockModal` **Nhập kho** | 🟡 MOCK + CÓ DB | `Inventory.jsx` L383, L224, L567 → `AddStockModal` (L589) → `onAdd()` (L344) → `addStock()` (`stockStore`) | Chưa có (`POST /api/inventory/receive`) | `dbo.sp_Stock_Receive` → `StockBatches`, `StockMovements` (`'in'`), `Products` (`'out'` → `'selling'`) | Chỉ ghi `stockStore` in-memory |
-| **Lần nhập** → `BatchesModal` | 🟡 MOCK + CÓ DB | `Inventory.jsx` L227 → `BatchesModal` (L536) | Chưa có (`GET /api/inventory/batches`) | `StockBatches`, `vw_BatchStatus` | Đọc `stockStore` in-memory |
-| **Bật/Tắt giảm giá** (trên lô) | 🟡 MOCK + CÓ DB | `Inventory.jsx` L86 `BatchActions` → `onToggleDiscount()` (L164) → `setBatchNoDiscount()` | Chưa có (`PATCH /api/inventory/batches/:id`) | `StockBatches.DiscountDisabled` | Chỉ sửa `stockStore` in-memory |
-| **Điều chỉnh** → `AdjustBatchModal` **Lưu điều chỉnh** | 🟡 MOCK + CÓ DB | `Inventory.jsx` L95 → `AdjustBatchModal` (L675) → `onAdjust()` (L353) → `adjustBatch()` | Chưa có (`POST /api/inventory/batches/:id/adjust`) | `dbo.sp_Stock_Adjust` → `StockBatches`, `StockMovements` (`'adjust'`) | Chỉ sửa `stockStore` in-memory |
-| **Hủy hàng** → `ReasonModal` **Hủy hàng** | 🟡 MOCK + CÓ DB | `Inventory.jsx` L91 → `ReasonModal` (L495) → `onDiscard()` (L360) → `discardBatch()` | Chưa có (`POST /api/inventory/batches/:id/discard`) | `dbo.sp_Stock_DiscardExpired` → `StockBatches` (`Status='discarded'`), `StockMovements` (`'expire'`) | Chỉ sửa `stockStore` in-memory |
-| **Hủy tất cả hàng hết hạn** → `ConfirmDialog` | 🟡 MOCK + CÓ DB | `Inventory.jsx` L454 → `ConfirmDialog` (L507) → `onDiscardAll()` (L368) → `discardAllExpired()` | Chưa có (`POST /api/inventory/discard-expired`) | `dbo.sp_Stock_DiscardExpired` (chạy cho từng lô hết hạn) | Chỉ sửa `stockStore` in-memory |
+| **Tải tồn kho / Lô / Biến động / Yêu cầu** | ✅ FULL | `Inventory.jsx` → `loadAll()` → `inventoryApi.*` | `GET /api/inventory/summary`, `/batches`, `/movements`, `/requests` | `vw_ProductAvailability`, `vw_BatchStatus`, `StockMovements`, `StockRequests`, `StockRequestItems` | Đã nối thật FE ↔ BE ↔ DB |
+| **Tạo phiếu nhập kho** (Staff — Maker) | ✅ FULL | `Inventory.jsx` → `MultiRequestModal` → `inventoryApi.createRequest()` | `POST /api/inventory/requests` | `dbo.sp_StockRequest_Create` → `StockRequests` (`'in'`, `'pending'`), `StockRequestItems`, `Notifications` | Đã nối thật FE ↔ BE ↔ DB |
+| **Đề xuất điều chỉnh / Xuất hủy** (Staff — Maker) | ✅ FULL | `Inventory.jsx` → `AdjustBatchModal` / `ConfirmDialog` → `inventoryApi.createBatchActionRequest()` | `POST /api/inventory/requests/batch-action` | `dbo.sp_StockRequest_CreateBatchAction` → `StockRequests` (`'adjust'|'expire'`), `StockRequestItems` | Đã nối thật FE ↔ BE ↔ DB |
+| **Duyệt / Từ chối yêu cầu kho** (Chủ tiệm — Checker) | ✅ FULL | `Inventory.jsx` (tab `Yêu cầu kho` / `RequestDetailModal`) → `approveRequest()` / `rejectRequest()` | `POST /api/inventory/requests/:id/approve` / `reject` | `dbo.sp_StockRequest_Approve` (gọi `sp_Stock_Receive`/`Adjust`/`DiscardExpired`) / `Reject` | Đã nối thật FE ↔ BE ↔ DB |
+| **Hủy phiếu chờ duyệt** (Staff — Maker) | ✅ FULL | `Inventory.jsx` → `ConfirmDialog` → `inventoryApi.cancelRequest()` | `POST /api/inventory/requests/:id/cancel` | `dbo.sp_StockRequest_Cancel` → `StockRequests` (`'cancelled'`) | Đã nối thật FE ↔ BE ↔ DB |
+| **Bật/Tắt giảm giá** (Chủ tiệm — Checker) | ✅ FULL | `Inventory.jsx` → `BatchActions` → `inventoryApi.toggleDiscount()` | `PATCH /api/inventory/batches/:id/discount` | `StockBatches.DiscountDisabled` | Đã nối thật FE ↔ BE ↔ DB |
 
 #### Màn hình 8: Kiểu bảo quản (`/app/storage-types`)
 - **File:** `Source_FE/src/modules/inventory/pages/StorageTypes.jsx`, `components/StorageTypeModal.jsx`

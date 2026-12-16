@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { Link, useNavigate } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
-  AlertTriangle, ArrowRight, Banknote, Boxes, CalendarX2, CircleDollarSign, ClipboardList, Inbox, MessageSquareWarning, Package, PackageMinus,
+  AlertTriangle, ArrowRight, Banknote, Boxes, CalendarX2, CircleDollarSign, ClipboardList, Inbox, Package, PackageMinus,
   PackageX, Percent, Receipt, RefreshCw, Scissors, ShoppingBag, Tag, Truck,
 } from 'lucide-react'
 import { Alert, Avatar, Badge, Button, Can, Card, CardHeader, Money, PageHeader, ProductThumb, Select, StatCard, StatusBadge, Table, Tabs, Weight } from '@/components/ui'
@@ -92,7 +92,6 @@ function AlertsPanel({ items }) {
           <h3 className="text-base font-semibold">Cần xử lý</h3>
           <Badge tone="danger" dot={false}>{items.length}</Badge>
         </div>
-        <Link to="/app/notifications" className="text-xs text-info">Tất cả thông báo</Link>
       </div>
       {items.length === 0 ? (
         <div className="px-5 py-6 text-center text-sm text-ink-muted">Không có cảnh báo nào cần xử lý.</div>
@@ -188,7 +187,6 @@ function TopProducts({ items }) {
 
 function RecentOrders({ rows }) {
   const navigate = useNavigate()
-  const { can } = useSession()
   const columns = [
     { key: 'id', header: 'Mã đơn', render: (o) => <span className="num font-medium text-ink">{o.id}</span> },
     {
@@ -196,7 +194,7 @@ function RecentOrders({ rows }) {
       header: 'Khách / kênh',
       render: (o) => (
         <div>
-          <div className="text-sm">{o.customerId ? (can('customer.view') ? o.customerName : '•••') : o.customerName || 'Khách lẻ'}</div>
+          <div className="text-sm">{o.customerName || 'Khách lẻ'}</div>
           <div className="text-xs text-ink-subtle">{CHANNELS[o.channel]} · {time(o.createdAt)}{o.slot ? ` · giao ${o.slot}` : ''}</div>
         </div>
       ),
@@ -225,7 +223,7 @@ function RecentOrders({ rows }) {
 function OperationalKpis({ kpis }) {
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      <StatCard label="Đơn cần chuẩn bị" value={kpis.toPrepare} hint={`${kpis.preparingCount} đang chuẩn bị · ${kpis.confirmedCount} đã xác nhận`} icon={ClipboardList} tone="info" />
+      <StatCard label="Đơn cần chuẩn bị" value={kpis.toPrepare} hint={`${kpis.preparingCount} đang chuẩn bị`} icon={ClipboardList} tone="info" />
       <StatCard label="Dòng chờ sơ chế" value={kpis.prepLinesPending} hint="Món có yêu cầu sơ chế chưa soạn" icon={Scissors} tone="warning" />
       <StatCard label="Sẵn sàng / đang giao" value={kpis.readyOrDelivering} hint={`${kpis.pickupReadyCount} chờ khách nhận tại tiệm`} icon={Truck} tone="fresh" />
       <StatCard label="Hết / sắp hết hàng" value={kpis.outOfStockCount + kpis.lowStockCount} hint={`${kpis.outOfStockCount} hết hàng · ${kpis.lowStockCount} sắp hết`} icon={PackageMinus} tone="warning" />
@@ -378,7 +376,7 @@ export default function Dashboard() {
           ) : (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
               <StatCard label="Doanh thu hôm nay" value={vndShort(webRevenueToday) + ' ₫'} delta={k.revenueDelta} hint="Kênh Website · so với cùng thứ tuần trước" icon={CircleDollarSign} tone="primary" />
-              <StatCard label="Số đơn" value={k.orders} delta={k.ordersDelta} hint="Kênh Website" icon={ShoppingBag} tone="info" />
+              <StatCard label="Số đơn" value={k.orders} delta={k.ordersDelta} hint="Đơn đặt qua website" icon={ShoppingBag} tone="info" />
               <StatCard label="Giá trị đơn TB" value={money(k.aov)} delta={k.aovDelta} hint="Kênh Website" icon={Receipt} />
               <StatCard label="Giao thành công" value={`${number(k.deliveredRate, 1)}%`} delta={k.deliveredDelta} hint={`${k.delivered} đơn đã giao hôm nay`} icon={Truck} tone="cold" />
             </div>
@@ -476,7 +474,6 @@ export default function Dashboard() {
                       { to: '/app/orders', label: 'Đơn hàng', icon: ClipboardList },
                       { to: '/app/inventory', label: 'Tồn kho', icon: Boxes },
                       { to: '/app/products', label: 'Sản phẩm', icon: Package },
-                      { to: '/app/feedback', label: 'Phản ánh', icon: MessageSquareWarning },
                     ].map((s) => (
                       <Link key={s.to} to={s.to} className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-sm hover:bg-surface-muted">
                         <s.icon className="size-4 text-ink-muted" /> {s.label}

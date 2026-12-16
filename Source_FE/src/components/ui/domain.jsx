@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Droplets, Lock, Package, Snowflake, Thermometer } from 'lucide-react'
 import { money, weight } from '@/lib/format'
@@ -89,10 +90,23 @@ export function Can({ perm, mode = 'hide', fallback, children }) {
   return fallback ?? null
 }
 
-/** Hình đại diện sản phẩm (icon Material Symbols placeholder) */
+/** Hình đại diện sản phẩm: ảnh URL nếu có, nếu không dùng Material Icon hoặc emoji cũ. */
 export function ProductThumb({ product, size = 'md', className }) {
   const box = { sm: 'size-8', md: 'size-10', lg: 'size-16', xl: 'size-24' }[size]
   const icon = { sm: 'size-5', md: 'size-6', lg: 'size-10', xl: 'size-14' }[size]
+  const [failedUrl, setFailedUrl] = useState(null)
+  const imageFailed = failedUrl === product?.imageUrl
+  if (product?.imageUrl && !imageFailed)
+    return (
+      <img
+        src={product.imageUrl}
+        alt=""
+        className={clsx('rounded-md object-cover bg-canvas shrink-0', box, className)}
+        onError={() => setFailedUrl(product.imageUrl)}
+      />
+    )
+  if (product?.image && /\p{Extended_Pictographic}/u.test(product.image))
+    return <span className={clsx('inline-flex items-center justify-center rounded-md bg-canvas shrink-0', box, className)}>{product.image}</span>
   return (
     <span className={clsx('inline-flex items-center justify-center rounded-md bg-canvas text-ink-muted shrink-0', box, className)}>
       <MaterialIcon name={product?.image ?? 'restaurant'} className={icon} />

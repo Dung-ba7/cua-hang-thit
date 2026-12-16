@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Ban, CheckCheck, ClipboardCheck, FileText, MapPin, Phone, Printer, Send, Tag, Truck } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCheck, ClipboardCheck, FileText, MapPin, Phone, Send, Tag, Truck } from 'lucide-react'
 import { Alert, Avatar, Badge, Button, Card, CardHeader, EmptyState, KeyValue, Money, PageHeader, ProductThumb, ReasonModal, Table, Tabs, Textarea, Timeline, useToast } from '@/components/ui'
 import { lineAmount, optionOf, orderTotal, productOf, staffOf, unitPrice } from '@/mocks/data'
 import { dateTime } from '@/lib/format'
 import { useSession } from '@/lib/session'
-import { cancelOrderApi, confirmOrderApi, fetchOrderDetailApi, nowIso, updateOrder, useOrder } from '../store'
+import { cancelOrderApi, completePickupApi, confirmOrderApi, fetchOrderDetailApi, nowIso, updateOrder, useOrder } from '../store'
 import { FULFILLMENT, PAY_METHODS, activeLines, codAmount, comboParts, orderCustomer, paidAmount, pickSources, shortDate } from '../mocks'
 import { ChannelTag, OrderBadges, PrintModal, SlotTag } from '../components/OrderBits'
 
@@ -36,16 +36,32 @@ export default function OrderDetailPage() {
   const paid = paidAmount(order)
   const balance = total - paid
   const closed = ['completed', 'cancelled', 'failed', 'returned'].includes(order.status)
-  const canFulfill = ['confirmed', 'preparing'].includes(order.status)
-  const shipper = staffOf(order.shipperId)
+  const isStaff = user.role === 'staff'
+  const isManager = user.role === 'owner'
+  const canFulfill = isStaff && order.status === 'preparing'
+  const canCompletePickup = isStaff && order.fulfillment === 'pickup' && order.status === 'ready'
+  // BE trả shipperName sẵn theo StaffId số; chỉ tra staffOf khi chạy dữ liệu mẫu (shipperId 'u6'…)
+  const shipper = order.shipperName ?? staffOf(order.shipperId)?.name
 
   const confirm = async () => {
     setBusy(true)
     try {
       await confirmOrderApi(order.id)
-      toast(`Đã xác nhận ${order.id}`)
+      toast(`Đã xác nhận và bắt đầu chuẩn bị ${order.id}`)
     } catch (err) {
       toast(err?.message || 'Không xác nhận được đơn', 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const completePickup = async () => {
+    setBusy(true)
+    try {
+      await completePickupApi(order.id, Math.max(0, balance))
+      toast(`Đã xác nhận khách nhận đơn ${order.id}`)
+      navigate('/app/orders', { replace: true })
+    } catch (err) {
+      toast(err?.message || 'Không thể hoàn tất đơn nhận tại tiệm', 'danger')
     } finally {
       setBusy(false)
     }
@@ -136,7 +152,7 @@ export default function OrderDetailPage() {
       <PageHeader
         breadcrumbs={[{ label: 'Đơn hàng', to: '/app/orders' }, { label: order.id }]}
         title={<span className="num">{order.id}</span>}
-        badge={<OrderBadges order={order} labels />}
+        badge={<OrderBadges order={order} labels showDelivery={isManager} />}
         subtitle={
           <span className="inline-flex items-center gap-3 flex-wrap">
             <ChannelTag channel={order.channel} />
@@ -147,9 +163,14 @@ export default function OrderDetailPage() {
         }
         actions={
           <>
-            {order.status === 'new' && (
+            {order.status === 'ready' && (
+              <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate('/app/orders')}>
+                Quay lại
+              </Button>
+            )}
+            {isStaff && order.status === 'new' && (
               <Button icon={CheckCheck} onClick={confirm} loading={busy} disabled={busy}>
-                Xác nhận đơn
+                Xác nhận & chuẩn bị hàng
               </Button>
             )}
             {canFulfill && (
@@ -157,19 +178,23 @@ export default function OrderDetailPage() {
                 Soạn hàng
               </Button>
             )}
-            {order.status === 'new' && (
+            {canCompletePickup && (
+              <Button icon={CheckCheck} onClick={completePickup} loading={busy} disabled={busy}>
+                Khách đã nhận hàng
+              </Button>
+            )}
+            {isStaff && order.status === 'new' && (
               <Button icon={ClipboardCheck} variant="secondary" disabled title="Xác nhận đơn trước khi soạn hàng">
                 Soạn hàng
               </Button>
             )}
-            <Button variant="secondary" icon={FileText} onClick={() => setPrint('invoice')}>
-              In hóa đơn
-            </Button>
-            <Button variant="secondary" icon={Printer} onClick={() => setPrint('picklist')}>
-              Phiếu soạn
-            </Button>
-            {!closed && (
-              <Button variant="danger" icon={Ban} disabled={!can('order.cancel')} title={!can('order.cancel') ? 'Cần quyền Hủy đơn hàng (chỉ Chủ tiệm)' : undefined} onClick={() => setCancelOpen(true)}>
+            {!['preparing', 'completed'].includes(order.status) && !(isManager && order.status === 'new') && (
+              <Button variant="secondary" icon={FileText} onClick={() => setPrint('invoice')}>
+                In hóa đơn
+              </Button>
+            )}
+            {!closed && can('order.cancel') && (
+              <Button variant="danger" icon={Ban} onClick={() => setCancelOpen(true)}>
                 Hủy
               </Button>
             )}
@@ -178,7 +203,7 @@ export default function OrderDetailPage() {
       />
 
       {order.status === 'failed' && (
-        <Alert tone="danger" title="Giao thất bại" className="mb-4" action={<Button size="sm" variant="secondary" onClick={() => navigate('/app/dispatch')}>Giao lại</Button>}>
+        <Alert tone="danger" title="Giao thất bại" className="mb-4" action={isManager && <Button size="sm" variant="secondary" onClick={() => navigate('/app/dispatch')}>Giao lại</Button>}>
           {order.failReason}
         </Alert>
       )}
@@ -249,7 +274,7 @@ export default function OrderDetailPage() {
 
         <div className="space-y-5">
           <Card>
-            <CardHeader title="Khách hàng & giao nhận" actions={order.customerId && <Link to={`/app/customers/${order.customerId}`} className="text-xs text-primary hover:underline">Hồ sơ</Link>} />
+            <CardHeader title="Khách hàng & giao nhận" />
             <div className="flex items-center gap-3 mb-4">
               <Avatar name={cust.name} />
               <div className="min-w-0">
@@ -270,15 +295,14 @@ export default function OrderDetailPage() {
                   <span key="a" className="inline-flex items-start gap-1">
                     <MapPin className="size-3.5 mt-0.5 shrink-0 text-ink-subtle" />
                     {order.address}
-                    {order.distanceKm != null && <span className="num text-ink-muted whitespace-nowrap"> · {order.distanceKm} km</span>}
                   </span>,
                 ],
-                order.fulfillment === 'delivery' && [
+                order.fulfillment === 'delivery' && isManager && [
                   'Shipper',
                   shipper ? (
                     <span key="s" className="inline-flex items-center gap-1.5">
                       <Truck className="size-3.5 text-ink-subtle" />
-                      {shipper.name}
+                      {shipper}
                     </span>
                   ) : (
                     <Link key="s" to="/app/dispatch" className="text-primary text-sm hover:underline">
@@ -286,7 +310,7 @@ export default function OrderDetailPage() {
                     </Link>
                   ),
                 ],
-                order.deliveredAt && ['Giao lúc', dateTime(order.deliveredAt)],
+                isManager && order.deliveredAt && ['Giao lúc', dateTime(order.deliveredAt)],
               ]}
             />
           </Card>
@@ -306,16 +330,18 @@ export default function OrderDetailPage() {
                 )}
               </div>
             </div>
-            <div className="flex gap-2 mt-4">
-              <Button size="sm" variant="secondary" icon={Tag} onClick={() => navigate('/app/payments')}>
-                Giao dịch
-              </Button>
-              {balance < 0 && (
-                <Button size="sm" variant="secondary" onClick={() => navigate('/app/refunds')}>
-                  Tạo hoàn tiền
+            {isManager && (
+              <div className="flex gap-2 mt-4">
+                <Button size="sm" variant="secondary" icon={Tag} onClick={() => navigate('/app/payments')}>
+                  Giao dịch
                 </Button>
-              )}
-            </div>
+                {balance < 0 && (
+                  <Button size="sm" variant="secondary" onClick={() => navigate('/app/refunds')}>
+                    Tạo hoàn tiền
+                  </Button>
+                )}
+              </div>
+            )}
           </Card>
         </div>
       </div>
@@ -330,7 +356,7 @@ export default function OrderDetailPage() {
         reasons={['Khách yêu cầu hủy', 'Khách đổi lịch', 'Hết hàng / không đủ hàng', 'Ngoài vùng giao', 'Không liên lạc được khách']}
         confirmLabel="Hủy đơn"
       />
-      <PrintModal open={!!print} onClose={() => setPrint(null)} order={order} type={print} />
+      <PrintModal open={!!print} onClose={() => setPrint(null)} order={order} />
     </>
   )
 }
