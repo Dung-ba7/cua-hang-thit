@@ -69,7 +69,14 @@ export function SessionProvider({ children }) {
     const info = role ? ROLES[role] : null
     // Thông tin cửa hàng lấy từ tài khoản; các trang chưa nối API vẫn dùng mã cửa hàng của dữ liệu mẫu
     const store = account?.store
-      ? { ...sampleStore, name: account.store.name, phone: account.store.phone, address: account.store.address }
+      ? {
+          ...sampleStore,
+          name: account.store.name,
+          phone: account.store.phone,
+          address: account.store.address,
+          hours: account.store.hours ?? sampleStore.hours,
+          returnWindowHours: account.store.returnWindowHours ?? 24,
+        }
       : sampleStore
     return {
       isAuthed: !!account,
@@ -82,7 +89,16 @@ export function SessionProvider({ children }) {
       store,
       storeId: store.id,
       user: account
-        ? { id: account.id, name: account.name, email: account.email, phone: account.phone, role }
+        ? {
+            id: account.id,
+            name: account.name,
+            email: account.email,
+            phone: account.phone,
+            role,
+            vehicle: account.vehicle ?? null,
+            onDuty: account.onDuty ?? null,
+            lastLoginAt: account.lastLoginAt ?? null,
+          }
         : { name: '', role: null },
       can: (perm) => (role ? canFn(role, perm) : false),
 

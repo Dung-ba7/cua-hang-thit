@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CheckCircle2, Clock, Package, Phone, PackageCheck, StickyNote, XCircle } from 'lucide-react'
 import { Alert, Badge, Button, EmptyState, Field, Money, ProductThumb, Select, StatusBadge, Steps, Textarea, useToast } from '@/components/ui'
-import { time } from '@/lib/format'
+import { date, time } from '@/lib/format'
 import { DELIVERY_STATUS, lineLabel, productOf } from '@/mocks/data'
-import { minutesSince, useOrder } from '@/modules/orders/store'
+import { minutesSince, useOrder, useOrdersMeta } from '@/modules/orders/store'
 import { POLICY, codAmount, orderCustomer } from '@/modules/orders/mocks'
 import { completeDeliveryApi, failDeliveryApi, startDeliveryApi } from '../store'
 import { BottomSheet, MobileTopBar, PhotoProof, StickyCta } from '../components/MobileBits'
@@ -14,9 +14,17 @@ const STEP = { assigned: 0, picked: 1, delivering: 1, delivered: 3, failed: 2 }
 const FAIL_REASONS = ['Khách vắng nhà, không nghe máy', 'Sai địa chỉ / không tìm thấy', 'Khách hẹn giao lại giờ khác', 'Xe hỏng / sự cố trên đường', 'Hàng hư hỏng khi vận chuyển']
 const REFUSE_REASONS = ['Khách không còn nhu cầu', 'Khách chê chất lượng / màu thịt', 'Sai sản phẩm / thiếu hàng', 'Khách không đồng ý số tiền']
 
+function formatLineLabel(line) {
+  if (line.productName) {
+    return [line.productName, line.optionLabel, line.prep, line.deal && `Giá tốt −${line.deal.pct}%`].filter(Boolean).join(' · ')
+  }
+  return lineLabel(line)
+}
+
 export default function ShipperOrderPage() {
   const { id } = useParams()
   const order = useOrder(id)
+  const ordersMeta = useOrdersMeta()
   const navigate = useNavigate()
   const toast = useToast()
   const [sheet, setSheet] = useState(null) // 'success' | 'fail'
@@ -24,8 +32,11 @@ export default function ShipperOrderPage() {
   if (!order)
     return (
       <>
-        <MobileTopBar title="Không tìm thấy đơn" back="/shipper" />
-        <EmptyState title={`Không có đơn ${id}`} action={<Button variant="secondary" onClick={() => navigate('/shipper')}>Về danh sách</Button>} />
+        <MobileTopBar title={ordersMeta.loading ? 'Đang tải đơn...' : 'Không tìm thấy đơn'} back="/shipper" />
+        <EmptyState
+          title={ordersMeta.loading ? 'Đang tải thông tin đơn hàng...' : `Không có đơn ${id}`}
+          action={!ordersMeta.loading && <Button variant="secondary" onClick={() => navigate('/shipper')}>Về danh sách</Button>}
+        />
       </>
     )
 
@@ -42,7 +53,12 @@ export default function ShipperOrderPage() {
 
   return (
     <>
-      <MobileTopBar title={order.id} subtitle={order.slot} back="/shipper" right={<StatusBadge map={DELIVERY_STATUS} value={order.delivery} />} />
+      <MobileTopBar
+        title={order.id}
+        subtitle={[order.date ? date(order.date).slice(0, 5) : null, order.slot].filter(Boolean).join(' · ')}
+        back="/shipper"
+        right={<StatusBadge map={DELIVERY_STATUS} value={order.delivery} />}
+      />
 
       <div className="p-4 space-y-3">
         <div className="rounded-xl bg-surface border border-line p-4">
@@ -61,7 +77,7 @@ export default function ShipperOrderPage() {
         )}
         {order.delivery === 'delivered' && (
           <Alert tone="fresh" title={`Giao thành công lúc ${time(order.deliveredAt)}`}>
-            {order.codCollected ? `Đã thu COD ${cod.toLocaleString('vi-VN')} ₫` : 'Không thu tiền'}
+            {order.codCollected ? `Đã thu COD ${cod.toLocaleString('vi-VN')} ₫` : order.codMethod === 'transfer' ? 'Khách đã chuyển khoản' : 'Không thu tiền'}
             {order.proof ? ' · có ảnh bằng chứng' : ''}
           </Alert>
         )}
@@ -74,12 +90,19 @@ export default function ShipperOrderPage() {
               <p className="font-semibold">{c.name}</p>
               <p className="num text-sm text-ink-muted">{c.phone}</p>
             </div>
-            <a href={`tel:${(c.phone ?? '').replace(/\s/g, '')}`} className="size-12 rounded-full bg-fresh text-white inline-flex items-center justify-center" aria-label="Gọi khách">
-              <Phone className="size-5" />
-            </a>
+            {c.phone && c.phone !== '—' && (
+              <a href={`tel:${String(c.phone).replace(/\s/g, '')}`} className="size-12 rounded-full bg-fresh text-white inline-flex items-center justify-center" aria-label="Gọi khách">
+                <Phone className="size-5" />
+              </a>
+            )}
           </div>
           <div className="mt-3 pt-3 border-t border-line">
             <p className="text-sm">{order.address}</p>
+            {(order.zoneName || order.distanceKm != null) && (
+              <p className="text-xs text-ink-muted mt-1">
+                {[order.zoneName, order.distanceKm != null ? `${order.distanceKm} km` : null].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
           {c.note && (
             <p className="mt-3 text-xs rounded-md bg-warning-soft text-[#B54708] px-3 py-2 flex gap-1.5">
@@ -98,13 +121,22 @@ export default function ShipperOrderPage() {
           </div>
           <ul className="mt-2 divide-y divide-line">
             {lines.map((l, i) => {
-              const p = productOf(l.productId)
+              const fallback = productOf(l.productId)
+              const p = {
+                ...fallback,
+                name: l.productName ?? fallback?.name,
+                imageUrl: l.imageUrl ?? fallback?.imageUrl,
+                type: l.productType ?? fallback?.type,
+                components: l.components ?? fallback?.components,
+              }
               return (
-                <li key={i} className="flex items-center gap-3 py-2.5">
+                <li key={l.orderItemId ?? i} className="flex items-center gap-3 py-2.5">
                   <ProductThumb product={p} size="md" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium">{lineLabel(l)}</p>
-                    {p?.type === 'combo' && <p className="text-xs text-ink-muted">{p.components.map((c) => productOf(c.productId)?.name).join(', ')}</p>}
+                    <p className="text-sm font-medium">{formatLineLabel(l)}</p>
+                    {p?.type === 'combo' && Array.isArray(p.components) && p.components.length > 0 && (
+                      <p className="text-xs text-ink-muted">{p.components.map((comp) => comp.name ?? productOf(comp.productId)?.name).filter(Boolean).join(', ')}</p>
+                    )}
                   </div>
                   <span className="num text-sm font-medium">x{l.qty ?? 1}</span>
                 </li>
@@ -119,9 +151,11 @@ export default function ShipperOrderPage() {
         <section className={clsx('rounded-xl border p-4', cod > 0 ? 'bg-warning-soft border-warning/30' : 'bg-fresh-soft border-fresh/30')}>
           {cod > 0 ? (
             <>
-              <p className="text-xs text-[#B54708]">Thu tiền khách (COD)</p>
+              <p className="text-xs text-[#B54708]">{order.delivery === 'delivered' ? 'Đã thu tiền mặt (COD)' : 'Thu tiền khách (COD)'}</p>
               <Money value={cod} className="text-3xl font-bold block mt-1" />
-              <p className="text-[11px] text-ink-muted mt-1">Đã gồm phí giao.</p>
+              <p className="text-[11px] text-ink-muted mt-1">
+                Tổng đơn {Number(order.total ?? 0).toLocaleString('vi-VN')} ₫ · đã gồm phí giao {Number(order.fee ?? 0).toLocaleString('vi-VN')} ₫.
+              </p>
             </>
           ) : (
             <p className="text-sm font-medium text-[#067647] inline-flex items-center gap-1.5">

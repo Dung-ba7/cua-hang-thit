@@ -1,6 +1,7 @@
 import { knex } from '../../db/knex.js'
 import { callSp, sql } from '../../db/sp.js'
 import { HttpError } from '../../utils/httpError.js'
+import { getProfile } from '../auth/auth.service.js'
 import { getOrderDetailByCode, listAllOrders } from '../orders/orders.service.js'
 
 async function orderIdFor(code) {
@@ -11,9 +12,82 @@ async function orderIdFor(code) {
 
 export async function listDeliveryOrders(user) {
   // Staff không được thấy thông tin giao của shipper — chỉ Chủ tiệm và Shipper nhận đủ
-  const orders = await listAllOrders({ includeShipper: user.role !== 'staff' })
-  if (user.role === 'shipper') return orders.filter((o) => o.shipperId === user.id)
-  return orders
+  if (user.role === 'shipper') {
+    return listAllOrders({ includeShipper: true, shipperId: user.id, fulfillment: 'delivery' })
+  }
+  return listAllOrders({ includeShipper: user.role !== 'staff', fulfillment: 'delivery' })
+}
+
+export async function getDeliveryOrderDetail(code, user) {
+  const order = await getOrderDetailByCode(code, { includeShipper: user.role !== 'staff' })
+  if (user.role === 'shipper' && order.shipperId !== user.id) {
+    throw new HttpError(403, 'Đơn hàng này không được phân công cho bạn')
+  }
+  return order
+}
+
+export async function getShipperProfile(shipperId) {
+  const [profile, [statsRow], pendingCod, notifications] = await Promise.all([
+    getProfile(shipperId),
+    knex.raw(
+      `DECLARE @today DATE = CAST(SYSDATETIME() AS DATE);
+       SELECT
+         COUNT(CASE WHEN a.Result = 'delivered' AND CAST(a.FinishedAt AS DATE) = @today THEN 1 END) AS deliveredToday,
+         COUNT(CASE WHEN a.Result IN ('failed', 'refused') AND CAST(a.FinishedAt AS DATE) = @today THEN 1 END) AS failedToday,
+         COUNT(CASE WHEN a.Result = 'delivered' THEN 1 END) AS deliveredTotal,
+         COUNT(CASE WHEN a.Result IN ('failed', 'refused') THEN 1 END) AS failedTotal,
+         AVG(CASE WHEN a.Result = 'delivered' AND a.PickedAt IS NOT NULL AND a.FinishedAt IS NOT NULL
+                  THEN DATEDIFF(MINUTE, a.PickedAt, a.FinishedAt) * 1.0 END) AS avgDeliveryMin
+       FROM dbo.DeliveryAttempts a
+       WHERE a.ShipperId = ?`,
+      [shipperId],
+    ),
+    knex('vw_ShipperCodPending').where({ ShipperId: shipperId }).first('Orders', 'CashHeld'),
+    knex('Notifications as n')
+      .leftJoin('Orders as o', knex.raw("n.LinkUrl = CONCAT('/shipper/orders/', o.OrderId)"))
+      .where('n.RecipientId', shipperId)
+      .orderBy('n.CreatedAt', 'desc')
+      .limit(20)
+      .select(
+        'n.NotificationId',
+        'n.Category',
+        'n.Title',
+        'n.Body',
+        knex.raw("CASE WHEN o.OrderCode IS NOT NULL THEN CONCAT('/shipper/orders/', o.OrderCode) ELSE n.LinkUrl END AS LinkUrl"),
+        'n.IsRead',
+        'n.CreatedAt',
+      ),
+  ])
+
+  const deliveredToday = Number(statsRow?.deliveredToday ?? 0)
+  const failedToday = Number(statsRow?.failedToday ?? 0)
+  const deliveredTotal = Number(statsRow?.deliveredTotal ?? 0)
+  const failedTotal = Number(statsRow?.failedTotal ?? 0)
+  const totalFinished = deliveredTotal + failedTotal
+
+  return {
+    profile,
+    store: profile.store,
+    stats: {
+      deliveredToday,
+      failedToday,
+      deliveredTotal,
+      failedTotal,
+      successRate: totalFinished ? Math.round((deliveredTotal / totalFinished) * 100) : 100,
+      avgDeliveryMin: statsRow?.avgDeliveryMin != null ? Math.round(Number(statsRow.avgDeliveryMin)) : null,
+      codHeld: Number(pendingCod?.CashHeld ?? 0),
+      codPendingOrders: Number(pendingCod?.Orders ?? 0),
+    },
+    notifications: notifications.map((n) => ({
+      id: n.NotificationId,
+      category: n.Category,
+      title: n.Title,
+      body: n.Body,
+      linkUrl: n.LinkUrl,
+      isRead: Boolean(n.IsRead),
+      createdAt: n.CreatedAt,
+    })),
+  }
 }
 
 export async function listShippers() {
@@ -81,7 +155,7 @@ export async function getHandover(id) {
   if (!row) throw new HttpError(404, 'Không tìm thấy biên bản COD')
   const orders = await knex('Orders').where({ CodHandoverId: id }).select('OrderCode', 'Total')
   const orderCodes = orders.map((o) => o.OrderCode)
-  return { id: row.HandoverId, code: row.HandoverCode ?? `BG-${String(row.HandoverId).padStart(4, '0')}`, shipperId: row.ShipperId, shipperName: row.ShipperName, expected: Number(row.ExpectedAmount), received: row.ReceivedAmount == null ? null : Number(row.ReceivedAmount), diffReason: row.DiffReason, status: row.Status, receiverName: row.ReceiverName, createdAt: row.CreatedAt, confirmedAt: row.ConfirmedAt, orderCodes, orderIds: orderCodes }
+  return { id: row.HandoverId, code: row.HandoverCode ?? `BG-${String(row.HandoverId).padStart(4, '0')}`, shipperId: row.ShipperId, shipperName: row.ShipperName, expected: Number(row.ExpectedAmount), received: row.ReceivedAmount == null ? null : Number(row.ReceivedAmount), diffReason: row.DiffReason, status: row.Status, receiverName: row.ReceiverName, receivedBy: row.ReceiverName, createdAt: row.CreatedAt, confirmedAt: row.ConfirmedAt, orderCodes, orderIds: orderCodes }
 }
 
 export async function listHandovers(user) {

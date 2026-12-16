@@ -1,32 +1,51 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ChevronRight, Clock, MapPin, Wallet } from 'lucide-react'
-import { Avatar, Badge, EmptyState, Money, StatusBadge } from '@/components/ui'
+import { AlertTriangle, Bell, ChevronRight, Clock, MapPin, RefreshCw, Truck, Wallet } from 'lucide-react'
+import { Alert, Avatar, Badge, Button, EmptyState, Money, StatusBadge, useToast } from '@/components/ui'
 import { DELIVERY_STATUS } from '@/mocks/data'
-import { time } from '@/lib/format'
+import { date, time } from '@/lib/format'
 import { useSession } from '@/lib/session'
-import { minutesSince, nowDate, useOrders } from '@/modules/orders/store'
+import { minutesSince, nowDate, reloadOrders, useOrders, useOrdersMeta } from '@/modules/orders/store'
 import { POLICY, codAmount, compareSlot, orderCustomer } from '@/modules/orders/mocks'
 import { codSummary, slotEnd } from '../utils'
-import { useDelivery } from '../store'
+import { reloadDelivery, useDelivery } from '../store'
 
 const TODO = ['assigned', 'picked']
 
 export default function ShipperHomePage() {
   const orders = useOrders()
-  const { handovers, shippers } = useDelivery()
-  const { user } = useSession()
-  const me = shippers.find((s) => Number(s.id) === Number(user.id)) ?? { ...user, workHours: 'Theo ca', checkIn: null }
+  const ordersMeta = useOrdersMeta()
+  const { handovers, profile, storeInfo, notifications, loading: deliveryLoading, error: deliveryError } = useDelivery()
+  const { user, store } = useSession()
+  const toast = useToast()
+  const me = profile ?? user
+  const activeStore = storeInfo ?? store
   const [tab, setTab] = useState('todo')
-  const mine = orders.filter((o) => Number(o.shipperId) === Number(user.id) && o.fulfillment === 'delivery')
+  const [refreshing, setRefreshing] = useState(false)
+
+  const mine = orders.filter((o) => Number(o.shipperId) === Number(me.id) && o.fulfillment === 'delivery')
   const groups = {
     todo: mine.filter((o) => TODO.includes(o.delivery)).sort((a, b) => compareSlot(a.slot, b.slot)),
     doing: mine.filter((o) => o.delivery === 'delivering'),
     done: mine.filter((o) => ['delivered', 'failed'].includes(o.delivery)).sort((a, b) => new Date(b.deliveredAt ?? b.createdAt) - new Date(a.deliveredAt ?? a.createdAt)),
   }
-  const cod = codSummary(user.id, orders, handovers)
+  const cod = codSummary(me.id, orders, handovers)
   const list = groups[tab]
+  const unreadCount = notifications.filter((n) => !n.isRead).length
+  const loadError = ordersMeta.error || deliveryError
+  const busy = refreshing || ordersMeta.loading || deliveryLoading
+
+  const refreshAll = async () => {
+    setRefreshing(true)
+    try {
+      await Promise.all([reloadOrders(), reloadDelivery()])
+    } catch (err) {
+      toast(err.message || 'Không tải được dữ liệu mới', 'danger')
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   return (
     <div>
@@ -35,11 +54,27 @@ export default function ShipperHomePage() {
           <Avatar name={me.name} />
           <div className="flex-1 min-w-0">
             <p className="text-xs text-white/60">Xin chào,</p>
-            <p className="font-semibold text-lg leading-tight">{me.name}</p>
+            <div className="flex items-center gap-2">
+              <p className="font-semibold text-lg leading-tight truncate">{me.name}</p>
+              <Badge tone={me.onDuty === false ? 'neutral' : 'fresh'}>
+                {me.onDuty === false ? 'Tạm nghỉ' : 'Đang nhận đơn'}
+              </Badge>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={refreshAll}
+            disabled={busy}
+            aria-label="Làm mới dữ liệu"
+            className="size-10 rounded-full bg-white/10 hover:bg-white/15 inline-flex items-center justify-center text-white disabled:opacity-50"
+          >
+            <RefreshCw className={clsx('size-4', busy && 'animate-spin')} />
+          </button>
         </div>
-        <p className="text-xs text-white/60 mt-3">
-          {me.workHours} · FreshMeat Hòa Lạc{me.checkIn ? ` · bắt đầu ${time(me.checkIn)}` : ''}
+        <p className="text-xs text-white/60 mt-3 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span>{activeStore.hours ?? '05:00 – 20:00'} · {activeStore.name}</span>
+          {me.vehicle && <span className="inline-flex items-center gap-1">· <Truck className="size-3" /> {me.vehicle}</span>}
+          {me.lastLoginAt && <span>· đăng nhập {time(me.lastLoginAt)}</span>}
         </p>
       </header>
 
@@ -59,11 +94,29 @@ export default function ShipperHomePage() {
             </div>
             <div className="text-right">
               <p className="text-ink-muted">Còn phải thu trên tuyến</p>
-              <Money value={cod.due - cod.collected} strong />
+              <Money value={Math.max(0, cod.due - cod.collected)} strong />
             </div>
           </div>
         </Link>
       </div>
+
+      {loadError && (
+        <div className="px-4 mt-3">
+          <Alert tone="danger" title="Không tải được dữ liệu từ máy chủ" action={<Button size="sm" variant="secondary" onClick={refreshAll}>Thử lại</Button>}>
+            {loadError}
+          </Alert>
+        </div>
+      )}
+
+      {unreadCount > 0 && (
+        <div className="px-4 mt-3">
+          <Link to="/shipper/account" className="flex items-center gap-2.5 rounded-xl bg-info-soft border border-info/20 px-3.5 py-2.5 text-xs text-info font-medium">
+            <Bell className="size-4 shrink-0" />
+            <span className="flex-1 truncate">Bạn có {unreadCount} thông báo mới từ cửa hàng</span>
+            <ChevronRight className="size-4 shrink-0" />
+          </Link>
+        </div>
+      )}
 
       <div className="px-4 mt-4">
         <div className="grid grid-cols-3 bg-surface border border-line rounded-xl p-1" role="tablist">
@@ -83,8 +136,8 @@ export default function ShipperHomePage() {
       <div className="px-4 mt-3 space-y-3 pb-4">
         {list.length === 0 && (
           <EmptyState
-            title={tab === 'todo' ? 'Không còn đơn cần giao' : tab === 'doing' ? 'Chưa có đơn đang giao' : 'Chưa có đơn hoàn tất'}
-            description={tab === 'todo' ? 'Cửa hàng sẽ phân công thêm đơn khi có.' : undefined}
+            title={ordersMeta.loading ? 'Đang tải danh sách đơn...' : tab === 'todo' ? 'Không còn đơn cần giao' : tab === 'doing' ? 'Chưa có đơn đang giao' : 'Chưa có đơn hoàn tất'}
+            description={ordersMeta.loading ? undefined : tab === 'todo' ? 'Cửa hàng sẽ phân công thêm đơn khi có.' : undefined}
             className="bg-surface rounded-xl border border-line"
           />
         )}
@@ -109,19 +162,26 @@ export function OrderCard({ order: o }) {
         <StatusBadge map={DELIVERY_STATUS} value={o.delivery} />
       </div>
       <div className="flex items-center gap-2 mt-1.5 text-xs text-ink-muted">
-        <Clock className="size-3.5" />
-        <span className="num font-medium text-ink">{o.slot}</span>
+        <Clock className="size-3.5 shrink-0" />
+        <span className="num font-medium text-ink">{o.date ? `${date(o.date).slice(0, 5)} · ` : ''}{o.slot}</span>
         <span>·</span>
         <span className="truncate">{c.name}</span>
       </div>
       <p className="flex items-start gap-1.5 mt-1.5 text-sm">
         <MapPin className="size-4 mt-0.5 text-ink-subtle shrink-0" />
-        <span className="flex-1">{o.address}</span>
+        <span className="flex-1">
+          {o.address}
+          {(o.zoneName || o.distanceKm != null) && (
+            <span className="block text-xs text-ink-muted mt-0.5">
+              {[o.zoneName, o.distanceKm != null ? `${o.distanceKm} km` : null].filter(Boolean).join(' · ')}
+            </span>
+          )}
+        </span>
       </p>
       <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
         {cod > 0 ? (
           <span className="text-sm">
-            <span className="text-ink-muted text-xs mr-1.5">{o.delivery === 'delivered' ? 'Đã thu' : 'Thu COD'}</span>
+            <span className="text-ink-muted text-xs mr-1.5">{o.delivery === 'delivered' ? 'Đã thu COD' : 'Thu COD'}</span>
             <Money value={cod} strong className="text-base" />
           </span>
         ) : (

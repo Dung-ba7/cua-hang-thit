@@ -89,7 +89,11 @@ function upsertOne(updated) {
 
 export async function fetchOrderDetailApi(code) {
   if (!code || !tokenStore.get()) return null
-  const detail = await api.get(`/orders/${encodeURIComponent(code)}`)
+  let role = null
+  try {
+    role = JSON.parse(localStorage.getItem('fm.profile') ?? sessionStorage.getItem('fm.profile') ?? 'null')?.role
+  } catch { /* ignore */ }
+  const detail = await api.get(`${role === 'shipper' ? '/delivery' : ''}/orders/${encodeURIComponent(code)}`)
   return upsertOne(detail)
 }
 

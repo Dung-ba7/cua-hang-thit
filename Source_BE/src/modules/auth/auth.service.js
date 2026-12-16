@@ -17,6 +17,9 @@ export async function getProfile(staffId) {
       's.StaffId', 's.FullName', 's.Phone', 's.Email', 's.RoleCode', 's.Status', 's.MustChangePassword',
       's.Vehicle', 's.IsOnDuty', 's.LastLoginAt',
       'st.StoreId', 'st.StoreName', 'st.Phone as StorePhone', 'st.Address as StoreAddress',
+      knex.raw('CONVERT(VARCHAR(5), st.OpenTime, 108) AS OpenHHMM'),
+      knex.raw('CONVERT(VARCHAR(5), st.CloseTime, 108) AS CloseHHMM'),
+      'st.ReturnWindowHours',
     )
   if (!row) throw new HttpError(404, 'Không tìm thấy tài khoản')
   return {
@@ -28,9 +31,16 @@ export async function getProfile(staffId) {
     status: row.Status,
     mustChangePassword: row.MustChangePassword,
     vehicle: row.Vehicle,
-    onDuty: row.IsOnDuty,
+    onDuty: Boolean(row.IsOnDuty),
     lastLoginAt: row.LastLoginAt,
-    store: { id: row.StoreId, name: row.StoreName, phone: row.StorePhone, address: row.StoreAddress },
+    store: {
+      id: row.StoreId,
+      name: row.StoreName,
+      phone: row.StorePhone,
+      address: row.StoreAddress,
+      hours: row.OpenHHMM && row.CloseHHMM ? `${row.OpenHHMM} – ${row.CloseHHMM}` : '05:00 – 20:00',
+      returnWindowHours: Number(row.ReturnWindowHours ?? 24),
+    },
   }
 }
 

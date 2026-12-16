@@ -6,7 +6,9 @@ import * as schema from './delivery.schema.js'
 
 export const deliveryRouter = Router()
 deliveryRouter.use(requireAuth)
+deliveryRouter.get('/me', requireRole('shipper'), async (req, res) => res.json(await service.getShipperProfile(req.user.id)))
 deliveryRouter.get('/orders', requireRole('owner', 'staff', 'shipper'), async (req, res) => res.json({ items: await service.listDeliveryOrders(req.user) }))
+deliveryRouter.get('/orders/:code', requireRole('owner', 'staff', 'shipper'), validate({ params: schema.orderCodeParamSchema }), async (req, res) => res.json(await service.getDeliveryOrderDetail(req.valid.params.code, req.user)))
 deliveryRouter.get('/shippers', requireRole('owner', 'staff'), async (_req, res) => res.json({ items: await service.listShippers() }))
 deliveryRouter.post('/assign', requireRole('owner'), validate({ body: schema.assignOrdersSchema }), async (req, res) => res.json({ items: await service.assignOrders(req.valid.body.orderCodes, req.valid.body.shipperId, req.user.id) }))
 deliveryRouter.post('/orders/:code/unassign', requireRole('owner'), validate({ params: schema.orderCodeParamSchema }), async (req, res) => res.json(await service.unassignOrder(req.valid.params.code, req.user.id)))
