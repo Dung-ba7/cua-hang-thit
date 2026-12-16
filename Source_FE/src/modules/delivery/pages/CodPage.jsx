@@ -1,13 +1,13 @@
 import clsx from 'clsx'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, HandCoins, Wallet } from 'lucide-react'
 import { Alert, Avatar, Badge, Button, Card, EmptyState, Field, FilterBar, Input, Modal, Money, PageHeader, Select, StatCard, Table, Tabs, Textarea, useToast } from '@/components/ui'
 import { dateTime, time } from '@/lib/format'
-import { useOrders } from '@/modules/orders/store'
+import { reloadOrders, useOrders } from '@/modules/orders/store'
 import { codAmount, orderCustomer } from '@/modules/orders/mocks'
 import { codSummary, handoverExpected, handoverReceived } from '../utils'
-import { confirmCodApi, useDelivery } from '../store'
+import { confirmCodApi, reloadDelivery, useDelivery } from '../store'
 
 export default function CodPage() {
   const orders = useOrders()
@@ -17,13 +17,18 @@ export default function CodPage() {
   const [hq, setHq] = useState('')
   const [hShipper, setHShipper] = useState('')
 
+  useEffect(() => {
+    reloadOrders().catch(() => {})
+    reloadDelivery().catch(() => {})
+  }, [])
+
   const rows = shippers.map((s) => ({ ...s, ...codSummary(s.id, orders, handovers) }))
   const totals = rows.reduce((a, r) => ({ collected: a.collected + r.collected, submitted: a.submitted + r.submitted, held: a.held + r.held }), { collected: 0, submitted: 0, held: 0 })
   const pending = handovers.filter((h) => h.status === 'pending')
 
   const hRows = useMemo(
     () =>
-      handovers.filter((h) => (!hShipper || String(h.shipperId) === String(hShipper)) && (!hq || `${h.id} ${(h.orderIds ?? []).join(' ')}`.toLowerCase().includes(hq.toLowerCase()))).map((h) => ({ ...h, exp: handoverExpected(h, orders), rec: h.status === 'confirmed' ? handoverReceived(h, orders) : null })),
+      handovers.filter((h) => (!hShipper || String(h.shipperId) === String(hShipper)) && (!hq || `${h.code ?? ''} ${h.id} ${(h.orderIds ?? []).join(' ')}`.toLowerCase().includes(hq.toLowerCase()))).map((h) => ({ ...h, exp: handoverExpected(h, orders), rec: h.status === 'confirmed' ? handoverReceived(h, orders) : null })),
     [handovers, orders, hq, hShipper],
   )
 
@@ -72,7 +77,7 @@ export default function CodPage() {
   ]
 
   const hColumns = [
-    { key: 'id', header: 'Mã bàn giao', render: (h) => <span className="num font-semibold">{h.id}</span> },
+    { key: 'id', header: 'Mã bàn giao', render: (h) => <span className="num font-semibold">{h.code ?? h.id}</span> },
     { key: 'shipper', header: 'Shipper', render: (h) => shippers.find((s) => Number(s.id) === Number(h.shipperId))?.name ?? h.shipperName ?? '—' },
     {
       key: 'orders',
@@ -114,7 +119,7 @@ export default function CodPage() {
           <p className="text-[11px] text-ink-subtle mt-0.5">
             {h.status === 'pending' ? `Tạo ${time(h.createdAt)}` : `${h.receivedBy} · ${dateTime(h.confirmedAt)}`}
           </p>
-          {h.note && <p className="text-[11px] text-danger">{h.note}</p>}
+          {(h.diffReason || h.note) && <p className="text-[11px] text-danger">{h.diffReason || h.note}</p>}
         </div>
       ),
     },
@@ -175,20 +180,22 @@ function ReceiveModal({ shipperId, handoverId, orders, handovers, onClose }) {
   const s = shippers.find((x) => Number(x.id) === Number(shipperId))
   const summary = codSummary(shipperId, orders, handovers)
   const pendingH = handovers.find((h) => h.id === handoverId)
-  const candidates = summary.unsubmittedOrders
-  const [sel, setSel] = useState(pendingH ? pendingH.orderIds : candidates.map((o) => o.id))
-  const expected = candidates.filter((o) => sel.includes(o.id)).reduce((sum, o) => sum + codAmount(o), 0)
+  const handoverOrderIds = pendingH ? (pendingH.orderIds ?? pendingH.orderCodes ?? []) : []
+  const candidates = pendingH
+    ? handoverOrderIds.map((oid) => orders.find((o) => o.id === oid) ?? { id: oid, _missingDetail: true })
+    : summary.unsubmittedOrders
+  const expected = pendingH ? Number(pendingH.expected ?? handoverExpected(pendingH, orders)) : 0
   const [countedRaw, setCounted] = useState(null)
   const counted = countedRaw ?? String(expected)
   const [reason, setReason] = useState('')
   const diff = Number(counted || 0) - expected
-  const valid = sel.length > 0 && counted !== '' && (diff === 0 || reason.trim())
+  const valid = Boolean(pendingH) && counted !== '' && (diff === 0 || reason.trim())
 
   const confirm = async () => {
     if (!pendingH) return toast('Shipper cần tạo biên bản COD trước', 'danger')
     try {
       await confirmCodApi(pendingH.id, Number(counted), reason || null)
-      toast(`Đã nhận ${Number(counted).toLocaleString('vi-VN')} ₫ từ ${s.name} — ${pendingH.code ?? pendingH.id}`)
+      toast(`Đã nhận ${Number(counted).toLocaleString('vi-VN')} ₫ từ ${s?.name ?? 'Shipper'} — ${pendingH.code ?? pendingH.id}`)
       onClose()
     } catch (err) { toast(err.message, 'danger') }
   }
@@ -197,8 +204,8 @@ function ReceiveModal({ shipperId, handoverId, orders, handovers, onClose }) {
     <Modal
       open
       onClose={onClose}
-      title={`Xác nhận nhận COD — ${s.name}`}
-      subtitle={pendingH ? `Biên bản ${pendingH.id} do shipper tạo lúc ${time(pendingH.createdAt)}` : 'Tạo biên bản bàn giao mới'}
+      title={`Xác nhận nhận COD — ${s?.name ?? pendingH?.shipperName ?? 'Shipper'}`}
+      subtitle={pendingH ? `Biên bản ${pendingH.code ?? pendingH.id} do shipper tạo lúc ${time(pendingH.createdAt)}` : 'Shipper chưa tạo biên bản bàn giao'}
       size="lg"
       footer={
         <>
@@ -211,27 +218,33 @@ function ReceiveModal({ shipperId, handoverId, orders, handovers, onClose }) {
         </>
       }
     >
-      {candidates.length === 0 ? (
+      {!pendingH && candidates.length === 0 ? (
         <EmptyState title="Không có khoản COD nào chưa nộp" />
+      ) : !pendingH ? (
+        <Alert tone="warning" title="Shipper chưa bấm nộp COD">
+          Shipper cần vào mục <b>Ví COD</b> → bấm <b>Nộp COD về cửa hàng</b> để tạo biên bản trước khi cửa hàng xác nhận.
+        </Alert>
       ) : (
         <div className="space-y-4">
           <div className="rounded-lg border border-line divide-y divide-line">
             {candidates.map((o) => (
-              <label key={o.id} className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-surface-muted">
-                <input type="checkbox" className="size-4 accent-primary" checked={sel.includes(o.id)} onChange={() => setSel((x) => (x.includes(o.id) ? x.filter((i) => i !== o.id) : [...x, o.id]))} />
+              <label key={o.id} className="flex items-center gap-3 px-3 py-2.5 bg-surface-muted/40">
+                <input type="checkbox" className="size-4 accent-primary" checked disabled />
                 <div className="flex-1 min-w-0">
                   <p className="num text-sm font-medium">{o.id}</p>
-                  <p className="text-xs text-ink-muted truncate">
-                    {orderCustomer(o).name} · giao {time(o.deliveredAt)}
-                  </p>
+                  {!o._missingDetail && (
+                    <p className="text-xs text-ink-muted truncate">
+                      {orderCustomer(o).name} · giao {time(o.deliveredAt)}
+                    </p>
+                  )}
                 </div>
-                <Money value={codAmount(o)} />
+                {!o._missingDetail && <Money value={codAmount(o)} />}
               </label>
             ))}
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="rounded-lg bg-surface-muted border border-line p-3">
-              <p className="text-xs text-ink-muted">Phải nộp ({sel.length} đơn)</p>
+              <p className="text-xs text-ink-muted">Phải nộp ({candidates.length} đơn)</p>
               <Money value={expected} strong className="text-2xl" />
             </div>
             <Field label="Số tiền thực nhận" required>
