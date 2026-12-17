@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { after, before, test } from 'node:test'
 import { createApp } from '../src/app.js'
 import { knex } from '../src/db/knex.js'
+import { dealOptionPrice, dealPrice } from '../src/utils/price.js'
 
 let server
 let baseUrl
@@ -87,7 +88,13 @@ test('2. Tính tiền dòng giá thường & giá tốt, cập nhật tạm tín
   assert.equal(deal1.status, 'ok')
   assert.equal(reg1.unitPrice, reg1.basePrice)
 
-  const expectedDealUnit = Math.round((deal1.basePrice * (100 - Number(dealOffer.DealPct))) / 100 / 1000) * 1000
+  // dbo.fn_DealPrice: hàng cắt dùng giá / 100g chưa giảm; hàng đóng sẵn giảm trên giá bán.
+  const pricePer100g = dealOption
+    ? Number((await knex.raw("SELECT dbo.fn_ListPrice(CAST(? AS INT), NULL, 'web') AS price", [dealOffer.ProductId]))[0].price)
+    : null
+  const expectedDealUnit = dealOption
+    ? dealOptionPrice(pricePer100g, dealOption.Grams, Number(dealOffer.DealPct))
+    : dealPrice(deal1.basePrice, Number(dealOffer.DealPct))
   assert.equal(deal1.unitPrice, expectedDealUnit)
   assert.equal(q1.totals.subtotal, reg1.unitPrice + deal1.unitPrice)
   assert.equal(q1.totals.saving, deal1.basePrice - deal1.unitPrice)

@@ -17,7 +17,7 @@ import { CategoryIcon, ProductPrice, TypeBadge } from '../components/ProductBits
 
 const PAGE_SIZE = 10
 
-const margin = (p) => (p.price && p.cost != null ? ((p.price - p.cost) / p.price) * 100 : 0)
+const margin = (p) => (p.price && p.cost != null ? ((p.price - (p.type === 'cut' ? p.cost / 10 : p.cost)) / p.price) * 100 : 0)
 
 export default function ProductList() {
   const navigate = useNavigate()
@@ -106,7 +106,7 @@ export default function ProductList() {
         <div className="whitespace-nowrap">
           <TypeBadge type={p.type} />
           <p className="text-xs text-ink-subtle mt-0.5">
-            {p.type === 'cut' && `${p.activeOptions.length} quy cách · ${number(p.price)} ₫/kg`}
+            {p.type === 'cut' && `${p.activeOptions.length} quy cách · ${number(p.price)} ₫/100 g`}
             {p.type === 'pack' && (
               <>
                 Theo {UNIT_SHORT[p.unit]}

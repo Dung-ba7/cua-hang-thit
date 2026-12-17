@@ -268,7 +268,7 @@ function FailSheet({ open, order, onClose, onDone }) {
         <Field label="Lý do" required>
           <Select value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Chọn lý do" options={reasons} className="h-12" />
         </Field>
-        <Field label="Ảnh bằng chứng" hint="Ảnh cửa nhà / kiện hàng — giúp xử lý khiếu nại">
+        <Field label="Ảnh bằng chứng" hint="Ảnh cửa nhà hoặc kiện hàng để ghi nhận lần giao">
           <PhotoProof taken={photo} onTake={() => setPhoto(true)} />
         </Field>
         <Field label="Ghi chú">

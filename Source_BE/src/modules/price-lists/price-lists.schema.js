@@ -11,7 +11,7 @@ export const createSchema = z.object({
   effectiveFrom: z.iso.date('Ngày hiệu lực không hợp lệ (YYYY-MM-DD)'),
   sourceId: id.nullish(), // sao chép giá từ bảng này; bỏ trống = lấy giá niêm yết của mọi sản phẩm
   adjustPct: z.coerce.number().min(-90, 'Điều chỉnh từ -90% đến +300%').max(300, 'Điều chỉnh từ -90% đến +300%').default(0),
-  rounding: z.boolean().default(true), // làm tròn đến 1.000 ₫
+  rounding: z.boolean().default(true), // làm tròn đến 1.000 ₫ cho hàng đóng sẵn / combo
 })
 
 export const pricesSchema = z.object({

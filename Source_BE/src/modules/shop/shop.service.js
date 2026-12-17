@@ -3,6 +3,7 @@
 import { knex } from '../../db/knex.js'
 import { HttpError } from '../../utils/httpError.js'
 import { selectShopProducts } from './shop.filters.js'
+import { PREP_OPTIONS } from '../../utils/prep.js'
 
 /** Ngưỡng cảnh báo "Sắp hết" trên Storefront: dưới 3 kg (hàng cắt) / 5 cái (đóng sẵn) / 3 set (combo) */
 const LOW_STOCK = { kg: 3000, count: 5, set: 3 }
@@ -164,7 +165,6 @@ async function readCatalogSnapshot({ includePaused = false } = {}) {
       'p.BasePrice',
       'p.PackWeightGram',
       'p.Serves',
-      'p.PrepOptions',
       'p.Origin',
       'p.Description',
       'p.ImageUrl',
@@ -350,16 +350,12 @@ async function readCatalogSnapshot({ includePaused = false } = {}) {
     const meta = SKU_PRESENTATION[row.Sku] ?? {}
     const options = row.ProductType === 'cut' ? (optionsByProduct.get(row.ProductId) ?? []) : []
     const components = row.ProductType === 'combo' ? (componentsByCombo.get(row.ProductId) ?? []) : []
-    const price = row.ProductType === 'cut' ? Number(row.BasePrice) : Number(row.WebPrice ?? row.BasePrice)
+    // Hàng cắt: giá / 100g của bảng đang áp dụng — giá từng quy cách nằm ở options[].price.
+    const price = Number(row.WebPrice ?? row.BasePrice)
     const fromPrice = row.ProductType === 'cut' && options.length > 0 ? Math.min(...options.map((o) => o.price)) : price
     const sellableQty = Number(row.SellableQty ?? 0)
     const dealQty = Number(row.DealQty ?? 0)
-    const prep = row.PrepOptions
-      ? String(row.PrepOptions)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : []
+    const prep = row.ProductType === 'cut' ? PREP_OPTIONS : [] // cách sơ chế cố định toàn hệ thống
 
     if (row.ProductType !== 'combo' && row.Status !== 'paused') {
       regular[String(row.ProductId)] = sellableQty
@@ -406,7 +402,7 @@ async function readCatalogSnapshot({ includePaused = false } = {}) {
       p.components = p.components.map((c) => {
         const comp = productById.get(c.productId)
         if (!comp) return c
-        sum += c.grams != null ? (comp.price * c.grams) / 1000 : comp.price * (c.qty ?? 1)
+        sum += c.grams != null ? (comp.price * c.grams) / 100 : comp.price * (c.qty ?? 1)
         return {
           ...c,
           sku: comp.sku,
@@ -469,8 +465,30 @@ export async function getShopProductById(idOrSku) {
   const storageType = storageTypes.find((s) => s.id === product.storage) ?? null
   const related = products.filter((p) => p.category === product.category && p.id !== product.id).slice(0, 4)
 
+  // Cùng thứ tự ưu tiên xuất kho với sp_Order_Place, tách giá thường (0) và từng mức giá tốt.
+  const productId = Number(product.id)
+  const [documents, batches] = await Promise.all([
+    knex('Products').where({ ProductId: productId }).first('OriginVeterinaryDocumentUrl', 'FoodSafetyCertificateUrl'),
+    product.type === 'combo' ? [] : knex.raw(`
+      SELECT DealPct, ReceivedDate
+      FROM (
+        SELECT DealPct, CONVERT(char(10), ReceivedAt, 23) AS ReceivedDate,
+               ROW_NUMBER() OVER (PARTITION BY DealPct ORDER BY ExpiryDate, ReceivedAt, BatchId) AS Priority
+        FROM dbo.vw_BatchStatus
+        WHERE ProductId = ? AND BatchState IN ('regular', 'deal')
+      ) AS sellable
+      WHERE Priority = 1
+    `, [productId]),
+  ])
+  const receivedDates = Object.fromEntries(batches.map(({ DealPct, ReceivedDate }) => [DealPct, ReceivedDate]))
+
   return {
-    product,
+    product: {
+      ...product,
+      receivedDates,
+      originVeterinaryDocumentUrl: documents?.OriginVeterinaryDocumentUrl ?? null,
+      foodSafetyCertificateUrl: documents?.FoodSafetyCertificateUrl ?? null,
+    },
     category,
     storageType,
     store,

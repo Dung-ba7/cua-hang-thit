@@ -9,7 +9,7 @@ const lineSchema = z
     optionId: z.coerce.number().int().positive().nullable().optional(), // OptionId từ DB
     grams: z.coerce.number().int().min(50).max(10000).nullable().optional(), // hoặc gram của quy cách thịt cắt
     qty: z.coerce.number().int().min(1, 'Số lượng tối thiểu là 1').max(99, 'Số lượng mỗi dòng tối đa 99'),
-    prep: z.string().trim().max(60).nullable().optional(), // cách sơ chế — không ảnh hưởng giá / tồn
+    prep: z.string().trim().max(60).nullable().optional(), // cách sơ chế (Nguyên tảng | Thái miếng) — chuẩn hóa ở service; không ảnh hưởng giá / tồn
     dealPct: z.coerce.number().int().min(1).max(90).nullable().optional(), // mức giảm của dòng "giá tốt"
   })
   .refine((v) => Boolean(v.productId || (v.sku && v.sku.length > 0)), {

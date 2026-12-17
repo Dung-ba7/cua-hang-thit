@@ -79,10 +79,6 @@ BEGIN TRY
     WHERE o.StoreId = @StoreId;
     INSERT @Changes VALUES ('Orders', @@ROWCOUNT);
 
-    UPDATE dbo.Feedbacks
-    SET ResolutionNote = REPLACE(ResolutionNote, N'FREESHIPQ3', N'FREESHIPHL')
-    WHERE ResolutionNote LIKE N'%FREESHIPQ3%';
-    INSERT @Changes VALUES ('Feedbacks', @@ROWCOUNT);
 
     COMMIT TRANSACTION;
 

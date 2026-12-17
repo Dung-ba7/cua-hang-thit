@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import { BadgePercent, Plus, Save, Trash2 } from 'lucide-react'
 import { Button, Field, IconButton, Input, Modal, STORAGE_ICONS, StorageTag, Switch, Textarea, unitLabel } from '@/components/ui'
 import { money } from '@/lib/format'
-import { dealPrice } from '@/mocks/data'
+import { dealOptionPrice, dealPrice } from '@/mocks/data'
 import { expiryText, productsUsing } from '../store'
 
 const MAX_TIERS = 2
@@ -20,7 +20,7 @@ const TONES = [
 ]
 const ICON_LABELS = { thermometer: 'Nhiệt kế', snowflake: 'Bông tuyết', package: 'Thùng hàng', droplets: 'Giọt nước' }
 /** Ví dụ khi kiểu bảo quản chưa có sản phẩm nào */
-const SAMPLE = { name: 'Sản phẩm mẫu', price: 100000, unit: 'kg' }
+const SAMPLE = { name: 'Sản phẩm mẫu', price: 10000, type: 'cut', unit: 'kg' }
 
 const intOrBlank = (v) => (String(v).trim() === '' ? '' : parseInt(String(v).replace(/\D/g, ''), 10) || 0)
 
@@ -102,8 +102,9 @@ export default function StorageTypeModal({ type, types, onClose, onSave }) {
     if (on && !tiers.length) setTiers(DEFAULT_CLEARANCE_TIERS.map((tier) => ({ ...tier })))
   }
 
-  // Ví dụ giá: sản phẩm đầu tiên (không phải combo) đang dùng kiểu này, chưa có thì sản phẩm mẫu 100.000 ₫/kg
+  // Ví dụ giá: sản phẩm đầu tiên (không phải combo) đang dùng kiểu này, chưa có thì sản phẩm mẫu 10.000 ₫/100 g
   const sample = (type && productsUsing(type.id).find((p) => p.type !== 'combo')) || SAMPLE
+  const priceUnit = sample.type === 'cut' ? '/100 g' : unitLabel(sample.unit)
   const validTiers = discountOn ? tiers.filter((_, i) => !tierErrs[i]).map((t) => ({ days: Number(t.days), pct: Number(t.pct) })).sort((a, b) => b.days - a.days) : []
 
   const save = () => {
@@ -237,11 +238,11 @@ export default function StorageTypeModal({ type, types, onClose, onSave }) {
               {shown('tiers') && <p className="text-xs text-danger">{errors.tiers}</p>}
               {validTiers.length > 0 && (
                 <p className="text-xs text-ink-muted pt-1">
-                  Ví dụ: {sample.name} <span className="num">{money(sample.price)}{unitLabel(sample.unit)}</span>
+                  Ví dụ: {sample.name} <span className="num">{money(sample.price)}{priceUnit}</span>
                   {validTiers.map((t, i) => (
                     <span key={t.days}>
                       {i ? ' · ' : ' → '}
-                      {expiryText(t.days)}: <span className="num font-medium text-warning">{money(dealPrice(sample.price, t.pct))}{unitLabel(sample.unit)}</span>
+                      {expiryText(t.days)}: <span className="num font-medium text-warning">{money(sample.type === 'cut' ? dealOptionPrice(sample.price, 100, t.pct) : dealPrice(sample.price, t.pct))}{priceUnit}</span>
                     </span>
                   ))}
                 </p>

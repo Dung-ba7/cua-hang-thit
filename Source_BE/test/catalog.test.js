@@ -12,8 +12,8 @@ const category = (CategoryId, CategoryCode, extra = {}) => ({
 const product = (ProductId, ProductType = 'pack', extra = {}) => ({
   ProductId, ProductType, Sku: `TEST-${ProductId}`, ProductName: `Product ${ProductId}`,
   CategoryId: 1, StorageTypeId: 1, Unit: ProductType === 'cut' ? 'kg' : ProductType === 'combo' ? 'set' : 'pack',
-  WebPrice: '48000', BasePrice: '90000', CostPrice: '12345', SellableQty: 12, Status: 'selling',
-  PrepOptions: 'Thái lát, Xay', Description: 'Public description', ImageUrl: null, ...extra,
+  WebPrice: ProductType === 'cut' ? '40324' : '29500', BasePrice: '90000', CostPrice: '12345', SellableQty: 12, Status: 'selling',
+  Description: 'Public description', ImageUrl: null, ...extra,
 })
 const offer = (ProductId, extra = {}) => ({
   ProductId, DealPct: 25, DealQty: 6, Expiry: '2030-04-12', DaysLeft: 1, ...extra,
@@ -24,8 +24,8 @@ const fixture = (extra = {}) => ({
   storageRows: [{ StorageTypeId: 1, TypeCode: 'chilled', TypeName: 'Chilled', TempRange: '0-4', Guide: 'Keep cold', ShelfLifeDays: 3 }],
   productRows: [product(10, 'cut', { CategoryId: 3 }), product(11)],
   optionRows: [
-    { ProductId: 10, OptionId: 101, Grams: 300, OptionLabel: '300g', WebPrice: '29500' },
-    { ProductId: 10, OptionId: 102, Grams: 1000, OptionLabel: '1kg', WebPrice: '90000' },
+    { ProductId: 10, OptionId: 101, Grams: 65, OptionLabel: '65g', WebPrice: '26211' },
+    { ProductId: 10, OptionId: 102, Grams: 1000, OptionLabel: '1kg', WebPrice: '403240' },
   ],
   componentRows: [],
   offerRows: [offer(10, { DealQty: 700 }), offer(10, { DealQty: 300, DealPct: 40, DaysLeft: 0, Expiry: '2030-04-11' }), offer(11)],
@@ -37,17 +37,19 @@ test('public catalog keeps real IDs, SQL web prices and stock units, without int
   const catalog = assembleCatalog(fixture())
   const cut = catalog.products.find((p) => p.id === 10)
   assert.equal(cut.category, 'bo', 'child category products belong to the parent filter')
-  assert.equal(cut.price, 48000, 'web price takes precedence over product base price')
-  assert.deepEqual(cut.prep, ['Thái lát', 'Xay'])
+  assert.equal(cut.price, 40324, 'web price per 100g takes precedence over product base price')
+  assert.equal(cut.unit, 'kg', 'stock unit is independent of the price basis')
+  assert.deepEqual(cut.prep, ['Nguyên tảng', 'Thái miếng'], 'cách sơ chế cố định cho hàng cắt, không còn nhập theo sản phẩm')
   assert.equal(cut.options[0].id, 101)
-  assert.equal(cut.options[0].price, 29500)
+  assert.equal(cut.options[0].price, 26211)
   const cutOffer = catalog.deals.find((d) => d.productId === 10 && d.pct === 25)
   assert.equal(cutOffer.qty, 700, '700 grams must remain grams, rather than seven portions')
   assert.equal(cutOffer.stockUnit, 'gram')
-  assert.deepEqual(cutOffer.price, { base: 29500, sale: 22000, optionId: 101, label: '300g' })
+  assert.deepEqual(cutOffer.price, { base: 26211, sale: 19658, optionId: 101, label: '65g' })
   const pack = catalog.deals.find((d) => d.productId === 11)
   assert.equal(pack.stockUnit, 'count')
-  assert.equal(pack.price.sale, 36000)
+  assert.equal(pack.price.base, 29500)
+  assert.equal(pack.price.sale, 22000, 'packed deals still round to the nearest 500 VND')
   const json = JSON.stringify(catalog)
   for (const forbidden of ['CostPrice', 'costPrice', '12345', 'BankAccount', 'must-not-leak']) assert.ok(!json.includes(forbidden), forbidden)
 })
@@ -57,7 +59,7 @@ test('different discounts stay separate and expire-today offers sort before late
   assert.deepEqual(catalog.deals.map((d) => [d.productId, d.pct]), [[10, 40], [10, 25], [11, 25]])
   assert.equal(catalog.deals[0].daysLeft, 0)
   assert.equal(catalog.deals[0].expiry, '2030-04-11')
-  assert.equal(catalog.deals[0].price.sale, 18000, '17,700 rounds to 18,000 VND')
+  assert.equal(catalog.deals[0].price.sale, 15726, 'rounding the regular option first would give 15,727 VND')
 })
 
 test('filtering includes child categories and preserves facets for other available categories', () => {
@@ -79,8 +81,8 @@ test('unavailable products and expired, empty, unsupported or insufficient offer
       product(1), product(2), product(3, 'pack', { Status: 'paused' }), product(4, 'pack', { Status: 'out' }),
       product(5, 'combo'), product(6, 'cut'), product(7, 'cut'), product(8, 'cut'),
     ],
-    optionRows: [{ ProductId: 6, OptionId: 600, Grams: 300, OptionLabel: '300g', WebPrice: 50000 },
-      { ProductId: 7, OptionId: 700, Grams: 300, OptionLabel: '300g', WebPrice: 50000 }],
+    optionRows: [{ ProductId: 6, OptionId: 600, Grams: 300, OptionLabel: '300g', WebPrice: 120972 },
+      { ProductId: 7, OptionId: 700, Grams: 300, OptionLabel: '300g', WebPrice: 120972 }],
     offerRows: [offer(1, { DaysLeft: -1 }), offer(2, { DealQty: 0 }), offer(3), offer(4), offer(5),
       offer(6, { DealQty: 299 }), offer(7, { DealQty: 300 }), offer(8), offer(999)],
   })
@@ -171,6 +173,28 @@ test('HTTP catalog contracts use the configured SQL database without writes or s
       assert.deepEqual(detail.product, p)
       assert.equal(detail.regularQty, catalog.regular[p.id])
       assert.ok(detail.deals.every((d) => d.productId === p.id))
+    }
+    const batchDates = await knex('vw_BatchStatus')
+      .whereIn('BatchState', ['regular', 'deal'])
+      .select('ProductId', 'DealPct', knex.raw('CONVERT(char(10), ReceivedAt, 23) AS ReceivedDate'))
+      .orderBy(['ExpiryDate', 'ReceivedAt', 'BatchId'])
+    const candidates = [
+      catalog.products.find((p) => batchDates.some((b) => b.ProductId === p.id && b.DealPct > 0)),
+      catalog.products.find((p) => p.type !== 'combo' && batchDates.some((b) => b.ProductId === p.id && b.DealPct === 0)),
+      catalog.products.find((p) => p.type === 'combo'),
+    ]
+    for (const p of new Set(candidates.filter(Boolean))) {
+      const { product } = await get(`/api/shop/products/${p.id}`)
+      const expected = {}
+      if (p.type !== 'combo') {
+        for (const b of batchDates.filter((row) => row.ProductId === p.id)) {
+          expected[b.DealPct] ??= b.ReceivedDate
+        }
+      }
+      assert.deepEqual(product.receivedDates, expected, 'public detail shows the first sellable batch date per price variant')
+      const documents = await knex('Products').where({ ProductId: p.id }).first('OriginVeterinaryDocumentUrl', 'FoodSafetyCertificateUrl')
+      assert.equal(product.originVeterinaryDocumentUrl, documents.OriginVeterinaryDocumentUrl)
+      assert.equal(product.foodSafetyCertificateUrl, documents.FoodSafetyCertificateUrl)
     }
     assert.ok(sqlQueries.length > 0)
     assert.ok(sqlQueries.every((sql) => /^\s*select\b/i.test(sql)), 'catalog requests must issue only SELECT statements')

@@ -1,5 +1,5 @@
 // Mock riêng của module catalog — dẫn xuất từ @/mocks/data.
-import { categories, optionOf, products, productOf, STORAGE_TYPES } from '@/mocks/data'
+import { categories, optionPrice, products, productOf, STORAGE_TYPES } from '@/mocks/data'
 
 export const PRODUCT_STATUS = {
   selling: { label: 'Đang bán', tone: 'fresh' },
@@ -9,7 +9,7 @@ export const PRODUCT_STATUS = {
 
 /** 3 loại sản phẩm — dùng với <StatusBadge map={PRODUCT_TYPES} /> */
 export const PRODUCT_TYPES = {
-  cut: { label: 'Thịt cắt theo quy cách', short: 'Thịt cắt', tone: 'primary', icon: 'content_cut', desc: 'Cắt theo đơn: khách chọn quy cách (300g, 500g, 1kg…) và cách sơ chế. Tồn tính theo kg.' },
+  cut: { label: 'Thịt cắt theo quy cách', short: 'Thịt cắt', tone: 'primary', icon: 'content_cut', desc: 'Cắt theo đơn: khách chọn quy cách (300g, 500g, 1kg…) và cách sơ chế (Nguyên tảng | Thái miếng). Tồn tính theo kg.' },
   pack: { label: 'Hàng sơ chế sẵn', short: 'Hàng sơ chế sẵn', tone: 'info', icon: 'inventory_2', desc: 'Khay / gói / phần sơ chế sẵn, một giá. Tồn đếm theo cái.' },
   combo: { label: 'Set / combo', short: 'Set / combo', tone: 'fresh', icon: 'soup_kitchen', desc: 'Set lẩu, combo ghép từ sản phẩm khác. Không có tồn riêng — tính từ thành phần.' },
 }
@@ -24,8 +24,14 @@ export const UNIT_SHORT = { kg: 'kg', tray: 'khay', pack: 'gói', portion: 'ph�
 
 /** Nhãn quy cách theo gram: 300 → "300g", 1500 → "1,5kg" (cùng quy tắc với opts() trong @/mocks/data) */
 export const optionLabel = (grams) => (grams >= 1000 ? `${String(grams / 1000).replace('.', ',')}kg` : `${grams}g`)
-/** Giá quy cách = giá/kg × gram, làm tròn nghìn */
-export const optionPrice = (pricePerKg, grams) => Math.round((pricePerKg * grams) / 1000 / 1000) * 1000
+export { optionPrice }
+
+export const isPositiveVnd = (price) => Number.isSafeInteger(price) && price > 0
+
+export const parseVnd = (value) => {
+  const text = String(value ?? '').trim()
+  return /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(text) ? Number(text.replaceAll('.', '')) : NaN
+}
 
 /** Giá thấp nhất trong các quy cách đang bán của hàng cắt */
 export const minOptionPrice = (p) => {
@@ -33,11 +39,11 @@ export const minOptionPrice = (p) => {
   return opts.length ? Math.min(...opts.map((o) => o.price)) : 0
 }
 
-/** Giá lẻ của một thành phần combo: hàng cắt = giá/kg × gram, sơ chế sẵn = giá × số lượng */
+/** Giá lẻ của thành phần combo: thịt cắt tính theo gram, sơ chế sẵn tính theo số lượng. */
 export const componentRetail = (c) => {
   const p = productOf(c.productId)
   if (!p) return 0
-  return p.type === 'cut' ? Math.round((p.price * (c.grams ?? 0)) / 1000) : p.price * (c.qty ?? 0)
+  return p.type === 'cut' ? optionPrice(p.price, c.grams ?? 0) : p.price * (c.qty ?? 0)
 }
 
 export const CHANNEL_OPTIONS = [
@@ -49,9 +55,6 @@ export const GROUP_OPTIONS = [
 ]
 export const channelLabel = (v) => CHANNEL_OPTIONS.find((o) => o.value === v)?.label ?? v
 export const groupLabel = (v) => GROUP_OPTIONS.find((o) => o.value === v)?.label ?? v
-
-/** Gợi ý cách sơ chế cho hàng cắt (thêm nhanh) */
-export const PREP_SUGGESTIONS = ['Thái lát', 'Thái miếng', 'Xay', 'Chặt khúc', 'Chặt nhỏ', 'Chặt miếng', 'Lọc xương', 'Cắt steak', 'Nguyên miếng']
 
 /** Cây danh mục: danh mục gốc (từ data) + danh mục con */
 export const SUB_CATEGORIES = [
@@ -81,7 +84,7 @@ export const productCountOf = (catId, tree) => {
 const STAFF = ['Trần Văn Phúc', 'Lê Thị Hòa', 'Đỗ Thu Trang']
 export const priceHistoryOf = (p) => {
   if (!p) return []
-  const d = p.type === 'cut' ? 5000 : 2000
+  const d = p.type === 'cut' ? 500 : 2000
   return [
     { id: 1, at: '2026-12-10T00:00:00', scope: 'Website · Khách lẻ', oldPrice: p.price, newPrice: p.price + 2 * d, by: STAFF[0], reason: 'Giá nhập tăng', scheduled: true },
     { id: 2, at: '2026-11-15T06:00:00', scope: 'Mọi kênh', oldPrice: p.price - d, newPrice: p.price, by: STAFF[0], reason: 'Điều chỉnh theo giá thị trường' },
@@ -92,27 +95,17 @@ export const priceHistoryOf = (p) => {
 }
 
 /**
- * Bảng giá theo kênh / nhóm khách. Mỗi dòng giá: { productId, optionId?, price }
- * — hàng cắt có một dòng cho mỗi quy cách (optionId), sơ chế sẵn / combo một dòng cho cả sản phẩm.
+ * Bảng giá theo kênh / nhóm khách. Mỗi dòng giá: { productId, price } — mỗi sản phẩm đúng một dòng:
+ * hàng cắt là giá / 100 g (giá từng quy cách tự tính từ giá này), sơ chế sẵn / combo là giá bán.
  */
 export const priceKey = (it) => `${it.productId}:${it.optionId ?? ''}`
-/** Giá niêm yết của dòng giá: giá quy cách (hàng cắt) hoặc giá sản phẩm */
-export const listPriceOf = (it) => {
-  const p = productOf(it.productId)
-  return p?.type === 'cut' ? (optionOf(p, it.optionId)?.price ?? 0) : (p?.price ?? 0)
-}
-/** Giá vốn của dòng giá: giá vốn/kg × gram (hàng cắt) hoặc giá vốn sản phẩm */
-export const costOf = (it) => {
-  const p = productOf(it.productId)
-  if (p?.type !== 'cut') return p?.cost ?? 0
-  return Math.round(((p.cost ?? 0) * (optionOf(p, it.optionId)?.grams ?? 0)) / 1000)
-}
-/** Các dòng giá của 1 sản phẩm với giá = fn(giá niêm yết, product) */
-const itemsOf = (list, fn) =>
-  list.flatMap((p) =>
-    p.type === 'cut' ? p.options.map((o) => ({ productId: p.id, optionId: o.id, price: fn(o.price, p) })) : [{ productId: p.id, price: fn(p.price, p) }],
-  )
-const roundK = (v) => Math.round(v / 1000) * 1000
+/** Giá niêm yết của dòng giá: giá sản phẩm (hàng cắt: giá / 100 g) */
+export const listPriceOf = (it) => productOf(it.productId)?.price ?? 0
+/** Giá vốn của dòng giá: giá vốn sản phẩm (hàng cắt: giá vốn / kg) */
+export const costOf = (it) => productOf(it.productId)?.cost ?? 0
+/** Các dòng giá của danh sách sản phẩm với giá = fn(giá niêm yết, product) */
+const itemsOf = (list, fn) => list.map((p) => ({ productId: p.id, price: fn(p.price, p) }))
+const roundListSample = (v, p) => p.type === 'cut' ? Math.round(v / 100) * 100 : Math.round(v / 1000) * 1000
 
 export const initialPriceLists = () => [
   {
@@ -121,19 +114,19 @@ export const initialPriceLists = () => [
   },
   {
     id: 'BG-SI-B', name: 'Bảng giá B — Khách sỉ', channel: 'web', group: 'wholesale', status: 'active', effectiveFrom: '2026-10-12',
-    items: itemsOf(products.filter((p) => ['heo', 'bo', 'ga'].includes(p.category)), (v) => roundK(v * 0.92)),
+    items: itemsOf(products.filter((p) => ['heo', 'bo', 'ga'].includes(p.category)), (v, p) => roundListSample(v * 0.92, p)),
   },
   {
     id: 'BG-TET', name: 'Giá Tết 2027 (dự kiến)', channel: 'web', group: 'retail', status: 'draft', effectiveFrom: '2027-01-20',
-    items: itemsOf(products.filter((p) => ['heo', 'bo', 'combo'].includes(p.category)), (v) => roundK(v * 1.12)),
+    items: itemsOf(products.filter((p) => ['heo', 'bo', 'combo'].includes(p.category)), (v, p) => roundListSample(v * 1.12, p)),
   },
 ]
 
-/** Giá đã lên lịch áp dụng trong tương lai (theo dòng giá: productId + optionId) */
+/** Giá đã lên lịch áp dụng trong tương lai (theo dòng giá: productId; hàng cắt tức là giá / 100 g) */
 export const initialScheduledPrices = () => [
-  { id: 'sch1', listId: 'BG-LE', productId: 'p01', optionId: '500', oldPrice: 83000, newPrice: 88000, effectiveFrom: '2026-12-10', by: 'Trần Văn Phúc', reason: 'Giá nhập tăng' },
-  { id: 'sch2', listId: 'BG-LE', productId: 'p05', optionId: '1000', oldPrice: 420000, newPrice: 435000, effectiveFrom: '2026-12-15', by: 'Trần Văn Phúc', reason: 'Tỷ giá nhập khẩu' },
-  { id: 'sch4', listId: 'BG-SI-B', productId: 'p06', optionId: '1000', oldPrice: 262000, newPrice: 270000, effectiveFrom: '2026-12-20', by: 'Trần Văn Phúc', reason: 'Giá nhập tăng' },
+  { id: 'sch1', listId: 'BG-LE', productId: 'p01', oldPrice: 16500, newPrice: 17000, effectiveFrom: '2026-12-10', by: 'Trần Văn Phúc', reason: 'Giá nhập tăng' },
+  { id: 'sch2', listId: 'BG-LE', productId: 'p05', oldPrice: 42000, newPrice: 43500, effectiveFrom: '2026-12-15', by: 'Trần Văn Phúc', reason: 'Tỷ giá nhập khẩu' },
+  { id: 'sch4', listId: 'BG-SI-B', productId: 'p06', oldPrice: 26200, newPrice: 27000, effectiveFrom: '2026-12-20', by: 'Trần Văn Phúc', reason: 'Giá nhập tăng' },
   { id: 'sch5', listId: 'BG-LE', productId: 'p17', oldPrice: 299000, newPrice: 279000, effectiveFrom: '2026-12-08', by: 'Trần Văn Phúc', reason: 'Khuyến mãi' },
 ]
 

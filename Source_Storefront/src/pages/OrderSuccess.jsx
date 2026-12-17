@@ -7,10 +7,10 @@ import { Badge, Button, Card, EmptyState, Notice, useToast } from '@/components/
 import { MaterialIcon } from '@/components/MaterialIcon'
 import { PaymentBadge, StatusBadge } from '@/components/shop'
 import { api } from '@/lib/api'
-import { useOrders, orderTotal, orderSubtotal, markPaid, upsertServerOrder } from '@/lib/orders'
+import { useOrders, orderLineAmount, orderLineLabel, orderTotal, orderSubtotal, markPaid, upsertServerOrder } from '@/lib/orders'
 import { useCustomer } from '@/lib/session'
 import { money, dayMonth, normalizePhone } from '@/lib/format'
-import { lineLabel, lineAmount, productOf } from '@/lib/catalog'
+import { productOf } from '@/lib/catalog'
 import { products, store as fallbackStore } from '@/mocks/catalog'
 import { BANK, PAY_METHODS } from '@/mocks/shop'
 
@@ -209,10 +209,10 @@ export default function OrderSuccess() {
       lines: legacyOrder.lines.map((l, i) => ({
         key: i,
         image: productOf(l.productId)?.image,
-        label: lineLabel(l),
+        label: orderLineLabel(l),
         qty: l.qty,
         dealPct: l.deal?.pct ?? null,
-        amount: lineAmount(l),
+        amount: orderLineAmount(l, legacyOrder.id),
       })),
     }
 

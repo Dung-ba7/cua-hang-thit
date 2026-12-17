@@ -11,15 +11,19 @@ import { productEmoji } from '@/lib/look'
 import { useSession } from '@/lib/session'
 import { useLoad } from '@/lib/useLoad'
 import { priceListsApi } from '../api'
-import { channelLabel, PRICE_LIST_STATUS, PRICE_REASONS } from '../mocks'
+import { channelLabel, isPositiveVnd, optionPrice, parseVnd, PRICE_LIST_STATUS, PRICE_REASONS } from '../mocks'
 
-const roundK = (v) => Math.max(1000, Math.round(v / 1000) * 1000)
+const adjustedPrice = (item, percent, rounding) => {
+  const v = item.price * (1 + percent / 100)
+  return rounding && item.type !== 'cut' ? Math.max(1000, Math.round(v / 1000) * 1000) : Math.max(1, Math.round(v))
+}
 /** Ngày hôm nay theo máy (YYYY-MM-DD) — bảng giá dùng ngày thật như database */
 const today = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const lineName = (it) => `${it.name}${it.optionLabel ? ` · ${it.optionLabel}` : ''}`
+const lineName = (it) => it.type === 'cut' ? `${it.name} · giá / 100 g` : it.name
+const priceValue = (item, raw) => item?.type === 'cut' ? parseVnd(raw) : Number(raw)
 
 export default function PriceLists() {
   const toast = useToast()
@@ -48,13 +52,18 @@ export default function PriceLists() {
   const rows = useMemo(() => {
     if (!list) return []
     const q = search.trim().toLowerCase()
-    // Mỗi dòng = 1 sản phẩm (đóng sẵn / combo) hoặc 1 quy cách của hàng cắt
-    return list.items.filter((r) => !q || `${r.name} ${r.sku} ${r.optionLabel ?? ''}`.toLowerCase().includes(q))
+    // Mỗi dòng là một sản phẩm; với thịt cắt vẫn có thể tìm theo tên quy cách.
+    return list.items.filter((r) => !q || `${r.name} ${r.sku} ${(r.options ?? []).map((o) => o.label).join(' ')}`.toLowerCase().includes(q))
   }, [list, search])
 
   const itemOf = (id) => list?.items.find((i) => i.id === Number(id))
-  const changed = Object.entries(draft).filter(([id, v]) => Number(v) > 0 && itemOf(id)?.price !== Number(v))
-  const invalid = Object.values(draft).some((v) => v !== '' && !(Number(v) > 0))
+  const validDraftPrice = (id, v) => {
+    const item = itemOf(id)
+    const price = priceValue(item, v)
+    return item?.type === 'cut' ? isPositiveVnd(price) : price > 0
+  }
+  const changed = Object.entries(draft).filter(([id, v]) => validDraftPrice(id, v) && itemOf(id)?.price !== priceValue(itemOf(id), v))
+  const invalid = Object.entries(draft).some(([id, v]) => !validDraftPrice(id, v))
 
   const selectList = (id) => {
     setPickedId(id)
@@ -76,7 +85,7 @@ export default function PriceLists() {
 
   const commit = async ({ reason, note }) => {
     const saved = await run(() =>
-      priceListsApi.updatePrices(list.id, changed.map(([id, v]) => ({ id: Number(id), price: Number(v) })), note ? `${reason} — ${note}` : reason),
+      priceListsApi.updatePrices(list.id, changed.map(([id, v]) => ({ id: Number(id), price: priceValue(itemOf(id), v) })), note ? `${reason} — ${note}` : reason),
     )
     setReasonOpen(false)
     if (!saved) return
@@ -234,7 +243,7 @@ export default function PriceLists() {
               <Table
                 dense
                 rows={rows}
-                rowClassName={(r) => (r.productStatus === 'paused' || r.optionActive === false) && 'opacity-60'}
+                rowClassName={(r) => r.productStatus === 'paused' && 'opacity-60'}
                 columns={[
                   {
                     key: 'p',
@@ -245,17 +254,21 @@ export default function PriceLists() {
                         <div className="min-w-0">
                           <p className="font-medium truncate">
                             {r.name}
-                            {r.optionLabel && (
+                            {r.type === 'cut' && (
                               <Badge dot={false} className="ml-1.5 align-middle">
-                                {r.optionLabel}
+                                giá / 100 g
                               </Badge>
                             )}
-                            {r.optionActive === false && <span className="ml-1.5 text-[11px] text-ink-subtle">(quy cách đã tắt)</span>}
                           </p>
                           <p className="num text-[11px] text-ink-subtle">
-                            {r.sku}
-                            {!r.optionLabel && ` · ${unitLabel(r.unit).replace('/', '1 ')}`}
+                            {r.sku} · {r.type === 'cut' ? 'giá từng quy cách tự tính từ giá / 100 g' : unitLabel(r.unit).replace('/', '1 ')}
                           </p>
+                          {/* Giá quy cách tự tính theo giá đang nhập, làm tròn đến đồng. */}
+                          {r.type === 'cut' && r.options?.length > 0 && (
+                            <p className="num text-[11px] text-ink-muted">
+                              {r.options.map((o) => `${o.label} ${number(optionPrice(priceValue(r, draft[r.id] ?? r.price) || 0, o.grams))}`).join(' · ')}
+                            </p>
+                          )}
                         </div>
                       </Link>
                     ),
@@ -270,12 +283,13 @@ export default function PriceLists() {
                         <div className="w-32 ml-auto">
                           <Input
                             size="sm"
-                            type="number"
-                            min={1000}
-                            step={1000}
+                            type={r.type === 'cut' ? 'text' : 'number'}
+                            inputMode={r.type === 'cut' ? 'numeric' : undefined}
+                            min={r.type === 'cut' ? undefined : 500}
+                            step={r.type === 'cut' ? undefined : 500}
                             value={draft[r.id] ?? r.price}
                             onChange={(e) => setDraft((d) => ({ ...d, [r.id]: e.target.value }))}
-                            className={clsx('num text-right', draft[r.id] != null && Number(draft[r.id]) !== r.price && 'border-warning bg-warning-soft')}
+                            className={clsx('num text-right', draft[r.id] != null && priceValue(r, draft[r.id]) !== r.price && 'border-warning bg-warning-soft')}
                           />
                         </div>
                       ) : (
@@ -287,7 +301,7 @@ export default function PriceLists() {
                     header: 'So niêm yết',
                     align: 'right',
                     render: (r) => {
-                      const d = diffPct(r.basePrice, Number(draft[r.id] ?? r.price))
+                      const d = diffPct(r.basePrice, priceValue(r, draft[r.id] ?? r.price) || 0)
                       return <span className={clsx('num text-xs', Math.abs(d) < 0.05 ? 'text-ink-subtle' : d > 0 ? 'text-ink' : 'text-info')}>{pct(d)}</span>
                     },
                   },
@@ -296,8 +310,8 @@ export default function PriceLists() {
                     header: 'Biên LN',
                     align: 'right',
                     render: (r) => {
-                      const v = Number(draft[r.id] ?? r.price)
-                      const m = v && r.cost != null ? ((v - r.cost) / v) * 100 : null
+                      const v = priceValue(r, draft[r.id] ?? r.price)
+                      const m = v && r.cost != null ? ((v - (r.type === 'cut' ? r.cost / 10 : r.cost)) / v) * 100 : null
                       return (
                         <Can perm="cost.view" mode="mask">
                           {m == null ? (
@@ -316,7 +330,7 @@ export default function PriceLists() {
                 <div className="flex flex-wrap items-center gap-3 p-4 border-t border-line bg-warning-soft/50 rounded-b-lg">
                   <p className="text-sm mr-auto">
                     <span className="font-semibold num">{changed.length}</span> giá đã thay đổi · áp dụng ngay khi lưu
-                    {invalid && <span className="block text-xs text-danger">Có ô giá trống hoặc ≤ 0 — sẽ bị bỏ qua</span>}
+                    {invalid && <span className="block text-xs text-danger">Ô giá trống hoặc không hợp lệ sẽ bị bỏ qua. Giá thịt cắt phải là số nguyên dương.</span>}
                   </p>
                   <Button size="sm" variant="ghost" onClick={() => setDraft({})}>
                     Bỏ thay đổi
@@ -347,8 +361,7 @@ export default function PriceLists() {
           onApply={(percent, rounding) => {
             const next = {}
             list.items.forEach((i) => {
-              const v = i.price * (1 + percent / 100)
-              next[i.id] = rounding ? roundK(v) : Math.max(1, Math.round(v))
+              next[i.id] = adjustedPrice(i, percent, rounding)
             })
             setDraft(next)
             setBulkOpen(false)
@@ -407,18 +420,21 @@ function BulkAdjustModal({ list, onClose, onApply }) {
           value={rounding ? 'k' : 'none'}
           onChange={(e) => setRounding(e.target.value === 'k')}
           options={[
-            { value: 'k', label: 'Làm tròn đến 1.000 ₫' },
-            { value: 'none', label: 'Không làm tròn' },
+            { value: 'k', label: 'Làm tròn hàng đóng sẵn / combo đến 1.000 ₫' },
+            { value: 'none', label: 'Làm tròn đến đồng' },
           ]}
         />
+        {list.items.some((i) => i.type === 'cut') && (
+          <p className="text-xs text-ink-muted">Giá / 100 g của thịt cắt luôn được làm tròn đến đồng.</p>
+        )}
         <div className="rounded-lg border border-line divide-y divide-line">
           {sample.map((i) => {
-            const v = i.price * (1 + (Number(percent) || 0) / 100)
+
             return (
               <div key={i.id} className="flex justify-between px-3 py-2 text-sm">
                 <span>{lineName(i)}</span>
                 <span>
-                  <Money value={i.price} muted /> → <Money value={rounding ? roundK(v) : v} strong />
+                  <Money value={i.price} muted /> → <Money value={adjustedPrice(i, Number(percent) || 0, rounding)} strong />
                 </span>
               </div>
             )
@@ -499,8 +515,8 @@ function CreateListModal({ lists, source, busy, onClose, onCreate }) {
             value={f.rounding ? 'k' : 'none'}
             onChange={(e) => setF((x) => ({ ...x, rounding: e.target.value === 'k' }))}
             options={[
-              { value: 'k', label: 'Làm tròn đến 1.000 ₫' },
-              { value: 'none', label: 'Không làm tròn' },
+              { value: 'k', label: 'Làm tròn hàng đóng sẵn / combo đến 1.000 ₫' },
+              { value: 'none', label: 'Làm tròn đến đồng' },
             ]}
           />
         </Field>

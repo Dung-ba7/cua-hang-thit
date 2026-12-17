@@ -4,11 +4,11 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, ShieldCheck, Truck, Store, CalendarDays, User, Phone, MapPin, RotateCcw, CreditCard, XCircle, ArrowLeft, Flame, MessageSquare } from 'lucide-react'
 import { Badge, Button, Card, ChoiceCard, Field, Input, Modal, Notice, ProductImage, Textarea, useToast, clsx } from '@/components/ui'
 import { StatusBadge, PaymentBadge } from '@/components/shop'
-import { useOrders, lookupOrderApi, fetchOrderByCode, orderSubtotal, orderTotal, canCancel, cancelOrder } from '@/lib/orders'
+import { useOrders, lookupOrderApi, fetchOrderByCode, orderLineAmount, orderLineLabel, orderSubtotal, orderTotal, canCancel, cancelOrder } from '@/lib/orders'
 import { useCustomer } from '@/lib/session'
 import { addToCart } from '@/lib/cart'
 import { money, date, dateTime, normalizePhone, isPhone } from '@/lib/format'
-import { productOf, lineLabel, lineAmount } from '@/lib/catalog'
+import { productOf } from '@/lib/catalog'
 import { store } from '@/mocks/catalog'
 import { ORDER_STATUS, ORDER_STEPS } from '@/mocks/customers'
 import { PAY_METHODS } from '@/mocks/shop'
@@ -224,13 +224,13 @@ export default function OrderDetail() {
                 <li key={i} className="flex items-center gap-3 py-3">
                   <ProductImage product={productOf(l.productId)} className="size-14 shrink-0 rounded-lg" iconClass="size-6" />
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-snug">{lineLabel(l)}</p>
+                    <p className="font-medium leading-snug">{orderLineLabel(l)}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                       <span className="num">SL {l.qty}</span>
                       {l.deal && <Badge tone="deal"><Flame className="size-3" /> Giá tốt −{l.deal.pct}%</Badge>}
                     </p>
                   </div>
-                  <span className="num shrink-0 font-semibold">{money(lineAmount(l))}</span>
+                  <span className="num shrink-0 font-semibold">{money(orderLineAmount(l, order.id))}</span>
                 </li>
               ))}
             </ul>

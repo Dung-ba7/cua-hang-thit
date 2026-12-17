@@ -9,7 +9,7 @@ import { APPROVERS, PAY_METHODS, REFUND_STATUS } from '../mocks'
 import { addRefund, nextRefundId, refundedOf, updateRefund, useRefunds, useTransactions } from '../store'
 import { MethodTag } from './PaymentsPage'
 
-const REASONS = ['Hủy đơn đã thanh toán', 'Thiếu hàng / bỏ dòng', 'Khách trả hàng (đã kiểm tra)', 'Sản phẩm lỗi / phản ánh chất lượng', 'Thu trùng']
+const REASONS = ['Hủy đơn đã thanh toán', 'Thiếu hàng / bỏ dòng', 'Khách trả hàng (đã kiểm tra)', 'Sản phẩm lỗi', 'Thu trùng']
 
 export default function RefundsPage() {
   const refunds = useRefunds()

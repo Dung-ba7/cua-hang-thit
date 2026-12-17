@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { BadgePercent, Calculator, ImagePlus, Lock, PackageSearch, Plus, Save, Shapes, Trash2, X } from 'lucide-react'
+import { BadgePercent, ImagePlus, Lock, PackageSearch, Plus, Save, Shapes, Trash2 } from 'lucide-react'
 import {
   Alert, Badge, Button, Can, Card, CardHeader, EmptyState, Field, IconButton, Input, KeyValue, Money, PageHeader, ProductThumb, Select,
   StatusBadge, StorageTag, Switch, Tabs, Textarea, unitLabel, useToast,
@@ -11,13 +11,16 @@ import { saveProductEmoji } from '@/lib/look'
 import { canAccess } from '@/app/navigation'
 import { useSession } from '@/lib/session'
 import { useLoad } from '@/lib/useLoad'
+import { dealOptionPrice, dealPrice } from '@/mocks/data'
 import { storageTypesApi } from '@/modules/inventory/api'
 import { expiryText, formatStock, STOCK_LEVEL, stockLevel } from '@/modules/inventory/store'
 import { categoriesApi, productsApi } from '../api'
 import {
-  minOptionPrice, optionLabel, optionPrice, PACK_UNITS, PREP_SUGGESTIONS, PRODUCT_STATUS, PRODUCT_TYPES, UNIT_SHORT,
+  isPositiveVnd, minOptionPrice, optionLabel, optionPrice, parseVnd, PACK_UNITS, PRODUCT_STATUS, PRODUCT_TYPES, UNIT_SHORT,
 } from '../mocks'
 import { CategoryIcon, isEmojiIcon } from '../components/ProductBits'
+import ProductDocuments from '../components/ProductDocuments'
+import { DOCUMENT_URL_LIMIT, documentHref, documentsFromProduct, documentsToBody, PRODUCT_DOCUMENTS } from '../documents'
 
 const EMOJIS = ['🥩', '🥓', '🍖', '🍗', '🐓', '🫀', '🧊', '🍲', '🍱', '🧂', '🔥']
 const LOCK_TITLE = 'Chỉ Chủ tiệm được sửa sản phẩm và giá bán'
@@ -25,12 +28,13 @@ const SPEC_LABEL = { cut: 'Giá & quy cách', pack: 'Quy cách & giá', combo: '
 
 const blankForm = {
   type: '', name: '', sku: '', category: '', subCategory: '', image: '🥩', imageUrl: '', description: '', origin: '', storage: '', status: 'selling',
-  unit: '', price: '', cost: '', options: [], prep: [], packWeight: '', components: [], serves: 2, extras: '',
+  unit: '', price: '', cost: '', options: [], packWeight: '', components: [], serves: 2, extras: '',
+  ...documentsFromProduct(),
 }
 
 /** Giá trị mặc định khi chọn loại cho sản phẩm mới */
 const TYPE_DEFAULTS = {
-  cut: { unit: 'kg', image: '🥩', options: [300, 500, 1000].map((g) => ({ id: `new-${g}`, label: optionLabel(g), grams: g, price: '', active: true })) },
+  cut: { unit: 'kg', image: '🥩', options: [300, 500, 1000].map((g) => ({ id: `new-${g}`, label: optionLabel(g), grams: g, active: true })) }, // giá quy cách tự tính từ giá / 100 g
   pack: { unit: 'tray', image: '🍱', packWeight: 300 },
   combo: { unit: 'set', image: '🍲', serves: 2 },
 }
@@ -48,13 +52,13 @@ function fromProduct(p) {
     imageUrl: p.imageUrl ?? '',
     description: p.description ?? '',
     origin: p.origin ?? '',
+    ...documentsFromProduct(p),
     storage: String(p.storageTypeId),
     status: p.status,
     unit: p.unit,
     price: p.price,
     cost: p.cost ?? '',
     options: p.options.map((o) => ({ ...o })),
-    prep: [...p.prep],
     packWeight: p.packWeight ?? '',
     components: p.components.map((c) => ({ ...c })),
     serves: p.serves ?? blankForm.serves,
@@ -68,7 +72,6 @@ const CLEARANCE_MODES = [
   { id: 'none', label: 'Không giảm' },
 ]
 const MAX_TIERS = 2
-const dealPrice = (price, discountPct) => Math.round((price * (100 - discountPct)) / 100 / 1000) * 1000
 const clearanceFrom = (rule) =>
   rule?.mode === 'custom' ? { mode: 'custom', tiers: rule.tiers.map((t) => ({ ...t })) } : { mode: rule?.mode === 'none' ? 'none' : 'store', tiers: [] }
 
@@ -88,11 +91,11 @@ const cleanTiers = (tiers) => tiers.map((t) => ({ days: Number(t.days), pct: Num
 const amountOf = (c) => Number(c.grams ?? c.qty) || 0
 const byId = (list, id) => list.find((p) => p.id === Number(id))
 
-/** Giá lẻ của một thành phần combo: hàng cắt = giá/kg × gram, đóng sẵn = giá × số lượng */
+/** Giá lẻ thành phần combo: thịt cắt tính theo gram, đóng sẵn tính theo số lượng. */
 const componentRetail = (c, products) => {
   const p = byId(products, c.productId)
   if (!p) return 0
-  return p.type === 'cut' ? Math.round((p.price * (Number(c.grams) || 0)) / 1000) : p.price * (Number(c.qty) || 0)
+  return p.type === 'cut' ? optionPrice(p.price, Number(c.grams) || 0) : p.price * (Number(c.qty) || 0)
 }
 /** Số set ghép được từ tồn giá thường của thành phần */
 const comboSetsOf = (components, products) =>
@@ -155,6 +158,8 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
   const [form, setForm] = useState(() => (loaded ? fromProduct(loaded) : { ...blankForm, storage: defaultStorage ? String(defaultStorage.id) : '' }))
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  const [uploadingDocument, setUploadingDocument] = useState(null)
+
   const [dirty, setDirty] = useState(false)
   const patch = (p) => {
     setForm((f) => ({ ...f, ...p }))
@@ -166,6 +171,22 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
     })
   }
   const set = (k) => (v) => patch({ [k]: v?.target ? v.target.value : v })
+
+  const uploadDocument = async (field, file) => {
+    if (lock || saving || uploadingDocument) return
+    setUploadingDocument(field)
+    setErrors((e) => ({ ...e, [field]: undefined }))
+    try {
+      const url = await productsApi.uploadDocument(file)
+
+      patch({ [field]: url })
+    } catch (err) {
+      setErrors((e) => ({ ...e, [field]: err.message }))
+      setTab('general')
+    } finally {
+      setUploadingDocument(null)
+    }
+  }
 
   const comboCategory = categories.find((c) => c.code === 'combo' && !c.parentId)
   // Kiểu bảo quản: cho chọn kiểu đang dùng + kiểu hiện tại của sản phẩm (kể cả đã ngừng dùng)
@@ -183,15 +204,16 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
       type,
       // giữ thông tin chung đã nhập
       name: form.name, sku: form.sku, description: form.description, origin: form.origin, storage: form.storage, imageUrl: form.imageUrl,
+      ...documentsFromProduct(form),
       category: type === 'combo' ? combo : form.category === combo ? '' : form.category,
     })
     if (type === 'combo') setClearanceState({ mode: 'store', tiers: [] })
     setTab('general')
   }
 
-  const price = Number(form.price) || 0
+  const price = (form.type === 'cut' ? parseVnd(form.price) : Number(form.price)) || 0
   const cost = Number(form.cost) || 0
-  const marginPct = price ? ((price - cost) / price) * 100 : 0
+  const marginPct = price ? ((price - (form.type === 'cut' ? cost / 10 : cost)) / price) * 100 : 0
   const validComponents = form.components.filter((c) => c.productId && amountOf(c) > 0)
   const comboSets = comboSetsOf(validComponents, products)
   const stockQty = form.type === 'combo' ? comboSets : (product?.stock.sellable ?? 0)
@@ -207,10 +229,10 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
       price,
       packWeight: form.type === 'pack' && Number(form.packWeight) ? Number(form.packWeight) : null,
       serves: form.type === 'combo' ? Number(form.serves) || 2 : null,
-      prep: cut ? form.prep : [],
       origin: form.origin,
       description: form.description,
       imageUrl: form.imageUrl.trim(),
+      ...documentsToBody(form),
       status: form.status,
       clearance:
         form.type === 'combo' || clearance.mode === 'store'
@@ -223,8 +245,7 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
             id: typeof o.id === 'number' ? o.id : undefined,
             grams: Number(o.grams),
             label: String(o.label).trim(),
-            price: Number(o.price),
-            active: o.active !== false,
+            active: o.active !== false, // giá quy cách không gửi lên: Backend tự tính từ giá / 100 g
           }))
         : [],
       components:
@@ -241,17 +262,25 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
   }
 
   const save = async () => {
+    if (lock || saving || uploadingDocument) return
     if (!form.type) return toast('Chọn loại sản phẩm trước', 'danger')
     const e = {}
     if (!form.name.trim()) e.name = 'Nhập tên sản phẩm'
     if (!form.sku.trim()) e.sku = 'Nhập mã SKU'
     if (!form.category) e.category = 'Chọn danh mục'
     if (!form.storage) e.storage = 'Chọn kiểu bảo quản'
-    if (!price) e.price = form.type === 'cut' ? 'Nhập giá tham chiếu theo kg' : 'Nhập giá bán'
+    const documentFields = Object.keys(PRODUCT_DOCUMENTS)
+    for (const field of documentFields) {
+      const value = form[field].trim()
+      if (value.length > DOCUMENT_URL_LIMIT) e[field] = `Liên kết không được vượt quá ${DOCUMENT_URL_LIMIT} ký tự`
+      else if (value && !documentHref(value)) e[field] = 'Nhập URL http:// hoặc https:// hợp lệ, hoặc tải tệp lên'
+    }
+    if (form.type === 'cut' && !isPositiveVnd(price)) e.price = 'Giá bán / 100 g phải là số nguyên dương'
+    else if (!price) e.price = 'Nhập giá bán'
     if (form.type === 'cut') {
       const grams = form.options.map((o) => Number(o.grams))
       if (!form.options.length) e.options = 'Cần ít nhất 1 quy cách'
-      else if (form.options.some((o) => !(Number(o.grams) > 0) || !(Number(o.price) > 0) || !String(o.label).trim())) e.options = 'Mỗi quy cách cần tên, trọng lượng và giá > 0'
+      else if (form.options.some((o) => !(Number(o.grams) > 0) || !String(o.label).trim())) e.options = 'Mỗi quy cách cần tên và trọng lượng'
       else if (form.options.some((o) => Number(o.grams) < 50 || Number(o.grams) > 10000)) e.options = 'Trọng lượng quy cách từ 50g đến 10kg'
       else if (new Set(grams).size !== grams.length) e.options = 'Hai quy cách trùng trọng lượng'
       else if (!form.options.some((o) => o.active !== false)) e.options = 'Cần ít nhất 1 quy cách đang bán'
@@ -266,8 +295,9 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
     }
     setErrors(e)
     if (Object.keys(e).length) {
-      toast('Vui lòng kiểm tra các trường còn thiếu', 'danger')
-      setTab(e.name || e.sku || e.category || e.storage ? 'general' : 'spec')
+      const hasDocumentError = documentFields.some((field) => e[field])
+      toast(hasDocumentError ? 'Vui lòng kiểm tra liên kết tài liệu' : 'Vui lòng kiểm tra các trường còn thiếu', 'danger')
+      setTab(e.name || e.sku || e.category || e.storage || hasDocumentError ? 'general' : 'spec')
       return
     }
     setSaving(true)
@@ -307,7 +337,9 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
           label: 'Thông tin chung',
           content: (
             <fieldset disabled={lock} className="contents">
-              <GeneralTab form={form} set={set} patch={patch} errors={errors} categories={categories} storageOptions={storageOptions} storageType={storageType} current={product} />
+              <GeneralTab form={form} set={set} patch={patch} errors={errors} categories={categories} storageOptions={storageOptions} storageType={storageType} current={product}>
+                <ProductDocuments form={form} errors={errors} set={set} lock={lock} saving={saving} uploadingDocument={uploadingDocument} uploadDocument={uploadDocument} />
+              </GeneralTab>
             </fieldset>
           ),
         },
@@ -335,10 +367,14 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
       [
         'Quy cách',
         form.options.length
-          ? `${form.options.filter((o) => o.active !== false).length} quy cách · từ ${money(minOptionPrice({ options: form.options.map((o) => ({ price: Number(o.price) || 0, active: o.active })) }))}`
+          ? `${form.options.filter((o) => o.active !== false).length} quy cách · từ ${money(
+              minOptionPrice({
+                options: form.options.map((o) => ({ price: Number(o.grams) > 0 ? optionPrice(price, Number(o.grams)) : 0, active: o.active })),
+              }),
+            )}`
           : '—',
       ],
-      ['Cách sơ chế', form.prep.length ? form.prep.join(', ') : 'Không sơ chế'],
+      ['Cách sơ chế', 'Nguyên tảng · Thái miếng'],
     ],
     pack: [['Quy cách', Number(form.packWeight) ? `1 ${UNIT_SHORT[form.unit]} = ${weight(Number(form.packWeight))}` : `Theo ${UNIT_SHORT[form.unit]}`]],
     combo: [
@@ -361,7 +397,7 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
               {lock ? 'Quay lại' : 'Hủy'}
             </Button>
             {!lock && (
-              <Button icon={Save} onClick={save} disabled={!form.type || saving} title={form.type ? undefined : 'Chọn loại sản phẩm trước'}>
+              <Button icon={Save} onClick={save} disabled={!form.type || saving || Boolean(uploadingDocument)} title={uploadingDocument ? 'Đang tải tài liệu lên' : form.type ? undefined : 'Chọn loại sản phẩm trước'}>
                 {saving ? 'Đang lưu…' : isNew ? 'Tạo sản phẩm' : 'Lưu thay đổi'}
               </Button>
             )}
@@ -421,9 +457,9 @@ function ProductFormInner({ product: loaded, products, categories, storageTypes,
                 ['Loại', PRODUCT_TYPES[form.type]?.label ?? '—'],
                 [
                   form.type === 'cut' ? 'Giá tham chiếu' : 'Giá bán',
-                  price ? <span key="price"><Money value={price} strong /><span className="text-xs text-ink-subtle">{unitLabel(form.unit)}</span></span> : '—',
+                  price ? <span key="price"><Money value={price} strong /><span className="text-xs text-ink-subtle">{form.type === 'cut' ? '/100 g' : unitLabel(form.unit)}</span></span> : '—',
                 ],
-                ['Giá vốn', <Can key="cost" perm="cost.view" mode="mask"><Money value={cost || null} muted /></Can>],
+                [form.type === 'cut' ? 'Giá vốn / kg' : 'Giá vốn', <Can key="cost" perm="cost.view" mode="mask"><Money value={cost || null} muted /></Can>],
                 [
                   'Biên lợi nhuận',
                   <Can key="margin" perm="cost.view" mode="mask">
@@ -503,7 +539,7 @@ function TypePicker({ value, locked, onPick }) {
 }
 
 /* ---------------- Tab: Thông tin chung ---------------- */
-function GeneralTab({ form, set, patch, errors, categories, storageOptions, storageType, current }) {
+function GeneralTab({ form, set, patch, errors, categories, storageOptions, storageType, current, children }) {
   // Danh mục đang ẩn chỉ hiện nếu sản phẩm đang dùng nó
   const usable = (c) => c.active || c.id === current?.categoryId || c.id === current?.rootCategoryId
   const roots = categories.filter((c) => !c.parentId && usable(c))
@@ -576,18 +612,20 @@ function GeneralTab({ form, set, patch, errors, categories, storageOptions, stor
           <div className="min-h-10 rounded-md border border-line bg-surface-muted px-3 py-2 text-sm text-ink-muted">{storageType?.guide || '—'}</div>
         </Field>
       </div>
+      {children}
     </div>
   )
 }
 
 /* ---------------- Giá bán + giá vốn (dùng chung 3 loại) ---------------- */
 function PriceFields({ form, set, errors, lock, priceLabel, costLabel }) {
-  const price = Number(form.price) || 0
+  const price = (form.type === 'cut' ? parseVnd(form.price) : Number(form.price)) || 0
   const cost = Number(form.cost) || 0
+  const cut = form.type === 'cut'
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       <Field label={priceLabel} required error={errors.price}>
-        <Input type="number" min={0} value={form.price} onChange={set('price')} disabled={lock} title={lock ? LOCK_TITLE : undefined} suffix="₫" className="num" />
+        <Input type={cut ? 'text' : 'number'} inputMode={cut ? 'numeric' : undefined} min={cut ? undefined : 0} step={cut ? undefined : 1} value={form.price} onChange={set('price')} disabled={lock} title={lock ? LOCK_TITLE : undefined} suffix="₫" className="num" />
       </Field>
       <Field label={costLabel} hint="Dùng để tính biên lợi nhuận">
         <Can perm="cost.view" mode="mask">
@@ -597,7 +635,7 @@ function PriceFields({ form, set, errors, lock, priceLabel, costLabel }) {
       <Field label="Biên lợi nhuận">
         <div className="h-10 flex items-center">
           <Can perm="cost.view" mode="mask">
-            <span className="num text-lg font-semibold">{price ? `${number(((price - cost) / price) * 100, 1)}%` : '—'}</span>
+            <span className="num text-lg font-semibold">{price ? `${number(((price - (cut ? cost / 10 : cost)) / price) * 100, 1)}%` : '—'}</span>
           </Can>
         </div>
       </Field>
@@ -616,8 +654,7 @@ function LockNote({ lock }) {
 
 /* ---------------- Tab: Thịt cắt theo quy cách ---------------- */
 function CutTab({ form, set, patch, errors, lock, clearanceCard }) {
-  const toast = useToast()
-  const perKg = Number(form.price) || 0
+  const pricePer100g = parseVnd(form.price) || 0
   const updateOpt = (i, p) => patch({ options: form.options.map((o, j) => (j === i ? { ...o, ...p } : o)) })
   const changeGrams = (i, v) => {
     const o = form.options[i]
@@ -626,78 +663,46 @@ function CutTab({ form, set, patch, errors, lock, clearanceCard }) {
     const autoLabel = !String(o.label).trim() || o.label === optionLabel(o.grams)
     updateOpt(i, { grams, ...(autoLabel && grams > 0 ? { label: optionLabel(grams) } : {}) })
   }
-  const fillPrices = () => {
-    if (!perKg) return toast('Nhập giá theo kg trước', 'danger')
-    patch({ options: form.options.map((o) => (Number(o.grams) > 0 ? { ...o, price: optionPrice(perKg, Number(o.grams)) } : o)) })
-    toast('Đã tính giá quy cách từ giá/kg (làm tròn 1.000 ₫)')
-  }
+  const priceOf = (o) => (Number(o.grams) > 0 && pricePer100g > 0 ? optionPrice(pricePer100g, Number(o.grams)) : 0)
 
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-semibold text-ink mb-3">Giá tham chiếu theo kg</p>
-        <PriceFields form={form} set={set} errors={errors} lock={lock} priceLabel="Giá bán / kg" costLabel="Giá vốn / kg" />
+        <p className="text-sm font-semibold text-ink mb-3">Giá bán / 100 g</p>
+        <PriceFields form={form} set={set} errors={errors} lock={lock} priceLabel="Giá bán / 100 g" costLabel="Giá vốn / kg" />
+        <p className="mt-2 text-xs text-ink-muted">
+          Giá mỗi quy cách tự tính theo công thức <span className="num">giá / 100 g × trọng lượng (g) ÷ 100</span> và làm tròn đến đồng.
+        </p>
       </div>
 
       <div>
-        <div className="flex flex-wrap items-center gap-2 mb-2">
-          <div className="mr-auto">
-            <p className="text-sm font-semibold text-ink">Quy cách bán</p>
-            <p className="text-xs text-ink-muted">Khách chọn một quy cách khi đặt; giá cố định, không cân lại. Tồn trừ theo trọng lượng quy cách.</p>
-          </div>
-          <Button size="sm" variant="secondary" icon={Calculator} disabled={lock || !perKg} title={lock ? LOCK_TITLE : !perKg ? 'Nhập giá / kg trước' : undefined} onClick={fillPrices}>
-            Tính giá từ giá/kg
-          </Button>
+        <div className="mb-2">
+          <p className="text-sm font-semibold text-ink">Quy cách bán</p>
+          <p className="text-xs text-ink-muted">Khách chọn một quy cách khi đặt; giá cố định theo quy cách, không cân lại. Tồn trừ theo trọng lượng quy cách.</p>
         </div>
         <div className="border border-line rounded-lg divide-y divide-line">
-          <div className="grid grid-cols-[1fr_110px_140px_110px_70px_40px] gap-3 px-4 py-2 bg-surface-muted text-xs font-medium text-ink-muted rounded-t-lg">
+          <div className="grid grid-cols-[1fr_110px_140px_70px_40px] gap-3 px-4 py-2 bg-surface-muted text-xs font-medium text-ink-muted rounded-t-lg">
             <span>Tên quy cách</span>
             <span>Trọng lượng</span>
-            <span className="text-right">Giá bán</span>
-            <span className="text-right">Quy đổi / kg</span>
+            <span className="text-right">Giá bán (tự tính)</span>
             <span>Đang bán</span>
             <span />
           </div>
           {form.options.length === 0 && <p className="px-4 py-4 text-sm text-ink-subtle">Chưa có quy cách nào.</p>}
-          {form.options.map((o, i) => {
-            const g = Number(o.grams)
-            const pr = Number(o.price)
-            const kg = g > 0 && pr > 0 ? (pr * 1000) / g : null
-            return (
-              <div key={o.id} className={clsx('grid grid-cols-[1fr_110px_140px_110px_70px_40px] gap-3 px-4 py-2 items-center', o.active === false && 'bg-surface-muted/60')}>
-                <Input size="sm" value={o.label} onChange={(e) => updateOpt(i, { label: e.target.value })} placeholder="VD: 500g" />
-                <Input size="sm" type="number" min={0} value={o.grams} onChange={(e) => changeGrams(i, e.target.value)} suffix="g" className="num" />
-                <Input
-                  size="sm"
-                  type="number"
-                  min={0}
-                  value={o.price}
-                  disabled={lock}
-                  title={lock ? LOCK_TITLE : undefined}
-                  onChange={(e) => updateOpt(i, { price: e.target.value === '' ? '' : Number(e.target.value) })}
-                  suffix="₫"
-                  className="num text-right"
-                />
-                <span className="text-right text-xs">
-                  {kg ? (
-                    <>
-                      <Money value={kg} muted />
-                      {perKg > 0 && <span className={clsx('num block', Math.abs(diffPct(perKg, kg)) < 0.5 ? 'text-ink-subtle' : 'text-info')}>{pct(diffPct(perKg, kg))}</span>}
-                    </>
-                  ) : (
-                    '—'
-                  )}
-                </span>
-                <Switch checked={o.active !== false} onChange={(v) => updateOpt(i, { active: v })} />
-                <IconButton
-                  size="sm"
-                  icon={Trash2}
-                  label={typeof o.id === 'number' ? 'Xóa quy cách (đã có trong đơn thì chỉ tắt)' : 'Xóa quy cách'}
-                  onClick={() => patch({ options: form.options.filter((_, j) => j !== i) })}
-                />
-              </div>
-            )
-          })}
+          {form.options.map((o, i) => (
+            <div key={o.id} className={clsx('grid grid-cols-[1fr_110px_140px_70px_40px] gap-3 px-4 py-2 items-center', o.active === false && 'bg-surface-muted/60')}>
+              <Input size="sm" value={o.label} onChange={(e) => updateOpt(i, { label: e.target.value })} placeholder="VD: 500g" />
+              <Input size="sm" type="number" min={0} value={o.grams} onChange={(e) => changeGrams(i, e.target.value)} suffix="g" className="num" />
+              <span className="text-right num text-sm">{priceOf(o) ? <Money value={priceOf(o)} strong /> : <span className="text-ink-subtle">—</span>}</span>
+              <Switch checked={o.active !== false} onChange={(v) => updateOpt(i, { active: v })} />
+              <IconButton
+                size="sm"
+                icon={Trash2}
+                label={typeof o.id === 'number' ? 'Xóa quy cách (đã có trong đơn thì chỉ tắt)' : 'Xóa quy cách'}
+                onClick={() => patch({ options: form.options.filter((_, j) => j !== i) })}
+              />
+            </div>
+          ))}
         </div>
         {errors.options && <p className="text-xs text-danger mt-1">{errors.options}</p>}
         <Button
@@ -705,70 +710,14 @@ function CutTab({ form, set, patch, errors, lock, clearanceCard }) {
           size="sm"
           icon={Plus}
           className="mt-3"
-          onClick={() => patch({ options: [...form.options, { id: `new-${Date.now()}`, label: '', grams: '', price: '', active: true }] })}
+          onClick={() => patch({ options: [...form.options, { id: `new-${Date.now()}`, label: '', grams: '', active: true }] })}
         >
           Thêm quy cách
         </Button>
       </div>
 
-      <PrepEditor prep={form.prep} onChange={(prep) => patch({ prep })} />
       {clearanceCard}
       <LockNote lock={lock} />
-    </div>
-  )
-}
-
-function PrepEditor({ prep, onChange }) {
-  const [text, setText] = useState('')
-  const add = (name) => {
-    const n = name.trim()
-    if (n && !prep.includes(n)) onChange([...prep, n])
-    setText('')
-  }
-  const missing = PREP_SUGGESTIONS.filter((s) => !prep.includes(s))
-  return (
-    <div>
-      <p className="text-sm font-semibold text-ink">Cách sơ chế</p>
-      <p className="text-xs text-ink-muted mb-3">Khách chọn một cách khi đặt hàng, không tính thêm phí. Để trống nếu bán nguyên trạng.</p>
-      <div className="flex flex-wrap gap-2 mb-3">
-        {prep.length === 0 && <span className="text-sm text-ink-subtle">Chưa có cách sơ chế.</span>}
-        {prep.map((p) => (
-          <span key={p} className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary-soft pl-3 pr-1 h-7 text-xs font-medium text-primary">
-            {p}
-            <button type="button" aria-label={`Xóa ${p}`} className="size-5 inline-flex items-center justify-center rounded-full hover:bg-primary/10" onClick={() => onChange(prep.filter((x) => x !== p))}>
-              <X className="size-3" />
-            </button>
-          </span>
-        ))}
-      </div>
-      <div className="flex gap-2 max-w-md">
-        <Input
-          size="sm"
-          className="flex-1"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              add(text)
-            }
-          }}
-          placeholder="VD: Thái mỏng 2mm"
-        />
-        <Button size="sm" variant="secondary" icon={Plus} disabled={!text.trim()} onClick={() => add(text)}>
-          Thêm
-        </Button>
-      </div>
-      {missing.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 mt-3">
-          <span className="text-xs text-ink-muted">Thêm nhanh:</span>
-          {missing.map((m) => (
-            <button key={m} type="button" onClick={() => add(m)} className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs hover:bg-surface-muted">
-              <Plus className="size-3" /> {m}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   )
 }
@@ -831,16 +780,28 @@ function ClearanceCard({ form, clearance, onChange, storageType, error, lock }) 
   }
   const num = (v) => (v === '' ? '' : parseInt(String(v).replace(/\D/g, ''), 10) || 0)
 
-  // Dòng giá để so với giá vốn: hàng cắt = giá/kg + từng quy cách; đóng sẵn = giá bán
+  // Giá vốn thịt cắt vẫn tính theo kg; quy đổi sang cùng trọng lượng trước khi so sánh.
   const perUnitCost = Number(form.cost) || 0
+  const basePrice = (form.type === 'cut' ? parseVnd(form.price) : Number(form.price)) || 0
   const rows =
     form.type === 'cut'
       ? [
-          { key: 'kg', label: 'Giá / kg', price: Number(form.price) || 0, cost: perUnitCost },
-          ...form.options.filter((o) => Number(o.grams) > 0).map((o) => ({ key: o.id, label: o.label || optionLabel(Number(o.grams)), price: Number(o.price) || 0, cost: (perUnitCost * Number(o.grams)) / 1000 })),
+          { key: '100g', label: 'Giá / 100 g', price: basePrice, cost: perUnitCost / 10, dealOf: (pct) => dealOptionPrice(basePrice, 100, pct) },
+          ...form.options
+            .filter((o) => Number(o.grams) > 0)
+            .map((o) => {
+              const grams = Number(o.grams)
+              return {
+                key: o.id,
+                label: o.label || optionLabel(grams),
+                price: optionPrice(basePrice, grams),
+                cost: (perUnitCost * grams) / 1000,
+                dealOf: (pct) => dealOptionPrice(basePrice, grams, pct),
+              }
+            }),
         ]
-      : [{ key: 'unit', label: `Giá / ${UNIT_SHORT[form.unit] ?? 'đơn vị'}`, price: Number(form.price) || 0, cost: perUnitCost }]
-  const belowCost = seeCost && perUnitCost > 0 && rows.some((r) => r.price > 0 && effective.some((t) => dealPrice(r.price, t.pct) < r.cost))
+      : [{ key: 'unit', label: `Giá / ${UNIT_SHORT[form.unit] ?? 'đơn vị'}`, price: basePrice, cost: perUnitCost, dealOf: (pct) => dealPrice(basePrice, pct) }]
+  const belowCost = seeCost && perUnitCost > 0 && rows.some((r) => r.price > 0 && effective.some((t) => r.dealOf(t.pct) < r.cost))
 
   return (
     <div className="rounded-lg border border-line p-4">
@@ -935,7 +896,7 @@ function ClearanceCard({ form, clearance, onChange, storageType, error, lock }) 
                   <td className="px-3 py-2 text-ink whitespace-nowrap">{r.label}</td>
                   <td className="px-3 py-2 text-right"><Money value={r.price} muted /></td>
                   {effective.map((t) => {
-                    const dp = dealPrice(r.price, t.pct)
+                    const dp = r.dealOf(t.pct)
                     const under = seeCost && r.cost > 0 && dp < r.cost
                     return (
                       <td key={t.days} className="px-3 py-2 text-right">

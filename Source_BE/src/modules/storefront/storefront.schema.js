@@ -8,7 +8,7 @@ export const checkoutItemSchema = z.object({
   optionId: z.union([z.number().int().positive(), z.string().trim()]).nullable().optional(),
   grams: z.number().int().positive().nullable().optional(),
   qty: z.coerce.number().int().min(1, 'Số lượng mỗi sản phẩm phải từ 1 đến 99').max(99, 'Số lượng mỗi sản phẩm tối đa 99'),
-  prep: z.string().trim().max(60).nullable().optional(),
+  prep: z.string().trim().max(60).nullable().optional(), // cách sơ chế (Nguyên tảng | Thái miếng) — chuẩn hóa ở service, không ảnh hưởng giá / tồn
   dealPct: z.number().int().min(1).max(90).nullable().optional(),
   deal: z
     .object({

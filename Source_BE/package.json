@@ -19,7 +19,12 @@
     "migrate:stock-requests-full": "node scripts/apply-stock-requests-full.js",
     "migrate:stock-requests-strict-mc": "node scripts/apply-stock-requests-strict-mc.js",
     "migrate:order-delivery": "node scripts/apply-order-delivery-flow.js",
-    "migrate:invoices": "node scripts/apply-invoices.js"
+    "migrate:invoices": "node scripts/apply-invoices.js",
+    "migrate:price-per-kg": "node scripts/apply-price-per-kg.js",
+    "migrate:price-per-kg-deal": "node scripts/apply-price-per-kg-deal.js",
+    "migrate:price-per-100g": "node scripts/apply-price-per-100g.js",
+    "migrate:product-documents": "node scripts/apply-product-documents.js",
+    "migrate:retire-customer-feedback": "node scripts/apply-retire-customer-feedback.js"
   },
   "engines": {
     "node": ">=20"

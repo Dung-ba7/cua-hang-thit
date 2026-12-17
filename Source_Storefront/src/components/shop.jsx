@@ -6,7 +6,7 @@ import { addToCart, useCart } from '@/lib/cart'
 import { useAvailability } from '@/lib/availability'
 import { useCustomer } from '@/lib/session'
 import { expiryLabel, stockText } from '@/lib/format'
-import { UNIT_NAMES, dealPrice, fromPrice, storageTypeOf, productOf, comboRetail, productInfoOf } from '@/lib/catalog'
+import { UNIT_NAMES, fromDealPrice, fromPrice, storageTypeOf, productOf, comboRetail, productInfoOf } from '@/lib/catalog'
 import { ORDER_STATUS, PAYMENT_STATUS } from '@/mocks/customers'
 
 const STORAGE_ICONS = { thermometer: Thermometer, snowflake: Snowflake, package: Package }
@@ -144,7 +144,7 @@ export function DealCard({ deal: d }) {
         </p>
         <p className="text-xs text-ink-subtle">Còn {stockText(p, d.qty, UNIT_NAMES[p.unit])}</p>
         <div className="mt-auto flex items-end justify-between gap-2 pt-1">
-          <Price amount={dealPrice(base, d.pct)} base={base} prefix={p.type === 'cut' ? 'từ' : undefined} />
+          <Price amount={fromDealPrice(p, d.pct)} base={base} prefix={p.type === 'cut' ? 'từ' : undefined} />
           {p.type === 'cut' ? (
             <Button size="sm" variant="soft" to={`/san-pham/${p.id}?gia-tot=${d.pct}`}>Chọn</Button>
           ) : (

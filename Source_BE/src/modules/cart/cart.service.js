@@ -1,11 +1,13 @@
 // Nghiệp vụ giỏ hàng: tính tiền từng dòng (giá thường / giá tốt) và đối chiếu tồn kho. Chỉ đọc, không giữ chỗ tồn.
 // Quy tắc GIỐNG sp_Order_Place để bước đặt hàng không lệch:
-//   - giá niêm yết = dbo.fn_ListPrice(kênh web); giá tốt = ROUND(giá × (100 − pct) / 100, −3)
+//   - giá niêm yết = dbo.fn_ListPrice(kênh web); giá tốt = dbo.fn_DealPrice (utils/price.js tính lại cùng công thức:
+//     hàng cắt dùng giá / 100g và chỉ làm tròn tới đồng ở cuối; hàng khác vẫn làm tròn 500đ)
 //   - tồn lấy từ dbo.vw_BatchStatus: dòng thường chỉ lấy lô 'regular' (DealPct 0), dòng giá tốt chỉ lấy lô 'deal' đúng mức pct
 //   - thịt cắt trừ theo gram (quy cách × số lượng), hàng đóng sẵn trừ theo cái, combo bung thành phần (không bán giá tốt)
 //   - các dòng cùng nguồn tồn trong giỏ cộng dồn nhu cầu
 // quoteCart() cũng dùng lại được ở bước Thanh toán để kiểm tra trước khi gọi sp_Order_Place.
 import { knex } from '../../db/knex.js'
+import { dealOptionPrice, dealPrice } from '../../utils/price.js'
 
 const MAX_QTY = 99
 
@@ -89,7 +91,13 @@ export async function quoteCart(inputLines) {
   const valid = lines.filter((l) => !l.error)
 
   // ---- 3. giá niêm yết (fn_ListPrice) ----
-  const priceKeys = [...new Set(valid.map((l) => `${l.product.ProductId}:${l.option?.OptionId ?? ''}`))]
+  // Thêm giá / 100g chưa giảm cho dòng giá tốt của hàng cắt.
+  const priceKeys = [
+    ...new Set([
+      ...valid.map((l) => `${l.product.ProductId}:${l.option?.OptionId ?? ''}`),
+      ...valid.filter((l) => l.option && l.dealPct).map((l) => `${l.product.ProductId}:`),
+    ]),
+  ]
   const priceMap = new Map()
   await Promise.all(
     priceKeys.map(async (k) => {
@@ -150,7 +158,12 @@ export async function quoteCart(inputLines) {
     if (l.error) return res
 
     const listPrice = priceMap.get(`${l.product.ProductId}:${l.option?.OptionId ?? ''}`) ?? 0
-    const unitPrice = l.dealPct ? Math.round((listPrice * (100 - l.dealPct)) / 100 / 1000) * 1000 : listPrice
+    // cùng quy tắc với sp_Order_Place (dbo.fn_DealPrice)
+    const unitPrice = l.dealPct
+      ? l.option
+        ? dealOptionPrice(priceMap.get(`${l.product.ProductId}:`) ?? 0, l.option.Grams, l.dealPct)
+        : dealPrice(listPrice, l.dealPct)
+      : listPrice
     res.basePrice = listPrice
     res.unitPrice = unitPrice
     res.lineAmount = unitPrice * l.qty

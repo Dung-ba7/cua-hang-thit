@@ -153,7 +153,8 @@ export const bestSellers = (k = 1) =>
     ['p04', 152, 7296000],
   ].map(([id, sold, revenue]) => {
     const p = productOf(id)
-    return { id, product: p, sold: Math.round(sold * k), revenue: Math.round(revenue * k), units: p.type !== 'cut', margin: Math.round((1 - p.cost / p.price) * 1000) / 10 }
+    const cost = p.type === 'cut' ? p.cost / 10 : p.cost
+    return { id, product: p, sold: Math.round(sold * k), revenue: Math.round(revenue * k), units: p.type !== 'cut', margin: Math.round((1 - cost / p.price) * 1000) / 10 }
   })
 
 export function peakHeatmap() {

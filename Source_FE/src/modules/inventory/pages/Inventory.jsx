@@ -13,6 +13,7 @@ import {
 import { addDays } from '@/lib/clock'
 import { date, dateTime, number } from '@/lib/format'
 import { useSession } from '@/lib/session'
+import { dealOptionPrice, dealPrice } from '@/mocks/data'
 import { inventoryApi, storageTypesApi } from '../api'
 import { LOW_STOCK, MOVE_TYPES, STOCK_LEVEL, UNIT_NAMES } from '../mocks'
 
@@ -68,7 +69,6 @@ const expiryText = (left) => {
   return `còn ${left} ngày`
 }
 
-const dealPrice = (basePrice, pct) => Math.round((basePrice * (100 - pct)) / 100)
 
 const needsAttention = (b) => b.state !== 'regular' || b.discountDisabled
 
@@ -434,15 +434,18 @@ export default function Inventory() {
         if (!p) return '—'
         if (b.state === 'expired') return <span className="text-xs text-danger whitespace-nowrap">Không bán</span>
         if (b.state !== 'deal') return <span className="text-xs text-ink-subtle whitespace-nowrap">Bán giá thường</span>
+        const cut = p.type === 'cut'
+        const priceUnit = cut ? '/100 g' : unitLabel(p.unit)
+        const discounted = cut ? dealOptionPrice(p.basePrice, 100, b.dealPct) : dealPrice(p.basePrice, b.dealPct)
         return (
           <div className="whitespace-nowrap">
             <p>
-              <Money value={dealPrice(p.basePrice, b.dealPct)} strong />
-              <span className="text-xs text-ink-subtle">{unitLabel(p.unit)}</span>
+              <Money value={discounted} strong />
+              <span className="text-xs text-ink-subtle">{priceUnit}</span>
             </p>
             <p className="text-xs text-ink-subtle line-through num">
               <Money value={p.basePrice} />
-              {unitLabel(p.unit)}
+              {priceUnit}
             </p>
           </div>
         )

@@ -163,7 +163,9 @@ export default function OrderDetailPage() {
       render: (l) =>
         l.deal ? (
           <span className="inline-flex flex-col items-end leading-tight">
-            <Money value={unitPrice({ ...l, deal: undefined })} className="text-[11px] text-ink-subtle line-through" />
+            {typeof l.unitPrice !== 'number' && (
+              <Money value={unitPrice({ ...l, deal: undefined })} className="text-[11px] text-ink-subtle line-through" />
+            )}
             <Money value={unitPrice(l)} className="text-[#B54708]" />
           </span>
         ) : (

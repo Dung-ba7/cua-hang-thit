@@ -1,8 +1,9 @@
 import { knex } from '../../db/knex.js'
 import { HttpError } from '../../utils/httpError.js'
+import { dealOptionPrice, dealPrice } from '../../utils/price.js'
+import { PREP_OPTIONS } from '../../utils/prep.js'
 
 const number = (value) => Number(value ?? 0)
-const salePrice = (price, pct) => Math.round(price * (100 - pct) / 100 / 1000) * 1000
 
 // Queries only project public columns. Stock, tiers and web prices are resolved by SQL.
 async function readSnapshot(db) {
@@ -13,7 +14,7 @@ async function readSnapshot(db) {
     await db('Products as p').join('vw_ProductAvailability as a', 'a.ProductId', 'p.ProductId')
       .whereNot('p.Status', 'paused').select(
         'p.ProductId', 'p.Sku', 'p.ProductName', 'p.CategoryId', 'p.StorageTypeId', 'p.ProductType', 'p.Unit',
-        'p.BasePrice', 'p.PackWeightGram', 'p.Serves', 'p.PrepOptions', 'p.Origin', 'p.Description', 'p.ImageUrl', 'p.Status',
+        'p.BasePrice', 'p.PackWeightGram', 'p.Serves', 'p.Origin', 'p.Description', 'p.ImageUrl', 'p.Status',
         'a.SellableQty', db.raw("dbo.fn_ListPrice(p.ProductId, NULL, 'web') AS WebPrice"),
       ),
     await db('ProductOptions as o').where('o.IsActive', true).select(
@@ -55,7 +56,7 @@ export function assembleCatalog({ asOf, categoryRows, storageRows, productRows, 
       id: row.ProductId, sku: row.Sku, name: row.ProductName,
       category: rootOf(categoryById.get(row.CategoryId)).CategoryCode,
       type: row.ProductType, unit: row.Unit, price: number(row.WebPrice), status: row.Status,
-      packWeight: row.PackWeightGram, serves: row.Serves, prep: (row.PrepOptions ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+      packWeight: row.PackWeightGram, serves: row.Serves, prep: row.ProductType === 'cut' ? PREP_OPTIONS : [],
       storage: storageById.get(row.StorageTypeId), origin: row.Origin, description: row.Description, imageUrl: row.ImageUrl,
       options: optionRows.filter((o) => o.ProductId === row.ProductId).map((o) => ({ id: o.OptionId, grams: o.Grams, label: o.OptionLabel, price: number(o.WebPrice) })),
       components: componentRows.filter((c) => c.ComboId === row.ProductId).map((c) => ({ productId: c.ComponentId, ...(c.Grams != null ? { grams: c.Grams } : { qty: c.Qty }) })),
@@ -72,7 +73,7 @@ export function assembleCatalog({ asOf, categoryRows, storageRows, productRows, 
     const base = p.type === 'cut' ? option.price : p.price
     return [{ productId: p.id, pct: row.DealPct, qty, expiry: row.Expiry, daysLeft: row.DaysLeft,
       stockUnit: p.type === 'cut' ? 'gram' : 'count',
-      price: { base, sale: salePrice(base, row.DealPct), optionId: p.type === 'cut' ? option.id : null,
+      price: { base, sale: p.type === 'cut' ? dealOptionPrice(p.price, option.grams, row.DealPct) : dealPrice(p.price, row.DealPct), optionId: p.type === 'cut' ? option.id : null,
         label: p.type === 'cut' ? option.label : `${p.unit}${p.packWeight ? ` ${p.packWeight}g` : ''}` },
     }]
   }).sort((a, b) => a.daysLeft - b.daysLeft || b.pct - a.pct || a.productId - b.productId)
