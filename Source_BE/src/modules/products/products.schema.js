@@ -3,6 +3,14 @@ import { z } from 'zod'
 import { tiersSchema } from '../../utils/tiers.js'
 
 const optText = (max) => z.string().trim().max(max).transform((v) => v || null).nullish()
+const publicDocumentUrl = z.string().trim().max(2048)
+  .transform((v) => v || null)
+  .pipe(z.string().refine((v) => {
+    if (/[\s\\]/.test(v) || !/^https?:\/\/[^/?#]/i.test(v) || !URL.canParse(v)) return false
+    const url = new URL(v)
+    return !url.username && !url.password
+  }, { error: 'Nhập URL HTTP hoặc HTTPS hợp lệ, không chứa thông tin đăng nhập' }).nullable())
+  .nullish()
 const money = (msg) => z.coerce.number({ error: msg }).int(msg).positive(msg).max(999_999_999)
 const id = z.coerce.number().int().positive()
 
@@ -14,8 +22,7 @@ const option = z.object({
   id: id.nullish(), // không có = quy cách mới
   grams: z.coerce.number({ error: 'Trọng lượng quy cách từ 50g đến 10kg' }).int().min(50, 'Trọng lượng quy cách từ 50g đến 10kg').max(10000, 'Trọng lượng quy cách từ 50g đến 10kg'),
   label: z.string().trim().min(1, 'Nhập tên quy cách').max(20),
-  price: money('Giá quy cách phải > 0'),
-  active: z.boolean().default(true),
+  active: z.boolean().default(true), // giá quy cách không nhập: tính từ giá / 100g, làm tròn tới đồng
 })
 
 const component = z.object({
@@ -29,12 +36,6 @@ const clearance = z.object({
   tiers: tiersSchema.default([]),
 })
 
-// Cách sơ chế lưu thành chuỗi ngăn cách dấu phẩy → mỗi cách không được chứa dấu phẩy
-const prep = z
-  .array(z.string().trim().min(1).max(40).refine((v) => !v.includes(','), { message: 'Cách sơ chế không được chứa dấu phẩy' }))
-  .max(12)
-  .refine((a) => a.join(',').length <= 200, { message: 'Danh sách cách sơ chế quá dài' })
-
 const fields = {
   sku: z
     .string({ error: 'Nhập mã SKU' })
@@ -47,11 +48,10 @@ const fields = {
   categoryId: id,
   storageTypeId: id,
   unit: z.enum(['kg', 'set', ...PACK_UNITS], { error: 'Đơn vị không hợp lệ' }),
-  price: money('Giá bán phải > 0'),
+  price: money('Giá bán phải > 0'), // thịt cắt: VND / 100g
   cost: z.coerce.number().int().min(0, 'Giá vốn không được âm').max(999_999_999).nullish(),
   packWeight: z.coerce.number().int().positive().max(100000).nullish(),
   serves: z.coerce.number().int().min(1, 'Số người ăn phải ≥ 1').max(50).nullish(),
-  prep,
   origin: optText(120),
   description: optText(500),
   imageUrl: z
@@ -61,6 +61,8 @@ const fields = {
     .transform((v) => v || null)
     .pipe(z.url('Đường dẫn ảnh không hợp lệ').nullable())
     .nullish(),
+  originVeterinaryDocumentUrl: publicDocumentUrl,
+  foodSafetyCertificateUrl: publicDocumentUrl,
   status: z.enum(STATUSES, { error: 'Trạng thái không hợp lệ' }),
   clearance,
   options: z.array(option).max(10, 'Tối đa 10 quy cách'),
@@ -81,7 +83,6 @@ export const createSchema = z.object({
   ...fields,
   type: z.enum(TYPES, { error: 'Chọn loại sản phẩm' }),
   status: fields.status.default('selling'),
-  prep: fields.prep.default([]),
   clearance: fields.clearance.default({ mode: 'default', tiers: [] }),
   options: fields.options.default([]),
   components: fields.components.default([]),

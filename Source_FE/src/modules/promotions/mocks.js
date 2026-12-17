@@ -50,7 +50,7 @@ export const promotions = [
   {
     id: 'KM-005', name: 'Bảng giá B — quán ăn, bếp ăn', code: null, type: 'wholesale', valueType: 'percent', value: 8, maxDiscount: null,
     minOrder: 2000000, products: [], categories: ['heo', 'bo', 'ga'], channels: ['web'], groups: ['wholesale'],
-    wholesalePrices: [{ productId: 'p05', price: 385000 }, { productId: 'p06', price: 262000 }, { productId: 'p02', price: 132000 }, { productId: 'p09', price: 124000 }],
+    wholesalePrices: [{ productId: 'p05', price: 38500 }, { productId: 'p06', price: 26200 }, { productId: 'p02', price: 13200 }, { productId: 'p09', price: 12400 }],
     start: '2026-10-01T00:00', end: '2027-03-31T23:59', usageLimit: null, perCustomer: null, used: 160, usedToday: 2, discountTotal: 21400000,
     stack: 'none', priority: 1, status: 'running', createdBy: 'Trần Văn Phúc',
   },

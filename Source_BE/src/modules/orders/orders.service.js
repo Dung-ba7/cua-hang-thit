@@ -2,6 +2,7 @@
 import { knex } from '../../db/knex.js'
 import { callSp, sql } from '../../db/sp.js'
 import { HttpError } from '../../utils/httpError.js'
+import { prepNoteOf } from '../../utils/prep.js'
 
 // Ánh xạ SKU -> mã mock 'p01'..'p19' của Source_FE để các component (ProductThumb, pickItems) tương thích 100%
 const FE_PID_BY_SKU = {
@@ -241,7 +242,8 @@ async function buildItemsTvp(items) {
       p.ProductId,
       optId,
       item.qty,
-      item.prep ? item.prep.trim() : null,
+      // cách sơ chế cố định (Nguyên tảng | Thái miếng): "Nguyên tảng" hoặc giá trị lạ → không ghi chú
+      p.ProductType === 'cut' ? prepNoteOf(item.prep) : null,
       item.dealPct ?? null,
     )
   })

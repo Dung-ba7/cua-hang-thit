@@ -1,7 +1,7 @@
 // Đơn hàng phía khách: đồng bộ với Backend (/api/storefront/orders) và giữ cache localStorage để hiển thị tức thì.
 import { useEffect } from 'react'
 import { api } from '@/lib/api'
-import { refreshCatalog, lineAmount } from '@/lib/catalog'
+import { refreshCatalog, lineAmount, lineLabel } from '@/lib/catalog'
 import { createStore, useStore } from '@/lib/store'
 import { nowIso } from '@/lib/clock'
 import { normalizePhone } from '@/lib/format'
@@ -33,11 +33,25 @@ function upsertManyOrders(list = []) {
   })
 }
 
+/** Ưu tiên ảnh chụp lúc đặt; bản lưu cũ của đơn mẫu chưa có đơn giá. */
+export function orderLineAmount(line, orderId) {
+  if (typeof line.lineTotal === 'number') return line.lineTotal
+  if (typeof line.unitPrice === 'number') return line.unitPrice * (line.qty ?? 1)
+  const seedLine = seedOrders.find((o) => o.id === orderId)?.lines.find((l) =>
+    l.productId === line.productId && l.optionId === line.optionId && l.deal?.pct === line.deal?.pct,
+  )
+  return seedLine ? seedLine.unitPrice * (line.qty ?? 1) : lineAmount(line)
+}
+
+export const orderLineLabel = (line) => line.label || (line.productName
+  ? [line.productName, line.optionLabel, line.prep].filter(Boolean).join(' · ')
+  : lineLabel(line))
+
 /** Tổng tiền hàng của đơn */
 export const orderSubtotal = (o) =>
   typeof o?.subtotal === 'number'
     ? o.subtotal
-    : (o?.lines ?? []).reduce((s, l) => s + (typeof l.lineTotal === 'number' ? l.lineTotal : lineAmount(l)), 0)
+    : (o?.lines ?? []).reduce((s, l) => s + orderLineAmount(l, o.id), 0)
 
 /** Khách phải trả = hàng + phí giao − giảm giá */
 export const orderTotal = (o) =>

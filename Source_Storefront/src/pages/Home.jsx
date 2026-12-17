@@ -15,13 +15,13 @@ import { ZONES as MOCK_ZONES, FREE_SHIP_FROM as MOCK_FREE_SHIP } from '@/mocks/s
 
 const TRUST = [
   { icon: Sunrise, title: 'Nhập mỗi sáng', text: 'Thịt về lúc 5 giờ sáng từ trang trại đối tác, không bán hàng tồn qua đêm.' },
-  { icon: Scissors, title: 'Cắt / sơ chế theo yêu cầu', text: 'Thái lát, chặt khúc, xay… chọn ngay khi đặt, miễn phí.' },
+  { icon: Scissors, title: 'Cắt / sơ chế theo yêu cầu', text: 'Để nguyên tảng hoặc thái miếng — chọn ngay khi đặt, miễn phí.' },
   { icon: Truck, title: 'Giao 45–90 phút', text: 'Đóng túi kín kèm đá gel, giao trong ngày quanh Hòa Lạc.' },
   { icon: RotateCcw, title: 'Đổi trả trong 24 giờ', text: 'Không ưng ý về chất lượng — đổi mới hoặc hoàn tiền.' },
 ]
 
 const STEPS = [
-  { icon: ShoppingBag, title: 'Chọn thịt & quy cách', text: 'Chọn trọng lượng, cách cắt / sơ chế hoặc lấy set lẩu làm sẵn.' },
+  { icon: ShoppingBag, title: 'Chọn thịt & khối lượng', text: 'Chọn khối lượng, để nguyên tảng hoặc thái miếng, hoặc lấy set lẩu làm sẵn.' },
   { icon: CalendarClock, title: 'Chọn giờ giao hoặc tự đến lấy', text: 'Đặt khung giờ trong ngày, thanh toán COD hoặc VietQR.' },
   { icon: PackageCheck, title: 'Nhận thịt tươi tận nhà', text: 'Cửa hàng cắt, đóng gói giữ lạnh và giao đúng khung giờ đã hẹn.' },
 ]

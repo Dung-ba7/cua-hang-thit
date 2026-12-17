@@ -4,6 +4,8 @@ import { config } from '../../config.js'
 import { knex } from '../../db/knex.js'
 import { callSp, sql } from '../../db/sp.js'
 import { HttpError } from '../../utils/httpError.js'
+import { dealOptionPrice, dealPrice } from '../../utils/price.js'
+import { PREP_OPTIONS, prepNoteOf } from '../../utils/prep.js'
 import {
   createPayosPaymentLink,
   getPayosPaymentLinkInfo,
@@ -134,18 +136,13 @@ async function resolveCartItems(rawItems) {
       'p.Status',
       'p.CategoryId',
       'c.ParentId as ParentCat',
+      knex.raw("dbo.fn_ListPrice(p.ProductId, NULL, 'web') AS ListPrice"),
     )
 
-  const dbOptions = await knex('ProductOptions')
-    .where({ IsActive: 1 })
-    .select('OptionId', 'ProductId', 'Grams', 'OptionLabel', 'Price')
-
-  const priceRows = await knex.raw(`
-    SELECT p.ProductId, o.OptionId, dbo.fn_ListPrice(p.ProductId, o.OptionId, 'web') AS ListPrice
-    FROM dbo.Products p
-    LEFT JOIN dbo.ProductOptions o ON o.ProductId = p.ProductId AND o.IsActive = 1
-  `)
-  const listPriceMap = new Map(priceRows.map((r) => [`${r.ProductId}:${r.OptionId ?? 'null'}`, Number(r.ListPrice ?? 0)]))
+  const dbOptions = await knex('ProductOptions as o')
+    .where('o.IsActive', 1)
+    .select('o.OptionId', 'o.ProductId', 'o.Grams', 'o.OptionLabel',
+      knex.raw("dbo.fn_ListPrice(o.ProductId, o.OptionId, 'web') AS ListPrice"))
 
   return rawItems.map((item, idx) => {
     let prod = null
@@ -188,9 +185,16 @@ async function resolveCartItems(rawItems) {
       throw new HttpError(400, 'Set / combo không bán theo giá tốt cận hạn.', 51209)
     }
 
-    const basePrice = listPriceMap.get(`${prod.ProductId}:${opt?.OptionId ?? 'null'}`) ?? 0
-    const unitPrice = dealPct == null ? basePrice : Math.round((basePrice * (100 - dealPct)) / 100 / 1000) * 1000
-    const prepNote = prod.ProductType === 'cut' && item.prep?.trim() ? item.prep.trim() : null
+    const productPrice = Number(prod.ListPrice ?? 0)
+    const basePrice = opt ? Number(opt.ListPrice ?? 0) : productPrice
+    // dbo.fn_DealPrice: hàng cắt dùng giá / 100g chưa giảm và chỉ làm tròn sau cùng.
+    const unitPrice =
+      dealPct == null
+        ? basePrice
+        : opt
+          ? dealOptionPrice(productPrice, opt.Grams, dealPct)
+          : dealPrice(basePrice, dealPct)
+    const prepNote = prod.ProductType === 'cut' ? prepNoteOf(item.prep) : null
 
     return {
       lineNum: idx + 1,
@@ -1287,9 +1291,8 @@ export async function simulateMockQrFailure(orderCodeOrNum, { sessionId = null, 
 
 const LOW = { kg: 3000, count: 5, set: 3 }
 
+/** Làm tròn nghìn cho các con số chỉ để hiển thị (vd. tổng giá mua lẻ của combo) */
 const roundThousand = (v) => Math.round(Number(v) / 1000) * 1000
-
-const dealPrice = (price, pct) => roundThousand((Number(price) * (100 - Number(pct))) / 100)
 
 function formatPhonePretty(phone = '') {
   const digits = String(phone).replace(/\D/g, '')
@@ -1365,7 +1368,6 @@ async function readHomeData() {
       knex.raw("dbo.fn_ListPrice(p.ProductId, NULL, 'web') AS WebPrice"),
       'p.PackWeightGram',
       'p.Serves',
-      'p.PrepOptions',
       'p.Origin',
       'p.Description',
       'p.ImageUrl',
@@ -1467,7 +1469,7 @@ async function readHomeData() {
       p.ProductType === 'combo' && components.length
         ? roundThousand(
             components.reduce(
-              (sum, c) => sum + (c.grams != null ? (c.unitPrice * c.grams) / 1000 : c.unitPrice * (c.qty ?? 1)),
+              (sum, c) => sum + (c.grams != null ? (c.unitPrice * c.grams) / 100 : c.unitPrice * (c.qty ?? 1)),
               0,
             ),
           )
@@ -1489,7 +1491,7 @@ async function readHomeData() {
       origin: p.Origin ?? '—',
       desc: p.Description ?? undefined,
       imageUrl: p.ImageUrl ?? undefined,
-      prep: p.PrepOptions ? p.PrepOptions.split(',').map((s) => s.trim()).filter(Boolean) : [],
+      prep: p.ProductType === 'cut' ? PREP_OPTIONS : [],
       options,
       components: components.map(({ sku: cSku, name: cName, grams, qty }) => ({
         sku: cSku,
@@ -1529,6 +1531,10 @@ async function readHomeData() {
       const p = productById.get(d.ProductId)
       if (!p) return null
       const pct = Number(d.DealPct)
+      // Hàng cắt dùng giá / 100g và trọng lượng của quy cách rẻ nhất.
+      const lowest =
+        p.type === 'cut' ? p.options.reduce((min, o) => (!min || o.price < min.price ? o : min), null) : null
+      if (p.type === 'cut' && !lowest) return null
       return {
         productId: p.dbId,
         sku: p.sku,
@@ -1537,7 +1543,7 @@ async function readHomeData() {
         expiry: d.ExpiryDate,
         daysLeft: Number(d.DaysLeft),
         basePrice: p.fromPrice,
-        dealPrice: dealPrice(p.fromPrice, pct),
+        dealPrice: lowest ? dealOptionPrice(p.price, lowest.grams, pct) : dealPrice(p.price, pct),
         product: p,
       }
     })

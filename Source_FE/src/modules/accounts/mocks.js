@@ -51,7 +51,7 @@ export const AUDIT_ACTIONS = {
 }
 
 export const AUDIT_LOG = [
-  { id: 'AL-10419', at: '2026-12-03T08:12:04', actor: 'u1', action: 'price.update', target: 'Thăn bò Úc (BO-THAN)', reason: 'Giá nhập thịt bò Úc tăng từ 01/12', ip: '27.72.100.8', before: { price: 410000, priceListB: 385000 }, after: { price: 420000, priceListB: 395000 } },
+  { id: 'AL-10419', at: '2026-12-03T08:12:04', actor: 'u1', action: 'price.update', target: 'Thăn bò Úc (BO-THAN)', reason: 'Giá nhập thịt bò Úc tăng từ 01/12', ip: '27.72.100.8', before: { price: 41000, priceListB: 38500 }, after: { price: 42000, priceListB: 39500 } },
   { id: 'AL-10418', at: '2026-12-03T07:58:47', actor: 'u2', action: 'stock.adjust', target: 'Ba chỉ heo (HEO-BACHI)', reason: 'Kiểm kê đầu ngày lệch do hao hụt rã đông', ip: '192.168.1.20', before: { stock: 22880 }, after: { stock: 22600 } },
   { id: 'AL-10416', at: '2026-12-03T07:05:33', actor: null, actorLabel: 'hoa@freshmeat.vn', action: 'auth.login_failed', target: 'Tài khoản Lê Thị Hòa', reason: 'Sai mật khẩu', ip: '14.232.18.77', before: null, after: null },
   { id: 'AL-10415', at: '2026-12-02T20:31:09', actor: 'u1', action: 'store.config', target: 'FreshMeat Hòa Lạc · Chính sách hủy đơn', reason: 'Điều chỉnh theo phản hồi khách', ip: '27.72.100.8', before: { cancelFreeMinutes: 30, cancelAfterPrepFeePct: 30 }, after: { cancelFreeMinutes: 60, cancelAfterPrepFeePct: 20 } },

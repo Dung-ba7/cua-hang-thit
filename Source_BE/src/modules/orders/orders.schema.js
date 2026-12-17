@@ -8,7 +8,7 @@ const orderItemSchema = z
     optionId: z.coerce.number().int().positive().nullable().optional(),
     grams: z.coerce.number().int().min(50).max(10000).nullable().optional(),
     qty: z.coerce.number().int().min(1).max(99),
-    prep: z.string().trim().max(60).nullable().optional(),
+    prep: z.string().trim().max(60).nullable().optional(), // cách sơ chế (Nguyên tảng | Thái miếng) — chuẩn hóa ở service, không ảnh hưởng giá / tồn
     dealPct: z.coerce.number().int().min(1).max(90).nullable().optional(),
   })
   .refine((v) => Boolean(v.productId || (v.sku && v.sku.length > 0)), {

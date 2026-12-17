@@ -41,8 +41,8 @@ export const seedTransactions = [
 
 export const seedRefunds = [
   { id: 'RF-0009', at: T('10:20', '02'), orderId: 'DH-24120207', txnId: 'GD-1202-0098', type: 'full', amount: total('DH-24120207'), method: 'vietqr', reason: 'Hủy đơn — khách đổi lịch', requestedBy: 'Lê Thị Hòa', approver: 'Trần Văn Phúc', status: 'done', doneAt: T('10:45', '02'), gatewayRef: 'RF-VQR-26336104511' },
-  { id: 'RF-0010', at: T('08:55'), orderId: 'DH-24120318', txnId: 'GD-1203-0026', type: 'partial', amount: 48000, method: 'vietqr', reason: 'Khách báo 1 gói thịt xay rách bao bì khi nhận', requestedBy: 'Phạm Thị Lan', approver: 'Trần Văn Phúc', status: 'done', doneAt: T('08:57'), gatewayRef: 'RF-VQR-26337085702' },
-  { id: 'RF-0008', at: T('16:05', '01'), orderId: 'DH-24120118', txnId: 'GD-1201-0077', type: 'partial', amount: 120000, method: 'bank', reason: 'Khách phản ánh thịt có mùi — chưa đủ bằng chứng', requestedBy: 'Phạm Thị Lan', approver: 'Trần Văn Phúc', status: 'rejected', note: 'Đề nghị khách gửi ảnh sản phẩm và mã đơn' },
+  { id: 'RF-0010', at: T('08:55'), orderId: 'DH-24120318', txnId: 'GD-1203-0026', type: 'partial', amount: 48000, method: 'vietqr', reason: 'Một gói thịt xay bị rách bao bì', requestedBy: 'Phạm Thị Lan', approver: 'Trần Văn Phúc', status: 'done', doneAt: T('08:57'), gatewayRef: 'RF-VQR-26337085702' },
+  { id: 'RF-0008', at: T('16:05', '01'), orderId: 'DH-24120118', txnId: 'GD-1201-0077', type: 'partial', amount: 120000, method: 'bank', reason: 'Chưa xác minh được tình trạng sản phẩm', requestedBy: 'Phạm Thị Lan', approver: 'Trần Văn Phúc', status: 'rejected', note: 'Đề nghị khách gửi ảnh sản phẩm và mã đơn' },
 ]
 
 export const APPROVERS = ['Trần Văn Phúc (Chủ tiệm)']
