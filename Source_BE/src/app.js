@@ -10,7 +10,8 @@ export function createApp() {
   const app = express()
 
   app.use(cors({ origin: config.corsOrigins }))
-  app.use(express.json({ limit: '1mb' }))
+  // Nới giới hạn để nhận ảnh bằng chứng giao hàng gửi kèm dưới dạng base64 (FE đã thu nhỏ ảnh).
+  app.use(express.json({ limit: '12mb' }))
 
   // Kiểm tra API và kết nối database: GET /api/health
   app.get('/api/health', async (req, res) => {

@@ -1,4 +1,5 @@
 import { knex } from '../../db/knex.js'
+import { decodeDataUrl, putImage } from '../../db/minio.js'
 import { callSp, sql } from '../../db/sp.js'
 import { HttpError } from '../../utils/httpError.js'
 import { getProfile } from '../auth/auth.service.js'
@@ -122,7 +123,19 @@ export async function startDelivery(code, shipperId) {
 
 export async function completeDelivery(code, shipperId, body) {
   const order = await orderIdFor(code)
-  const proof = body.proofPhotoUrl || (body.hasProof === false ? '' : `/uploads/proof/${order.OrderCode.toLowerCase()}.jpg`)
+  // Ưu tiên ảnh vừa chụp (data URL base64) → upload lên MinIO lấy URL thật.
+  // Nếu không có ảnh base64 thì chấp nhận proofPhotoUrl đã có sẵn.
+  let proof = ''
+  if (body.proofPhoto) {
+    const decoded = decodeDataUrl(body.proofPhoto)
+    if (!decoded) throw new HttpError(400, 'Ảnh bằng chứng không hợp lệ')
+    if (decoded.buffer.length > 8_000_000) throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 8MB)')
+    const objectName = `proof/${order.OrderCode.toLowerCase()}-${Date.now()}`
+    proof = await putImage(objectName, decoded.buffer, decoded.contentType)
+  } else if (body.proofPhotoUrl) {
+    proof = body.proofPhotoUrl
+  }
+  if (!proof) throw new HttpError(400, 'Cần chụp ảnh bằng chứng giao hàng')
   await callSp('sp_Delivery_Complete', { input: {
     OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ProofPhotoUrl: [sql.VarChar(300), proof],
     CodMethod: [sql.VarChar(10), body.codMethod ?? null], CodConfirmed: [sql.Bit, body.codConfirmed ?? false],

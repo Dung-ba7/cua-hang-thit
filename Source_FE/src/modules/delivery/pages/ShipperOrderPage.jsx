@@ -200,14 +200,14 @@ export default function ShipperOrderPage() {
 
 function SuccessSheet({ open, order, cod, onClose, onDone }) {
   const toast = useToast()
-  const [photo, setPhoto] = useState(false)
+  const [photo, setPhoto] = useState(null) // data URL ảnh bằng chứng (đã thu nhỏ)
   const [method, setMethod] = useState('cash')
   const [confirmed, setConfirmed] = useState(false)
   const valid = photo && (cod === 0 || confirmed)
   const submit = async () => {
     const transfer = cod > 0 && method === 'transfer'
     try {
-      await completeDeliveryApi(order.id, { hasProof: photo, codMethod: cod > 0 ? method : null, codConfirmed: cod === 0 || confirmed })
+      await completeDeliveryApi(order.id, { proofPhoto: photo, codMethod: cod > 0 ? method : null, codConfirmed: cod === 0 || confirmed })
       toast(cod > 0 && !transfer ? `Đã giao ${order.id} · thu ${cod.toLocaleString('vi-VN')} ₫` : `Đã giao ${order.id}`)
       onClose(); onDone()
     } catch (err) { toast(err.message, 'danger') }
@@ -225,7 +225,7 @@ function SuccessSheet({ open, order, cod, onClose, onDone }) {
     >
       <div className="space-y-4">
         <Field label="Ảnh bằng chứng giao hàng" required>
-          <PhotoProof taken={photo} onTake={() => setPhoto(true)} label="Chụp ảnh kiện hàng tại nơi giao" />
+          <PhotoProof taken={photo} onTake={setPhoto} label="Chụp ảnh kiện hàng tại nơi giao" />
         </Field>
         {cod > 0 && (
           <div className="rounded-lg border border-line p-3 space-y-3">
@@ -260,7 +260,7 @@ function FailSheet({ open, order, onClose, onDone }) {
   const [kind, setKind] = useState('failed')
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
-  const [photo, setPhoto] = useState(false)
+  const [photo, setPhoto] = useState(null)
   const reasons = kind === 'failed' ? FAIL_REASONS : REFUSE_REASONS
   const submit = async () => {
     const text = `${reason}${note ? ` — ${note}` : ''}`
@@ -303,7 +303,7 @@ function FailSheet({ open, order, onClose, onDone }) {
           <Select value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Chọn lý do" options={reasons} className="h-12" />
         </Field>
         <Field label="Ảnh bằng chứng" hint="Ảnh cửa nhà / kiện hàng — giúp xử lý khiếu nại">
-          <PhotoProof taken={photo} onTake={() => setPhoto(true)} />
+          <PhotoProof taken={photo} onTake={setPhoto} />
         </Field>
         <Field label="Ghi chú">
           <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="VD: đã gọi 3 lần, bảo vệ không cho lên" />
