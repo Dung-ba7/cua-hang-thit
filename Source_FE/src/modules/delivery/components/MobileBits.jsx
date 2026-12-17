@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Camera, ChevronLeft, X } from 'lucide-react'
 
@@ -62,25 +62,74 @@ export function StickyCta({ children, className }) {
   )
 }
 
-/** Ô ảnh bằng chứng giả lập */
+// Thu nhỏ ảnh bằng canvas rồi xuất data URL JPEG để gửi lên server (tránh ảnh gốc quá nặng).
+function downscaleImage(file, maxDim = 1280, quality = 0.7) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    const url = URL.createObjectURL(file)
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height))
+      const w = Math.max(1, Math.round(img.width * scale))
+      const h = Math.max(1, Math.round(img.height * scale))
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h)
+      resolve(canvas.toDataURL('image/jpeg', quality))
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('Không đọc được ảnh'))
+    }
+    img.src = url
+  })
+}
+
+/** Ô chụp/chọn ảnh bằng chứng. onTake nhận data URL ảnh (đã thu nhỏ). */
 export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng' }) {
+  const inputRef = useRef(null)
+  const [busy, setBusy] = useState(false)
+  const preview = typeof taken === 'string' && taken.startsWith('data:') ? taken : null
+
+  const onPick = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // cho phép chọn lại cùng một file
+    if (!file) return
+    setBusy(true)
+    try {
+      onTake?.(await downscaleImage(file))
+    } catch {
+      /* bỏ qua ảnh lỗi */
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <button type="button" onClick={onTake} className={clsx('w-full h-32 rounded-lg border-2 border-dashed flex flex-col items-center justify-center gap-1 text-sm', taken ? 'border-fresh bg-fresh-soft text-[#067647]' : 'border-line bg-canvas text-ink-muted')}>
-      {taken ? (
-        <>
-          <svg viewBox="0 0 64 40" className="w-20 h-12">
-            <rect width="64" height="40" rx="4" fill="#BDE5CF" />
-            <path d="M 4 36 L 22 18 L 34 28 L 44 20 L 60 36 Z" fill="#7CC9A1" />
-            <circle cx="48" cy="11" r="5" fill="#fff" />
-          </svg>
+    <>
+      <input ref={inputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPick} />
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className={clsx(
+          'w-full h-32 rounded-lg border-2 border-dashed flex flex-col items-center justify-center gap-1 text-sm overflow-hidden',
+          preview || taken ? 'border-fresh bg-fresh-soft text-[#067647]' : 'border-line bg-canvas text-ink-muted',
+        )}
+      >
+        {busy ? (
+          <span>Đang xử lý ảnh…</span>
+        ) : preview ? (
+          <img src={preview} alt="Ảnh bằng chứng giao hàng" className="h-full w-full object-cover" />
+        ) : taken ? (
           <span className="font-medium">Đã chụp 1 ảnh · chạm để chụp lại</span>
-        </>
-      ) : (
-        <>
-          <Camera className="size-7" />
-          <span>{label}</span>
-        </>
-      )}
-    </button>
+        ) : (
+          <>
+            <Camera className="size-7" />
+            <span>{label}</span>
+          </>
+        )}
+      </button>
+    </>
   )
 }
