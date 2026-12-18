@@ -102,10 +102,9 @@ export default function ShipperAccountPage() {
           </div>
         </section>
 
-        <section className="grid grid-cols-3 gap-3">
+        <section className="grid grid-cols-2 gap-3">
           <Stat label="Đã giao" value={deliveredCount} hint={stats ? `${stats.deliveredToday} hôm nay` : undefined} />
           <Stat label="Thất bại" value={failedCount} hint={stats ? `${stats.failedToday} hôm nay` : undefined} />
-          <Stat label="Thành công" value={`${rate}%`} hint={stats?.avgDeliveryMin > 0 ? `TB ${stats.avgDeliveryMin} phút` : undefined} />
         </section>
 
         <section className="rounded-xl bg-surface border border-line">
@@ -155,16 +154,6 @@ export default function ShipperAccountPage() {
             <span className="flex-1 text-sm">Đổi mật khẩu / mã PIN</span>
             <ChevronRight className="size-4 text-ink-subtle" />
           </Link>
-          <button type="button" className="w-full flex items-center gap-3 px-4 h-14 text-left" onClick={() => setGuideOpen(true)}>
-            <HelpCircle className="size-5 text-ink-muted" />
-            <span className="flex-1 text-sm">Hướng dẫn giao hàng tươi sống</span>
-            <ChevronRight className="size-4 text-ink-subtle" />
-          </button>
-          <a href={`tel:${String(activeStore.phone ?? '').replace(/\s/g, '')}`} className="w-full flex items-center gap-3 px-4 h-14 text-left">
-            <Phone className="size-5 text-ink-muted" />
-            <span className="flex-1 text-sm">Gọi cửa hàng: <span className="num font-medium">{activeStore.phone}</span></span>
-            <ChevronRight className="size-4 text-ink-subtle" />
-          </a>
         </section>
 
         <Button size="touch" variant="danger" block icon={LogOut} onClick={() => setLogout(true)}>
@@ -185,14 +174,6 @@ export default function ShipperAccountPage() {
         confirmLabel="Đăng xuất"
         danger
       />
-      <BottomSheet open={guideOpen} onClose={() => setGuideOpen(false)} title="Quy chuẩn giao hàng tươi sống">
-        <ul className="space-y-2.5 text-sm text-ink-muted list-disc pl-5">
-          <li>Kiểm tra đúng tem đơn hàng, số kiện và túi giữ lạnh trước khi rời cửa hàng.</li>
-          <li>Giữ thời gian giao hàng tươi dưới 60 phút kể từ lúc nhận hàng.</li>
-          <li>Luôn chụp ảnh bằng chứng khi hoàn tất giao và xác nhận đúng số tiền COD thu được.</li>
-          <li>Nếu khách từ chối nhận hoặc giao thất bại, giữ lạnh và mang hàng về cửa hàng trong ngày.</li>
-        </ul>
-      </BottomSheet>
     </>
   )
 }
