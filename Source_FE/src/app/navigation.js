@@ -1,6 +1,6 @@
 import {
   Banknote, Boxes, ClipboardList, LayoutDashboard, Layers,
-  Package, Percent, Smartphone, Store, Tags, Thermometer, Truck, Undo2, UserCog, Wallet,
+  Package, Percent, Smartphone, Store, Tags, Thermometer, Truck, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react'
 
 // Sidebar theo vai trò.
@@ -23,6 +23,7 @@ const I = {
   storeConfig: { to: '/app/store', label: 'Thông tin & cấu hình', icon: Store },
   storageTypes: { to: '/app/storage-types', label: 'Kiểu bảo quản', icon: Thermometer },
   staff: { to: '/app/staff', label: 'Nhân viên', icon: UserCog },
+  customers: { to: '/app/customers', label: 'Khách hàng', icon: Users },
   shipperApp: { to: '/shipper', label: 'Ứng dụng giao hàng', icon: Smartphone, external: true },
 }
 
@@ -30,7 +31,7 @@ export const NAV_BY_ROLE = {
   // Quản trị hệ thống: chỉ phần cấu hình
   admin: [
     { group: 'Cấu hình', items: [I.storeConfig, I.storageTypes, I.categories] },
-    { group: 'Tài khoản', items: [I.staff] },
+    { group: 'Tài khoản', items: [I.staff, I.customers] },
   ],
   // Chủ tiệm: kinh doanh; nhóm "Cửa hàng" chỉ xem (sửa do Quản trị hệ thống)
   owner: [

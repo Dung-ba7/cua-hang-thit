@@ -1,7 +1,7 @@
 // Gọi API backend cho Storefront. Mặc định gọi "/api/..." — lúc chạy `npm run dev`, Vite proxy sang Source_BE (cổng 4000).
 // Khi triển khai BE và Storefront khác domain: đặt VITE_API_URL trong file .env của Source_Storefront.
 
-const BASE = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/+$/, '')
+const BASE = (import.meta.env?.VITE_API_URL ?? '/api').replace(/\/+$/, '')
 const CUSTOMER_TOKEN_KEY = 'fm.shop.token'
 
 export class ApiError extends Error {
@@ -13,8 +13,10 @@ export class ApiError extends Error {
   }
 }
 
+let volatileToken
 export const customerTokenStore = {
   get() {
+    if (volatileToken !== undefined) return volatileToken
     try {
       return localStorage.getItem(CUSTOMER_TOKEN_KEY)
     } catch {
@@ -25,9 +27,21 @@ export const customerTokenStore = {
     try {
       if (token) localStorage.setItem(CUSTOMER_TOKEN_KEY, token)
       else localStorage.removeItem(CUSTOMER_TOKEN_KEY)
+      volatileToken = undefined
     } catch {
-      /* trình duyệt chặn localStorage */
+      // Vẫn đăng nhập/đăng xuất được trong tab hiện tại khi trình duyệt chặn lưu trữ.
+      volatileToken = token || null
     }
+  },
+  subscribe(listener) {
+    const onStorage = (e) => {
+      if (e.storageArea === localStorage && (e.key === CUSTOMER_TOKEN_KEY || e.key === null)) {
+        volatileToken = undefined
+        listener()
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
   },
 }
 
@@ -44,8 +58,8 @@ export function buildQuery(params = {}) {
 
 const REQUEST_TIMEOUT_MS = 25000
 
-async function request(method, path, { body, signal } = {}) {
-  const token = customerTokenStore.get()
+async function request(method, path, { body, signal, auth = true } = {}) {
+  const token = auth ? customerTokenStore.get() : null
   const controller = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => {
@@ -62,7 +76,7 @@ async function request(method, path, { body, signal } = {}) {
     }
   }
 
-  let res
+  let res, text
   try {
     res = await fetch(`${BASE}${path}`, {
       method,
@@ -73,6 +87,7 @@ async function request(method, path, { body, signal } = {}) {
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
+    text = await res.text()
   } catch (err) {
     if (err?.name === 'AbortError') {
       if (timedOut) {
@@ -86,7 +101,6 @@ async function request(method, path, { body, signal } = {}) {
     if (signal) signal.removeEventListener('abort', onExternalAbort)
   }
 
-  const text = await res.text()
   let data = null
   try {
     data = text ? JSON.parse(text) : null

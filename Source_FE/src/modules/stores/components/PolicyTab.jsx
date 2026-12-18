@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
-import { Ban, BadgePercent, Save, Undo2 } from 'lucide-react'
-import { Alert, Button, Card, Field, Input, Select, StorageTag, Textarea } from '@/components/ui'
+import { BadgePercent, Save, Truck, Undo2 } from 'lucide-react'
+import { Alert, Button, Card, Field, Input, StorageTag } from '@/components/ui'
+import { number } from '@/lib/format'
 import { useStorageTypes } from '@/modules/inventory/store'
+import { intOf } from '../utils'
 
 function Section({ icon: Icon, title, subtitle, children }) {
   return (
@@ -17,8 +19,6 @@ function Section({ icon: Icon, title, subtitle, children }) {
     </Card>
   )
 }
-
-const intOf = (v) => parseInt(String(v).replace(/\D/g, ''), 10) || 0
 
 /* ---------------- Giảm giá hàng cận hạn (chỉ xem — cấu hình ở Kiểu bảo quản) ---------------- */
 /** "còn ≤1 ngày −25% · còn 0 ngày −40%" hoặc "Không giảm" */
@@ -51,45 +51,30 @@ function ClearanceSummary() {
   )
 }
 
-export default function PolicyTab({ cfg, setCfg, canEdit, onSave }) {
-  const p = cfg.policy
-  const set = (k, v) => setCfg((c) => ({ ...c, policy: { ...c.policy, [k]: v } }))
-
+// Tab "Chính sách": freeShipFrom & returnWindowHours — lưu bằng cùng PUT /store-settings,
+// phải nhập lý do (ReasonModal ở StoreDetail) trước khi lưu.
+export default function PolicyTab({ draft, set, canEdit, saving, onSave }) {
   return (
     <div className="space-y-6">
-      <Section icon={Undo2} title="Đổi trả" subtitle="Hiển thị trên trang đặt hàng và hóa đơn">
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="Thời hạn nhận đổi/trả"><Input value={p.returnHours} disabled={!canEdit} onChange={(e) => set('returnHours', intOf(e.target.value))} suffix="giờ" className="num" /></Field>
-          <Field label="Hình thức xử lý">
-            <Select value={p.returnRefund} disabled={!canEdit} onChange={(e) => set('returnRefund', e.target.value)} options={[{ value: 'refund_or_exchange', label: 'Hoàn tiền hoặc đổi hàng (khách chọn)' }, { value: 'exchange_only', label: 'Chỉ đổi hàng' }, { value: 'refund_only', label: 'Chỉ hoàn tiền' }]} />
+      <Section icon={Truck} title="Miễn phí giao hàng" subtitle="Hiển thị trên trang đặt hàng">
+        <div className="sm:w-64">
+          <Field label="Miễn phí giao từ" hint="Đơn đạt giá trị này không cộng phí giao">
+            <Input value={number(draft.freeShipFrom)} disabled={!canEdit} onChange={(e) => set('freeShipFrom', intOf(e.target.value))} className="num text-right" suffix="₫" />
           </Field>
-          <Field label="Điều kiện đổi trả" className="sm:col-span-2"><Textarea rows={3} value={p.returnConditions} disabled={!canEdit} onChange={(e) => set('returnConditions', e.target.value)} /></Field>
         </div>
       </Section>
 
-      <Section icon={Ban} title="Hủy đơn" subtitle="Cửa sổ thời gian khách được hủy đơn đã đặt">
-        <div className="grid sm:grid-cols-3 gap-4">
-          <Field label="Hủy miễn phí trước khung giờ" hint="Trước khi bắt đầu chuẩn bị"><Input value={p.cancelFreeMinutes} disabled={!canEdit} onChange={(e) => set('cancelFreeMinutes', intOf(e.target.value))} suffix="phút" className="num" /></Field>
-          <Field label="Phí hủy khi đã sơ chế" hint="% giá trị dòng đã cắt/thái"><Input value={p.cancelAfterPrepFeePct} disabled={!canEdit} onChange={(e) => set('cancelAfterPrepFeePct', Math.min(100, intOf(e.target.value)))} suffix="%" className="num" /></Field>
-          <Field label="Sau khi đã giao cho shipper">
-            <Select value={p.cancelAfterDispatch} disabled={!canEdit} onChange={(e) => set('cancelAfterDispatch', e.target.value)} options={[{ value: 'not_allowed', label: 'Không cho hủy — xử lý như trả hàng' }, { value: 'fee_ship', label: 'Cho hủy, thu phí giao' }]} />
+      <Section icon={Undo2} title="Đổi trả" subtitle="Hiển thị trên trang đặt hàng và hóa đơn">
+        <div className="sm:w-64">
+          <Field label="Thời hạn nhận đổi/trả" hint="Tính từ lúc khách nhận hàng">
+            <Input value={draft.returnWindowHours} disabled={!canEdit} onChange={(e) => set('returnWindowHours', intOf(e.target.value))} suffix="giờ" className="num" />
           </Field>
-        </div>
-        <div className="mt-4 flex items-center gap-0 text-[11px] text-ink-muted">
-          <div className="flex-1 h-2 rounded-l-full bg-fresh" />
-          <div className="flex-1 h-2 bg-warning" />
-          <div className="flex-1 h-2 rounded-r-full bg-danger" />
-        </div>
-        <div className="grid grid-cols-3 text-[11px] text-ink-muted mt-1.5">
-          <span>Miễn phí (trước {p.cancelFreeMinutes} phút)</span>
-          <span className="text-center">Đã sơ chế: phí {p.cancelAfterPrepFeePct}%</span>
-          <span className="text-right">{p.cancelAfterDispatch === 'not_allowed' ? 'Đang giao: không hủy' : 'Đang giao: thu phí giao'}</span>
         </div>
       </Section>
 
       <Alert tone="info">Thay đổi chính sách cần nhập lý do và được ghi vào nhật ký thao tác (dữ liệu trước/sau).</Alert>
       <div className="flex justify-end">
-        <Button icon={Save} disabled={!canEdit} onClick={() => onSave('Chính sách', true)}>Lưu chính sách</Button>
+        <Button icon={Save} loading={saving} disabled={!canEdit} onClick={onSave}>Lưu chính sách</Button>
       </div>
 
       <ClearanceSummary />

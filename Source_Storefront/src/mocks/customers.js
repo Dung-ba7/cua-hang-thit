@@ -1,15 +1,4 @@
-// Khách hàng & đơn mẫu (cùng dữ liệu với back-office). Đăng nhập demo: SĐT bên dưới + OTP 123456.
-export const DEMO_OTP = '123456'
-
-export const customers = [
-  { id: 'c1', name: 'Nguyễn Hoàng Minh', phone: '0912345678', email: 'minh.nh@gmail.com',
-    addresses: [
-      { id: 'a1', label: 'Nhà', receiver: 'Nguyễn Hoàng Minh', phone: '0912345678', street: 'Thôn 3, Thạch Hòa', zoneId: 'hl', isDefault: true },
-      { id: 'a2', label: 'Công ty', receiver: 'Nguyễn Hoàng Minh', phone: '0912345678', street: 'Lô E, Khu CNC Hòa Lạc', zoneId: 'cnc' },
-    ] },
-  { id: 'c2', name: 'Trần Thị Mai', phone: '0987654321', email: '',
-    addresses: [{ id: 'a1', label: 'Nhà', receiver: 'Trần Thị Mai', phone: '0987654321', street: 'Thôn 4, Tân Xã', zoneId: 'tx', isDefault: true }] },
-]
+// Đơn mẫu và nhãn trạng thái đơn / thanh toán.
 
 /** Trạng thái đơn theo cách khách hiểu */
 export const ORDER_STATUS = {

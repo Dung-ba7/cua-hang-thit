@@ -25,6 +25,9 @@
     "migrate:price-per-kg-deal": "node scripts/apply-price-per-kg-deal.js",
     "migrate:price-per-100g": "node scripts/apply-price-per-100g.js",
     "migrate:product-documents": "node scripts/apply-product-documents.js",
+    "migrate:demo-expiry-plus-3": "node scripts/apply-demo-expiry-plus-3.js",
+    "migrate:email-auth": "node scripts/apply-email-auth.js",
+    "migrate:customer-email-change": "node scripts/apply-customer-email-change.js",
     "migrate:retire-customer-feedback": "node scripts/apply-retire-customer-feedback.js"
   },
   "engines": {
@@ -36,8 +39,9 @@
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
     "knex": "^3.3.0",
-    "mssql": "^12.8.4",
     "minio": "^8.0.6",
+    "mssql": "^12.8.4",
+    "nodemailer": "^10.6.7",
     "tedious": "^20.4.4",
     "zod": "^4.6.7"
   }

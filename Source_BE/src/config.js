@@ -28,6 +28,12 @@ export const config = {
     rememberExpiresIn: env('JWT_REMEMBER_EXPIRES_IN', '30d'),
   },
 
+  gmail: {
+    user: env('GMAIL_SMTP_USER', ''),
+    appPassword: env('GMAIL_APP_PASSWORD', '').replace(/\s+/g, ''),
+    otpSecret: env('EMAIL_OTP_SECRET', ''),
+  },
+
   // Kho ảnh S3-compatible chạy bằng MinIO trong Docker.
   minio: {
     endPoint: env('MINIO_ENDPOINT', 'localhost'),
@@ -58,5 +64,9 @@ export const config = {
     secret: env('VIETQR_SECRET', env('JWT_SECRET', 'freshmeat-vietqr-dev-secret')),
     qrTtlSeconds: Number(env('VIETQR_QR_TTL_SECONDS', 300)),
     orderTimeoutMinutes: Number(env('VIETQR_ORDER_TIMEOUT_MINUTES', 20)),
+  },
+
+  demoCustomer: {
+    enabled: env('DEMO_CUSTOMER_LOGIN', process.env.NODE_ENV === 'production' ? 'false' : 'true') === 'true',
   },
 }

@@ -1,161 +1,129 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { KeyRound, RotateCcw, Save, UserMinus, UserX } from 'lucide-react'
-import {
-  Alert, Avatar, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, Input, KeyValue, PageHeader, ReasonModal, StatusBadge,
-  Tabs, Timeline, useToast,
-} from '@/components/ui'
+import { Loader2, RefreshCw, UserMinus, UserX } from 'lucide-react'
+import { Alert, Avatar, Button, Card, CardHeader, EmptyState, KeyValue, PageHeader, ReasonModal, StatusBadge, useToast } from '@/components/ui'
 import { useSession } from '@/lib/session'
-import { ROLES } from '@/lib/permissions'
-import { date, dateTime, time } from '@/lib/format'
-import { AUDIT_ACTIONS, ROLE_SCOPE, STAFF_STATUS } from '../mocks'
-import { RoleBadge, assignableRoles, useAuditStore, useStaffStore } from '../components/shared'
+import { useLoad } from '@/lib/useLoad'
+import { date, dateTime } from '@/lib/format'
+import { deactivateStaff, fetchStaff } from '../api'
+import { STAFF_STATUS } from '../mocks'
+import { RoleBadge } from '../components/shared'
 
-function ProfileTab({ s, onSave, disabled }) {
-  const [form, setForm] = useState({ name: s.name, phone: s.phone, email: s.email, joined: s.joined ?? '' })
-  const dirty = form.name !== s.name || form.phone !== s.phone || form.email !== s.email || form.joined !== (s.joined ?? '')
-  return (
-    <Card>
-      <CardHeader title="Thông tin cá nhân" />
-      <div className="grid sm:grid-cols-2 gap-4">
-        <Field label="Họ tên" required><Input value={form.name} disabled={disabled} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-        <Field label="Số điện thoại" required hint="Dùng để đăng nhập"><Input value={form.phone} disabled={disabled} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
-        <Field label="Email"><Input value={form.email} disabled={disabled} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
-        <Field label="Ngày vào làm"><Input type="date" value={form.joined} disabled={disabled} onChange={(e) => setForm({ ...form, joined: e.target.value })} /></Field>
-      </div>
-      <div className="flex justify-end gap-2 mt-5">
-        <Button variant="secondary" disabled={!dirty} onClick={() => setForm({ name: s.name, phone: s.phone, email: s.email, joined: s.joined ?? '' })}>Hoàn tác</Button>
-        <Button icon={Save} disabled={!dirty || disabled} onClick={() => onSave(form)}>Lưu thay đổi</Button>
-      </div>
-    </Card>
-  )
-}
-
-function RoleTab({ s, onSave, disabled }) {
-  const { role: myRole } = useSession()
-  const [role, setRole] = useState(s.role)
-  const dirty = role !== s.role
-  const allowed = assignableRoles(myRole)
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader title="Vai trò" subtitle="Quyền của nhân viên lấy theo vai trò." />
-        <div className="space-y-2">
-          {Object.keys(ROLES).filter((r) => allowed.includes(r) || r === s.role).map((r) => {
-            const ok = allowed.includes(r) || r === s.role
-            return (
-              <label key={r} className={`flex gap-3 rounded-lg border p-3 ${role === r ? 'border-primary bg-primary-soft/50' : 'border-line'} ${ok && !disabled ? 'cursor-pointer hover:bg-surface-muted' : 'opacity-50 cursor-not-allowed'}`}>
-                <input type="radio" name="role" className="mt-1 accent-primary" checked={role === r} disabled={!ok || disabled} onChange={() => setRole(r)} />
-                <span className="flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium">{ROLES[r].label}</span>
-                  </span>
-                  <span className="block text-xs text-ink-muted mt-0.5">{ROLE_SCOPE[r]}</span>
-                </span>
-              </label>
-            )
-          })}
-        </div>
-      </Card>
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" disabled={!dirty} onClick={() => setRole(s.role)}>Hoàn tác</Button>
-        <Button icon={Save} disabled={!dirty || disabled} onClick={() => onSave({ role })}>Lưu vai trò</Button>
-      </div>
-    </div>
-  )
-}
-
-function ActivityTab({ s, audit }) {
-  const items = audit.filter((a) => a.actor === s.id || a.target?.includes(s.name))
-  if (!items.length) return <Card><EmptyState title="Chưa có hoạt động" description="Các thao tác quan trọng của nhân viên này sẽ hiện ở đây." /></Card>
-  const tone = (a) => (['order.cancel', 'auth.login_failed', 'account.lock'].includes(a.action) ? 'danger' : ['refund.create', 'stock.adjust', 'price.update'].includes(a.action) ? 'warning' : 'info')
-  return (
-    <Card>
-      <CardHeader title="Hoạt động gần đây" subtitle="Từ nhật ký thao tác (nghiệp vụ, đăng nhập, phân quyền)" />
-      <Timeline
-        items={items.map((a) => ({
-          title: `${AUDIT_ACTIONS[a.action] ?? a.action} · ${a.target}`,
-          time: `${time(a.at)} ${date(a.at).slice(0, 5)}`,
-          description: a.reason ? `Lý do: ${a.reason}` : undefined,
-          tone: tone(a),
-        }))}
-      />
-    </Card>
-  )
-}
+const BREADCRUMBS = [{ label: 'Quản lý cửa hàng' }, { label: 'Nhân viên', to: '/app/staff' }]
 
 export default function StaffDetail() {
   const { id } = useParams()
   const toast = useToast()
-  const { can, user, role: myRole } = useSession()
-  const [list, setList] = useStaffStore()
-  const [audit, pushAudit] = useAuditStore()
-  const [tab, setTab] = useState('profile')
-  const [resetOpen, setResetOpen] = useState(false)
+  const { can, user } = useSession()
+  const { data, loading, error, reload } = useLoad(() => fetchStaff(), [])
   const [deactOpen, setDeactOpen] = useState(false)
-  const s = useMemo(() => list.find((x) => x.id === id), [list, id])
+  const [deactBusy, setDeactBusy] = useState(false)
+  const s = (data ?? []).find((x) => String(x.id) === String(id))
+  const manage = can('staff.manage')
+  // Không tự cho nghỉ tài khoản của chính mình (tránh khóa mất quyền quản trị)
+  const protectedAcc = !!s && s.id === user.id
+  const locked = !manage || protectedAcc
+
+  if (loading) {
+    return (
+      <>
+        <PageHeader title="Nhân viên" breadcrumbs={BREADCRUMBS} />
+        <Card>
+          <div className="flex items-center justify-center gap-2 py-14 text-sm text-ink-muted">
+            <Loader2 className="size-4 animate-spin" /> Đang tải hồ sơ nhân viên…
+          </div>
+        </Card>
+      </>
+    )
+  }
+
+  if (error) {
+    return (
+      <>
+        <PageHeader title="Nhân viên" breadcrumbs={BREADCRUMBS} />
+        <Card>
+          <Alert
+            tone="danger"
+            title="Không tải được hồ sơ nhân viên"
+            action={<Button size="sm" variant="secondary" icon={RefreshCw} onClick={reload}>Thử lại</Button>}
+          >
+            {error.message}
+          </Alert>
+        </Card>
+      </>
+    )
+  }
 
   if (!s) {
     return (
       <>
-        <PageHeader title="Nhân viên" breadcrumbs={[{ label: 'Quản lý cửa hàng' }, { label: 'Nhân viên', to: '/app/staff' }, { label: id }]} />
+        <PageHeader title="Nhân viên" breadcrumbs={[...BREADCRUMBS, { label: id }]} />
         <Card><EmptyState icon={UserX} title="Không tìm thấy nhân viên" description={`Không có tài khoản mã ${id}.`} action={<Link to="/app/staff" className="text-sm text-info">← Về danh sách</Link>} /></Card>
       </>
     )
   }
 
-  const manage = can('staff.manage')
-  // Không tự đổi vai trò / cho nghỉ tài khoản của chính mình (tránh khóa mất quyền quản trị)
-  const protectedAcc = s.id === user.id
-  const disabled = !manage
-  const locked = disabled || protectedAcc
-  const log = (action, reason, before, after) => pushAudit({ actor: null, actorLabel: user.name, actorRole: myRole, action, target: s.name, reason, before, after })
-  const patch = (p) => setList((l) => l.map((x) => (x.id === s.id ? { ...x, ...p } : x)))
-
-  const saveProfile = (form) => {
-    log('staff.update', 'Cập nhật hồ sơ', { name: s.name, phone: s.phone, email: s.email }, { name: form.name, phone: form.phone, email: form.email })
-    patch(form)
-    toast('Đã lưu hồ sơ nhân viên')
-  }
-  const saveRole = ({ role }) => {
-    log('staff.update', 'Đổi vai trò', { role: s.role }, { role })
-    patch({ role })
-    toast(`Đã chuyển vai trò sang ${ROLES[role].label}`)
+  const confirmDeactivate = async ({ reason, note }) => {
+    if (deactBusy) return
+    setDeactBusy(true)
+    try {
+      await deactivateStaff(s.id, { reason, note })
+      setDeactOpen(false)
+      await reload()
+      toast(`${s.name} đã chuyển sang "Nghỉ". Tài khoản không đăng nhập được nữa.`)
+    } catch (err) {
+      toast(err.message, 'danger')
+    } finally {
+      setDeactBusy(false)
+    }
   }
 
   return (
     <>
       <PageHeader
         title={s.name}
-        breadcrumbs={[{ label: 'Quản lý cửa hàng' }, { label: 'Nhân viên', to: '/app/staff' }, { label: s.name }]}
+        breadcrumbs={[...BREADCRUMBS, { label: s.name }]}
         badge={<><RoleBadge role={s.role} /><StatusBadge map={STAFF_STATUS} value={s.status} /></>}
         actions={
-          <>
-            <Button variant="secondary" icon={KeyRound} disabled={disabled} title={disabled ? 'Không có quyền' : undefined} onClick={() => setResetOpen(true)}>Đặt lại mật khẩu</Button>
-            {s.status === 'inactive' ? (
-              <Button variant="fresh" icon={RotateCcw} disabled={locked} onClick={() => { patch({ status: 'active' }); log('staff.update', 'Kích hoạt lại', { status: 'inactive' }, { status: 'active' }); toast('Đã kích hoạt lại tài khoản') }}>Kích hoạt lại</Button>
-            ) : (
-              <Button variant="danger" icon={UserMinus} disabled={locked} title={protectedAcc ? 'Không thể tự cho nghỉ tài khoản của chính mình' : undefined} onClick={() => setDeactOpen(true)}>Cho nghỉ</Button>
-            )}
-          </>
+          s.status !== 'inactive' && (
+            <Button
+              variant="danger"
+              icon={UserMinus}
+              loading={deactBusy}
+              disabled={locked}
+              title={protectedAcc ? 'Không thể tự cho nghỉ tài khoản của chính mình' : undefined}
+              onClick={() => setDeactOpen(true)}
+            >
+              Cho nghỉ
+            </Button>
+          )
         }
       />
 
-      {!manage && <Alert tone="info" className="mb-4">Bạn đang xem ở chế độ chỉ đọc — chỉ Quản trị hệ thống được chỉnh sửa.</Alert>}
-      {protectedAcc && manage && <Alert tone="info" className="mb-4">Đây là tài khoản của bạn — không tự đổi vai trò hay cho nghỉ tại đây.</Alert>}
-      {s.status === 'inactive' && <Alert tone="warning" className="mb-4" title={`Đã nghỉ từ ${date(s.leftAt)}`}>{s.leftReason}</Alert>}
+      {!manage && <Alert tone="info" className="mb-4">Bạn đang xem ở chế độ chỉ đọc — chỉ Quản trị hệ thống được thao tác.</Alert>}
+      {manage && protectedAcc && <Alert tone="info" className="mb-4">Đây là tài khoản của bạn — không thể tự cho nghỉ tại đây.</Alert>}
+      {s.status === 'inactive' && (
+        <Alert tone="warning" className="mb-4" title={s.leftAt ? `Đã nghỉ từ ${date(s.leftAt)}` : 'Đã nghỉ'}>
+          {s.leftReason ?? 'Không ghi lý do.'}
+        </Alert>
+      )}
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <Tabs
-            value={tab}
-            onChange={setTab}
-            tabs={[
-              { id: 'profile', label: 'Hồ sơ', content: <ProfileTab key={s.id + s.name} s={s} onSave={saveProfile} disabled={disabled} /> },
-              { id: 'role', label: 'Vai trò', content: <RoleTab key={s.role} s={s} onSave={saveRole} disabled={locked} /> },
-              { id: 'activity', label: 'Hoạt động', content: <ActivityTab s={s} audit={audit} /> },
-            ].filter(Boolean)}
-          />
+          <Card>
+            <CardHeader title="Thông tin cá nhân" subtitle="Hồ sơ lấy từ hệ thống (chỉ đọc)." />
+            <KeyValue
+              cols={2}
+              items={[
+                ['Họ tên', s.name],
+                ['Số điện thoại', <span key="p" className="num">{s.phone}</span>],
+                ['Email', s.email ?? null],
+                ['Vai trò', <RoleBadge key="r" role={s.role} />],
+                s.role === 'shipper' ? ['Phương tiện giao hàng', s.vehicle ?? null] : null,
+                ['Ngày vào làm', s.joined ? date(s.joined) : null],
+              ]}
+            />
+          </Card>
         </div>
         <div className="space-y-6">
           <Card>
@@ -167,8 +135,8 @@ export default function StaffDetail() {
             <KeyValue
               className="pt-4"
               items={[
-                ['Vai trò', <RoleBadge key="r" role={s.role} />],
-                ['Ngày vào làm', s.joined ? date(s.joined) : null],
+                ['Vai trò', <RoleBadge key="r2" role={s.role} />],
+                ['Trạng thái', <StatusBadge key="st" map={STAFF_STATUS} value={s.status} />],
                 ['Đăng nhập gần nhất', s.lastLogin ? dateTime(s.lastLogin) : null],
               ]}
             />
@@ -176,33 +144,15 @@ export default function StaffDetail() {
         </div>
       </div>
 
-      <ConfirmDialog
-        open={resetOpen}
-        onClose={() => setResetOpen(false)}
-        title="Đặt lại mật khẩu?"
-        description={`Tạo mật khẩu tạm mới cho ${s.name}. Mật khẩu cũ hết hiệu lực; báo mật khẩu tạm cho nhân viên để đăng nhập.`}
-        confirmLabel="Đặt lại"
-        onConfirm={() => {
-          setResetOpen(false)
-          const temp = `fm${String(Date.now()).slice(-6)}`
-          log('account.reset', 'Đặt lại mật khẩu', null, { passwordReset: true })
-          toast(`Mật khẩu tạm của ${s.name}: ${temp}`)
-        }}
-      />
       <ReasonModal
         open={deactOpen}
         onClose={() => setDeactOpen(false)}
+        onConfirm={confirmDeactivate}
         danger
         title={`Cho nghỉ: ${s.name}`}
         description="Tài khoản không đăng nhập được nữa. Lịch sử thao tác vẫn được giữ."
         reasons={['Nghỉ việc theo nguyện vọng', 'Tạm nghỉ dài ngày', 'Kết thúc hợp đồng thời vụ', 'Vi phạm quy định']}
         confirmLabel="Cho nghỉ"
-        onConfirm={({ reason, note }) => {
-          setDeactOpen(false)
-          patch({ status: 'inactive', leftAt: '2026-12-03', leftReason: note ? `${reason} — ${note}` : reason })
-          log('staff.update', reason, { status: s.status }, { status: 'inactive' })
-          toast(`${s.name} đã chuyển sang “Nghỉ”`)
-        }}
       />
     </>
   )

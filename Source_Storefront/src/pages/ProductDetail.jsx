@@ -25,20 +25,29 @@ function ProductDocuments({ product }) {
   const documents = [
     ['Nguồn gốc và kiểm soát thú y', product.originVeterinaryDocumentUrl],
     ['Giấy chứng nhận an toàn thực phẩm', product.foodSafetyCertificateUrl],
-  ].filter(([, url]) => typeof url === 'string' && /^https?:\/\//i.test(url))
-
-  if (!documents.length) return null
+  ]
 
   return (
-    <ul aria-label="Giấy tờ sản phẩm" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-      {documents.map(([label, url]) => (
-        <li key={label}>
-          <a className="font-medium text-primary underline underline-offset-2" href={url} target="_blank" rel="noopener noreferrer">
-            {label}
-          </a>
-        </li>
-      ))}
-    </ul>
+    <section aria-labelledby="product-documents-title" className="rounded-lg border border-line px-3 py-2.5 text-sm">
+      <h2 id="product-documents-title" className="font-semibold text-ink">Giấy tờ sản phẩm</h2>
+      <ul className="mt-1.5 space-y-1">
+        {documents.map(([label, url]) => {
+          const canOpen = typeof url === 'string' && /^https?:\/\//i.test(url) && URL.canParse(url)
+          return (
+            <li key={label} className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="text-ink-muted">{label}</span>
+              {canOpen ? (
+                <a className="font-medium text-primary underline underline-offset-2" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Xem: ${label}`}>
+                  Xem giấy tờ
+                </a>
+              ) : (
+                <span className="text-ink-subtle">Chưa công bố</span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

@@ -50,7 +50,7 @@ function VerifyPhone({ id, onOk }) {
           <Button type="submit" block size="lg" loading={loading}>Xem đơn hàng</Button>
         </form>
         <p className="mt-4 text-center text-sm text-ink-muted">
-          Hoặc <Link to={`/dang-nhap?next=${encodeURIComponent(`/don-hang/${id}`)}`} className="font-semibold text-primary hover:underline">đăng nhập</Link> bằng số đã đặt hàng.
+          Hoặc <Link to={`/dang-nhap?next=${encodeURIComponent(`/don-hang/${id}`)}`} className="font-semibold text-primary hover:underline">đăng nhập</Link> bằng Gmail của tài khoản có số điện thoại đã đặt hàng.
         </p>
       </Card>
     </div>

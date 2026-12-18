@@ -5,6 +5,7 @@ import { config } from '../../config.js'
 import { knex } from '../../db/knex.js'
 import { callSp, sql } from '../../db/sp.js'
 import { HttpError } from '../../utils/httpError.js'
+import { consumeEmailCode, issueEmailCode } from '../../utils/emailCodes.js'
 
 const INVALID = 'Số điện thoại hoặc mật khẩu không đúng.'
 
@@ -90,6 +91,47 @@ export async function changePassword(staffId, { currentPassword, newPassword }) 
   if (!changed) throw new HttpError(400, 'Mật khẩu hiện tại không đúng')
   return getProfile(staffId)
 }
+
+/* ---------------- đặt lại mật khẩu khi quên (UC02 mở rộng) ---------------- */
+
+const RESET_PURPOSE = 'staff-password-reset'
+const RESET_SENT = 'Nếu email đang được dùng cho một tài khoản nội bộ, mã đặt lại mật khẩu đã được gửi tới email đó.'
+const RESET_DONE = 'Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.'
+const BAD_CODE = 'Mã xác minh không đúng hoặc đã hết hạn. Vui lòng kiểm tra hoặc yêu cầu mã mới.'
+
+export function createStaffPasswordReset({ issue = issueEmailCode, consume = consumeEmailCode } = {}) {
+  /** Yêu cầu mã: luôn trả thông báo chung, không tiết lộ email nào có tài khoản. */
+  async function requestPasswordReset({ email }, ip) {
+    const staff = await knex('StaffAccounts').whereRaw('LOWER(Email) = ?', [email]).first('StaffId')
+    if (staff) await issue({ purpose: RESET_PURPOSE, email, ip })
+    return { message: RESET_SENT }
+  }
+
+  /** Xác nhận mã + mật khẩu mới: băm giống sp_Staff_Login, mở khóa và xóa số lần sai. */
+  async function confirmPasswordReset({ email, code, newPassword }) {
+    return consume({ purpose: RESET_PURPOSE, email, code }, async (trx) => {
+      const row = await trx('StaffAccounts').whereRaw('LOWER(Email) = ?', [email]).first('StaffId', 'Status')
+      if (!row) throw new HttpError(400, BAD_CODE)
+      if (row.Status !== 'active') throw new HttpError(403, 'Tài khoản không còn hoạt động. Vui lòng liên hệ Quản trị hệ thống.')
+      await trx.raw(
+        `DECLARE @salt VARBINARY(16) = CRYPT_GEN_RANDOM(16);
+         UPDATE dbo.StaffAccounts
+         SET PasswordSalt = @salt,
+             PasswordHash = HASHBYTES('SHA2_256', @salt + CAST(CAST(? AS NVARCHAR(100)) AS VARBINARY(200))),
+             FailedLoginCount = 0,
+             LockedUntil = NULL
+         WHERE StaffId = ?;
+         SELECT @@ROWCOUNT AS changed;`,
+        [newPassword, row.StaffId],
+      )
+      return { message: RESET_DONE }
+    })
+  }
+
+  return { requestPasswordReset, confirmPasswordReset }
+}
+
+export const { requestPasswordReset, confirmPasswordReset } = createStaffPasswordReset()
 
 /** Thông tin liên hệ cửa hàng cho trang "Quên mật khẩu" (không cần đăng nhập) */
 export async function getSupportContact() {

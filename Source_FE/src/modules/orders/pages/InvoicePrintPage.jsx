@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, FileText, Printer } from 'lucide-react'
 import { Button, Card, EmptyState } from '@/components/ui'
@@ -9,42 +10,65 @@ import { InvoiceSheet } from '../components/InvoiceSheet'
 
 /**
  * Trang in hóa đơn — chỉ Staff, vào từ màn chi tiết đơn.
- * Mở trang là ghi một lượt in rồi hiện hộp thoại in của trình duyệt.
+ * Mở trang hoặc bấm in lại đều ghi một lượt trước khi hiện hộp thoại in.
  * Khi in chỉ có nội dung hóa đơn: sidebar, topbar và thanh nút được ẩn bằng các class `print:hidden`.
  */
 export default function InvoicePrintPage() {
   const { id } = useParams()
+  return <InvoicePrint key={id} id={id} />
+}
+
+function InvoicePrint({ id }) {
   const navigate = useNavigate()
   const { role, store } = useSession()
   const order = useOrder(id)
+  const orderReady = Boolean(order)
   const [invoice, setInvoice] = useState(null)
   const [error, setError] = useState(null)
+  const [printing, setPrinting] = useState(false)
   const isStaff = role === 'staff'
-  // StrictMode chạy hiệu ứng hai lần lúc mở trang ở chế độ dev → mỗi đơn chỉ được ghi một lượt in
-  const loggedOrder = useRef(null)
-  const openedDialog = useRef(false)
+  const initialPrintStarted = useRef(false)
+  const inFlight = useRef(false)
+  const active = useRef(false)
 
   useEffect(() => {
-    if (!id || !isStaff || loggedOrder.current === id) return
-    loggedOrder.current = id
-    logInvoicePrintApi(id)
-      .then(setInvoice)
-      .catch((err) => setError(err?.message || 'Không ghi được lượt in hóa đơn'))
-  }, [id, isStaff])
+    active.current = true
+    return () => { active.current = false }
+  }, [])
+
+  const requestPrint = useCallback(async () => {
+    if (!id || !isStaff || !orderReady || inFlight.current) return
+    inFlight.current = true
+    setPrinting(true)
+    setError(null)
+    try {
+      const printedInvoice = await logInvoicePrintApi(id)
+      if (!active.current) return
+      // Lần đầu phải render nội dung hóa đơn trước khi trình duyệt tạo bản in.
+      flushSync(() => setInvoice(printedInvoice))
+      await document.fonts?.ready
+      if (active.current) window.print()
+    } catch (err) {
+      if (active.current) setError(err?.message || 'Không ghi được lượt in hóa đơn')
+    } finally {
+      inFlight.current = false
+      if (active.current) setPrinting(false)
+    }
+  }, [id, isStaff, orderReady])
 
   useEffect(() => {
-    if (!order || !invoice || openedDialog.current) return
-    // Chờ một nhịp để bố cục và font kịp ổn định trước khi trình duyệt bắt đầu in
+    if (!id || !isStaff || !orderReady || initialPrintStarted.current) return
+    // StrictMode dọn bộ hẹn giờ đầu tiên trước khi chạy lại effect.
     const timer = setTimeout(() => {
-      openedDialog.current = true
-      window.print()
+      initialPrintStarted.current = true
+      void requestPrint()
     }, 300)
     return () => clearTimeout(timer)
-  }, [order, invoice])
+  }, [id, isStaff, orderReady, requestPrint])
 
   if (!isStaff) return <Forbidden />
 
-  if (error) {
+  if (error && !invoice) {
     return (
       <Card>
         <EmptyState
@@ -72,7 +96,7 @@ export default function InvoicePrintPage() {
   return (
     <div>
       <div className="print:hidden mb-4 flex flex-wrap items-center gap-2">
-        <Button icon={Printer} onClick={() => window.print()}>
+        <Button icon={Printer} loading={printing} onClick={requestPrint}>
           In hóa đơn
         </Button>
         <Button variant="secondary" icon={ArrowLeft} onClick={() => navigate(`/app/orders/${id}`)}>
@@ -82,6 +106,7 @@ export default function InvoicePrintPage() {
           Hóa đơn <span className="num text-ink">{invoice.code}</span> · đã in <span className="num text-ink">{invoice.printCount}</span> lần
         </p>
       </div>
+      {error && <p role="alert" className="print:hidden mb-3 text-sm text-danger">{error}</p>}
       <div className="mx-auto max-w-xl">
         <InvoiceSheet order={order} store={store} invoice={invoice} />
       </div>
