@@ -1,10 +1,16 @@
-// Tác vụ nền hằng ngày gọi dbo.sp_Job_Daily (cập nhật SP hết hàng 'out', áp giá lịch, cập nhật khuyến mãi).
+// Tác vụ nền hằng ngày gọi dbo.sp_Job_Daily (cập nhật SP hết hàng 'out', áp giá lịch, cập nhật khuyến mãi)
+// và dọn mã email đã cũ.
 import { callSp } from '../db/sp.js'
+import { knex } from '../db/knex.js'
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
 
 export async function runDailyJob() {
   await callSp('sp_Job_Daily')
+  const purged = await knex('EmailAuthCodes')
+    .where('CreatedAt', '<', knex.raw('DATEADD(DAY, -7, SYSUTCDATETIME())'))
+    .del()
+  if (purged) console.log(`[DailyJob] Đã dọn ${purged} mã email quá 7 ngày.`)
   console.log('[DailyJob] Đã chạy dbo.sp_Job_Daily thành công.')
 }
 

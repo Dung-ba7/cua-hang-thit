@@ -687,7 +687,7 @@ export default function OrderSuccess() {
 
       {!me && (
         <Notice tone="neutral" icon={User}>
-          <Link to="/dang-nhap?next=/tai-khoan" className="font-semibold text-primary hover:underline">Đăng nhập</Link> bằng số <b className="num text-ink">{fmtPhone(view.phone)}</b> để xem lại tất cả đơn hàng và lưu địa chỉ cho lần sau.
+          <Link to="/dang-nhap?next=/tai-khoan" className="font-semibold text-primary hover:underline">Đăng nhập</Link> bằng Gmail của tài khoản có số <b className="num text-ink">{fmtPhone(view.phone)}</b> để xem lại đơn hàng và lưu địa chỉ cho lần sau.
         </Notice>
       )}
 

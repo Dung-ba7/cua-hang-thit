@@ -4,10 +4,10 @@ import { Search, ShoppingBag, User, Phone, Clock3, Truck, Flame, MapPin, Package
 import Logo from '@/components/Logo'
 import ZaloButton from '@/components/ZaloButton'
 import { MaterialIcon } from '@/components/MaterialIcon'
-import { clsx } from '@/components/ui'
+import { Button, Notice, clsx } from '@/components/ui'
 import { useCart, cartCount } from '@/lib/cart'
 import { useShopCatalog } from '@/lib/catalog'
-import { useCustomer } from '@/lib/session'
+import { logout, restoreCustomer, useCustomerSession, watchCustomerSession } from '@/lib/session'
 import { moneyShort } from '@/lib/format'
 import { POLICIES } from '@/mocks/shop'
 
@@ -40,10 +40,11 @@ function SearchBox({ className }) {
 export default function ShopLayout() {
   const { store, categories } = useShopCatalog()
   const lines = useCart()
-  const me = useCustomer()
+  const { customer: me, status, error } = useCustomerSession()
   const { pathname } = useLocation()
   const count = cartCount(lines)
   const freeFromText = moneyShort(store.freeShipFrom ?? 500000)
+  useEffect(watchCustomerSession, [])
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
@@ -94,7 +95,17 @@ export default function ShopLayout() {
       </header>
 
       <main className="flex-1">
-        <Outlet />
+        {status === 'loading' ? (
+          <p role="status" className="px-4 py-10 text-center text-sm text-ink-muted">Đang kiểm tra phiên đăng nhập…</p>
+        ) : status === 'error' ? (
+          <div className="mx-auto max-w-lg space-y-3 px-4 py-10">
+            <Notice tone="danger" title="Không thể khôi phục phiên đăng nhập">{error}</Notice>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={restoreCustomer}>Thử lại</Button>
+              <Button variant="secondary" onClick={logout}>Tiếp tục chưa đăng nhập</Button>
+            </div>
+          </div>
+        ) : <Outlet />}
       </main>
 
       <footer className="mt-16 border-t border-line bg-cream">
