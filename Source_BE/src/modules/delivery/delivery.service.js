@@ -100,11 +100,25 @@ export async function listShippers() {
 }
 
 export async function assignOrders(orderCodes, shipperId, actorId) {
+  // Gán từng đơn một (mỗi SP tự có transaction riêng). Chết ngay ở đơn đầu thì mấy đơn gán xong trước đó
+  // bị giấu mất, nên gom lỗi lại báo một thể cho chủ tiệm biết đơn nào không gán được.
   const items = []
+  const failures = []
   for (const code of [...new Set(orderCodes)]) {
-    const order = await orderIdFor(code)
-    await callSp('sp_Delivery_Assign', { input: { OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ActorId: [sql.Int, actorId] } })
-    items.push(await getOrderDetailByCode(code))
+    try {
+      const order = await orderIdFor(code)
+      await callSp('sp_Delivery_Assign', { input: { OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ActorId: [sql.Int, actorId] } })
+      items.push(await getOrderDetailByCode(code))
+    } catch (err) {
+      failures.push({ code, err })
+    }
+  }
+  if (failures.length) {
+    // Chỉ 1 đơn mà fail sạch thì trả luôn lỗi gốc cho FE (còn đủ status/code).
+    if (failures.length === 1 && items.length === 0) throw failures[0].err
+    const detail = failures.map((f) => `${f.code} (${f.err.message})`).join('; ')
+    const prefix = items.length ? `Đã phân công ${items.length}/${items.length + failures.length} đơn. ` : ''
+    throw new HttpError(items.length ? 409 : 400, `${prefix}Không phân công được: ${detail}`)
   }
   return items
 }

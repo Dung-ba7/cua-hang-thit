@@ -90,17 +90,23 @@ function downscaleImage(file, maxDim = 1280, quality = 0.7) {
 export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng' }) {
   const inputRef = useRef(null)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const preview = typeof taken === 'string' && taken.startsWith('data:') ? taken : null
 
   const onPick = async (e) => {
     const file = e.target.files?.[0]
     e.target.value = '' // cho phép chọn lại cùng một file
     if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setError('File bạn chọn không phải ảnh. Vui lòng chọn ảnh (JPG, PNG…).')
+      return
+    }
+    setError('')
     setBusy(true)
     try {
       onTake?.(await downscaleImage(file))
     } catch {
-      /* bỏ qua ảnh lỗi */
+      setError('Không đọc được ảnh, vui lòng thử ảnh khác.')
     } finally {
       setBusy(false)
     }
@@ -130,6 +136,7 @@ export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng
           </>
         )}
       </button>
+      {error && <p className="text-danger text-sm mt-1">{error}</p>}
     </>
   )
 }

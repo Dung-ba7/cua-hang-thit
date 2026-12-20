@@ -24,12 +24,11 @@ export default function ShipperCodPage() {
   const hasPendingHandover = handovers.some((h) => Number(h.shipperId) === Number(me.id) && h.status === 'pending')
   const notSubmitted = cod.unsubmittedOrders.filter((o) => !pendingIds.has(o.handoverId))
   const [sheet, setSheet] = useState(false)
-  const [sel, setSel] = useState(null)
   const [created, setCreated] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const selected = sel ?? notSubmitted.map((o) => o.id)
-  const selTotal = notSubmitted.filter((o) => selected.includes(o.id)).reduce((s, o) => s + codAmount(o), 0)
+  // sp_Cod_Submit nộp hết đơn COD đang giữ chứ không nhận lẻ, nên bỏ chọn lẻ ở đây cho khớp: hiện cả list, nộp hết.
+  const submitTotal = notSubmitted.reduce((s, o) => s + codAmount(o), 0)
   const myHandovers = handovers.filter((h) => Number(h.shipperId) === Number(me.id))
   const showH = created ? handovers.find((h) => h.id === created) : null
   const loadError = ordersMeta.error || deliveryError
@@ -49,9 +48,8 @@ export default function ShipperCodPage() {
   const createHandover = async () => {
     setSubmitting(true)
     try {
-      const result = await submitCodApi(selected)
+      const result = await submitCodApi(notSubmitted.map((o) => o.id))
       setCreated(result.id)
-      setSel(null)
       toast(`Đã tạo mã bàn giao ${result.code ?? result.id}`)
     } catch (err) {
       toast(err.message, 'danger')
@@ -186,26 +184,23 @@ export default function ShipperCodPage() {
         onClose={() => setSheet(false)}
         title="Nộp COD về cửa hàng"
         footer={
-          <Button size="touch" block onClick={createHandover} disabled={!selected.length || submitting} loading={submitting}>
-            Tạo mã bàn giao · <Money value={selTotal} />
+          <Button size="touch" block onClick={createHandover} disabled={!notSubmitted.length || submitting} loading={submitting}>
+            Tạo mã bàn giao · <Money value={submitTotal} />
           </Button>
         }
       >
         <p className="text-sm text-ink-muted mb-3">Hệ thống gom toàn bộ các đơn COD đã thu chưa nộp để tạo biên bản + QR cho nhân viên cửa hàng đếm tiền và xác nhận.</p>
         <ul className="rounded-lg border border-line divide-y divide-line">
           {notSubmitted.map((o) => (
-            <li key={o.id}>
-              <label className="flex items-center gap-3 px-3 py-3 cursor-pointer">
-                <input type="checkbox" className="size-5 accent-primary" checked={selected.includes(o.id)} onChange={() => setSel(selected.includes(o.id) ? selected.filter((x) => x !== o.id) : [...selected, o.id])} />
-                <span className="num text-sm flex-1">{o.id}</span>
-                <Money value={codAmount(o)} />
-              </label>
+            <li key={o.id} className="flex items-center gap-3 px-3 py-3">
+              <span className="num text-sm flex-1">{o.id}</span>
+              <Money value={codAmount(o)} />
             </li>
           ))}
         </ul>
         <div className="flex items-center justify-between mt-3 rounded-lg bg-surface-muted p-3">
           <span className="text-sm text-ink-muted">Tổng nộp</span>
-          <Money value={selTotal} strong className="text-2xl" />
+          <Money value={submitTotal} strong className="text-2xl" />
         </div>
       </BottomSheet>
 

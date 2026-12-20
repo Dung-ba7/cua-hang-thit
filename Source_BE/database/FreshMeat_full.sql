@@ -1699,6 +1699,8 @@ BEGIN
     IF LTRIM(RTRIM(ISNULL(@ProofPhotoUrl, ''))) = '' THROW 51414, N'Cần chụp ảnh bằng chứng giao hàng.', 1;
     SELECT @due = Total - PaidAmount, @method = PaymentMethod, @code = OrderCode FROM dbo.Orders WHERE OrderId = @OrderId;
     SELECT @shipperName = FullName FROM dbo.StaffAccounts WHERE StaffId = @ShipperId;
+    -- Đơn trả trước mà chưa đủ tiền thì chưa cho đóng, kẻo giao xong vẫn còn nợ.
+    IF @method <> 'cod' AND @due > 0 THROW 51419, N'Đơn chưa thanh toán đủ — không thể hoàn tất giao.', 1;
     IF @method = 'cod' AND @due > 0
     BEGIN
         IF ISNULL(@CodMethod, '') NOT IN ('cash', 'transfer') THROW 51415, N'Chọn cách khách trả tiền: tiền mặt hoặc chuyển khoản.', 1;
