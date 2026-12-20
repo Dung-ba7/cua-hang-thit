@@ -23,7 +23,7 @@ function resetScene() {
     allOrders: [],
     handoverRow: undefined,
     handoverOrders: [],
-    handoverIdRows: [],
+    handoverList: [],
     shipperRows: [],
     notifications: [],
     statsRows: [{}],
@@ -50,8 +50,7 @@ function knexResult(ctx) {
   if (t === 'vw_ShipperCodPending') return scene.pendingCod
   if (t.startsWith('Notifications')) return scene.notifications
   if (t.startsWith('StaffAccounts')) return scene.shipperRows
-  if (t.startsWith('CodHandovers as')) return scene.handoverRow
-  if (t === 'CodHandovers') return scene.handoverIdRows
+  if (t.startsWith('CodHandovers as')) return ctx.single ? scene.handoverRow : scene.handoverList
   return undefined
 }
 
@@ -59,7 +58,7 @@ function queryBuilder(table) {
   const ctx = { table, single: false, where: undefined }
   scene.builtCtxs.push(ctx)
   const b = {}
-  for (const m of ['andWhere', 'join', 'leftJoin', 'orderBy', 'limit', 'select']) b[m] = () => b
+  for (const m of ['andWhere', 'whereIn', 'join', 'leftJoin', 'orderBy', 'limit', 'select']) b[m] = () => b
   b.where = (...a) => { ctx.where = a; return b }
   b.first = () => { ctx.single = true; return b }
   b.then = (onF, onR) => Promise.resolve(knexResult(ctx)).then(onF, onR)
@@ -289,20 +288,22 @@ test('confirmCod: gọi SP với số tiền + lý do lệch rồi trả biên b
   assert.equal(h.received, 480000)
 })
 
-test('listHandovers: shipper chỉ lọc biên bản của mình; owner lấy tất cả', async () => {
-  scene.handoverIdRows = [{ HandoverId: 1 }]
-  scene.handoverRow = { HandoverId: 1, HandoverCode: 'NC0001', ShipperId: 7, ShipperName: 'Tuấn', ExpectedAmount: 100000, ReceivedAmount: null, DiffReason: null, Status: 'pending' }
-  scene.handoverOrders = []
+test('listHandovers: gom đơn 1 lượt (không N+1), shipper chỉ lọc của mình, owner lấy tất cả', async () => {
+  const hrow = { HandoverId: 1, HandoverCode: 'NC0001', ShipperId: 7, ShipperName: 'Tuấn', ExpectedAmount: 100000, ReceivedAmount: null, DiffReason: null, Status: 'pending' }
+  scene.handoverList = [hrow]
+  scene.handoverOrders = [{ OrderCode: 'DH001', CodHandoverId: 1 }]
 
-  await service.listHandovers({ role: 'shipper', id: 7 })
-  let listCtx = scene.builtCtxs.find((c) => c.table === 'CodHandovers' && !c.single)
-  assert.deepEqual(listCtx.where, [{ ShipperId: 7 }])
+  const list = await service.listHandovers({ role: 'shipper', id: 7 })
+  assert.equal(list.length, 1)
+  assert.deepEqual(list[0].orderCodes, ['DH001'])
+  let listCtx = scene.builtCtxs.find((c) => c.table === 'CodHandovers as h' && !c.single)
+  assert.deepEqual(listCtx.where, ['h.ShipperId', 7])
 
   resetScene()
-  scene.handoverIdRows = [{ HandoverId: 1 }]
-  scene.handoverRow = { HandoverId: 1, HandoverCode: 'NC0001', ShipperId: 7, ExpectedAmount: 100000, ReceivedAmount: null, Status: 'pending' }
+  scene.handoverList = [hrow]
+  scene.handoverOrders = [{ OrderCode: 'DH001', CodHandoverId: 1 }]
   await service.listHandovers({ role: 'owner', id: 1 })
-  listCtx = scene.builtCtxs.find((c) => c.table === 'CodHandovers' && !c.single)
+  listCtx = scene.builtCtxs.find((c) => c.table === 'CodHandovers as h' && !c.single)
   assert.equal(listCtx.where, undefined)
 })
 
