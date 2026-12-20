@@ -6,7 +6,7 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --experimental-test-module-mocks",
     "dev": "node --watch-path=src src/server.js",
     "start": "node src/server.js",
     "seed:minio": "node scripts/seed-category-images.js",
