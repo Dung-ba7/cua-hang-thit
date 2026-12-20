@@ -251,12 +251,11 @@ test('setDuty: gọi SP và trả lại trạng thái onDuty', async () => {
 
 /* ===================================== NỘP & ĐỐI SOÁT COD ===================================== */
 
-test('submitCod: kiểm tra từng đơn, gọi SP gom COD, trả biên bản vừa tạo', async () => {
-  scene.orders = { DH001: { OrderId: 1, OrderCode: 'DH001' }, DH002: { OrderId: 2, OrderCode: 'DH002' } }
+test('submitCod: gọi SP gom toàn bộ COD và trả biên bản vừa tạo', async () => {
   scene.spOutput = { HandoverId: 55 }
   scene.handoverRow = { HandoverId: 55, HandoverCode: 'NC0055', ShipperId: 7, ShipperName: 'Tuấn', ExpectedAmount: 500000, ReceivedAmount: null, DiffReason: null, Status: 'pending' }
-  scene.handoverOrders = [{ OrderCode: 'DH001', Total: 250000 }, { OrderCode: 'DH002', Total: 250000 }]
-  const h = await service.submitCod(7, ['DH001', 'DH001', 'DH002'])
+  scene.handoverOrders = [{ OrderCode: 'DH001' }, { OrderCode: 'DH002' }]
+  const h = await service.submitCod(7)
   assert.equal(spCalls.filter((c) => c.name === 'sp_Cod_Submit').length, 1)
   assert.equal(h.id, 55)
   assert.equal(h.code, 'NC0055')

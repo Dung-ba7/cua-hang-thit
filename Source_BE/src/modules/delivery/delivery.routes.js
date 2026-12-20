@@ -17,5 +17,5 @@ deliveryRouter.post('/orders/:code/complete', requireRole('shipper'), validate({
 deliveryRouter.post('/orders/:code/fail', requireRole('shipper'), validate({ params: schema.orderCodeParamSchema, body: schema.failDeliverySchema }), async (req, res) => res.json(await service.failDelivery(req.valid.params.code, req.user.id, req.valid.body)))
 deliveryRouter.patch('/duty', requireRole('shipper'), validate({ body: schema.dutySchema }), async (req, res) => res.json(await service.setDuty(req.user.id, req.valid.body.onDuty)))
 deliveryRouter.get('/cod/handovers', requireRole('owner', 'shipper'), async (req, res) => res.json({ items: await service.listHandovers(req.user) }))
-deliveryRouter.post('/cod/submit', requireRole('shipper'), validate({ body: schema.submitCodSchema }), async (req, res) => res.status(201).json(await service.submitCod(req.user.id, req.valid.body.orderCodes)))
+deliveryRouter.post('/cod/submit', requireRole('shipper'), validate({ body: schema.submitCodSchema }), async (req, res) => res.status(201).json(await service.submitCod(req.user.id)))
 deliveryRouter.post('/cod/handovers/:id/confirm', requireRole('owner'), validate({ params: schema.handoverParamSchema, body: schema.confirmCodSchema }), async (req, res) => res.json(await service.confirmCod(req.valid.params.id, req.user.id, req.valid.body)))
