@@ -170,8 +170,8 @@ export async function setDuty(shipperId, onDuty) {
   return { onDuty }
 }
 
-export async function submitCod(shipperId, orderCodes) {
-  for (const code of [...new Set(orderCodes)]) await orderIdFor(code)
+export async function submitCod(shipperId) {
+  // sp_Cod_Submit tự gom toàn bộ COD đang giữ của shipper, không cần truyền danh sách đơn.
   const { output } = await callSp('sp_Cod_Submit', { input: { ShipperId: [sql.Int, shipperId] }, output: { HandoverId: sql.Int } })
   return getHandover(output.HandoverId)
 }
