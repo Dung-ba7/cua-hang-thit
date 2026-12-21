@@ -608,6 +608,7 @@ AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     DECLARE @status VARCHAR(12), @dstatus VARCHAR(12), @fulfill VARCHAR(10), @cur INT, @fails INT, @m NVARCHAR(400);
+    -- [Sửa nhanh] Cho Staff cũng được phân công: đổi <> 'owner' thành NOT IN ('owner','staff') (và sửa requireRole ở route).
     IF ISNULL(dbo.fn_ActorRole(@ActorId), '') <> 'owner' THROW 51001, N'Chỉ Chủ tiệm mới phân công shipper.', 1;
     SELECT @status = Status, @dstatus = DeliveryStatus, @fulfill = Fulfillment, @cur = ShipperId FROM dbo.Orders WHERE OrderId = @OrderId;
     IF @status IS NULL THROW 51300, N'Không tìm thấy đơn hàng.', 1;
@@ -618,9 +619,14 @@ BEGIN
         SET @m = CONCAT(N'Đơn chưa được Staff chuẩn bị xong (trạng thái "', @status, N'").');
         THROW 51401, @m, 1;
     END
+    -- [Sửa nhanh] Đổi số lần giao hụt tối đa (đang là 2): sửa số trong "@fails >= 2". Vd cho 3 lần thì đổi thành >= 3.
     SELECT @fails = COUNT(*) FROM dbo.DeliveryAttempts WHERE OrderId = @OrderId AND Result = 'failed';
     IF @fails >= 2 THROW 51403, N'Đơn đã giao thất bại 2 lần — liên hệ khách để hủy hoặc chuyển nhận tại cửa hàng.', 1;
     IF ISNULL(dbo.fn_ActorRole(@ShipperId), '') <> 'shipper' THROW 51404, N'Người được chọn không phải shipper đang làm việc.', 1;
+    -- Shipper phải đang BẬT nhận đơn. [Sửa nhanh] Bỏ ràng buộc này thì xóa cả dòng IF dưới.
+    -- [Sửa nhanh] Giới hạn mỗi shipper giao tối đa N đơn cùng lúc: thêm trước dòng này —
+    --   DECLARE @active INT; SELECT @active = COUNT(*) FROM dbo.Orders WHERE ShipperId=@ShipperId AND DeliveryStatus IN ('assigned','picked','delivering');
+    --   IF @active >= 5 THROW 51407, N'Shipper đang giao tối đa 5 đơn.', 1;
     IF NOT EXISTS (SELECT 1 FROM dbo.StaffAccounts WHERE StaffId = @ShipperId AND IsOnDuty = 1) THROW 51405, N'Shipper đang tắt nhận đơn.', 1;
     IF @dstatus = 'assigned' AND @cur = @ShipperId THROW 51406, N'Đơn đã được phân công cho shipper này.', 1;
 
@@ -709,6 +715,7 @@ BEGIN
             @code VARCHAR(20), @shipperName NVARCHAR(100), @m NVARCHAR(400);
     IF @a IS NULL THROW 51410, N'Đơn này không được phân công cho bạn.', 1;
     IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND StartedAt IS NULL) THROW 51413, N'Chưa bắt đầu giao đơn này.', 1;
+    -- Ảnh bằng chứng BẮT BUỘC (chốt thật ở DB). [Sửa nhanh] Bỏ bắt buộc ảnh thì xóa dòng IF 51414 dưới.
     IF LTRIM(RTRIM(ISNULL(@ProofPhotoUrl, ''))) = '' THROW 51414, N'Cần chụp ảnh bằng chứng giao hàng.', 1;
     SELECT @due = Total - PaidAmount, @method = PaymentMethod, @code = OrderCode FROM dbo.Orders WHERE OrderId = @OrderId;
     SELECT @shipperName = FullName FROM dbo.StaffAccounts WHERE StaffId = @ShipperId;
@@ -717,6 +724,7 @@ BEGIN
     IF @method <> 'cod' AND @due > 0 THROW 51419, N'Đơn chưa thanh toán đủ — không thể hoàn tất giao.', 1;
     IF @method = 'cod' AND @due > 0
     BEGIN
+        -- [Sửa nhanh] Thêm cách trả COD mới: thêm vào danh sách IN ('cash','transfer','ewallet') — và sửa cả enum codMethod bên Zod (delivery.schema.js).
         IF ISNULL(@CodMethod, '') NOT IN ('cash', 'transfer') THROW 51415, N'Chọn cách khách trả tiền: tiền mặt hoặc chuyển khoản.', 1;
         IF @CodConfirmed = 0
         BEGIN
@@ -771,6 +779,7 @@ BEGIN
     DECLARE @a INT = dbo.fn_OpenAttempt(@OrderId, @ShipperId), @paid DECIMAL(12,0);
     IF @a IS NULL THROW 51410, N'Đơn này không được phân công cho bạn.', 1;
     IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND PickedAt IS NULL) THROW 51412, N'Chưa nhận hàng tại cửa hàng.', 1;
+    -- 'failed' = giao hụt, đơn chờ giao lại · 'refused' = khách từ chối, đơn hoàn về (+ tự hoàn tiền nếu đã trả trước, xem dưới).
     IF ISNULL(@Result, '') NOT IN ('failed', 'refused') THROW 51417, N'Kết quả phải là "giao thất bại" hoặc "khách từ chối nhận".', 1;
     IF LTRIM(RTRIM(ISNULL(@Reason, ''))) = '' THROW 51418, N'Vui lòng chọn lý do giao không thành công.', 1;
     SELECT @paid = PaidAmount - RefundedAmount FROM dbo.Orders WHERE OrderId = @OrderId;

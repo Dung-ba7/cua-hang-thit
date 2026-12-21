@@ -63,6 +63,9 @@ export function StickyCta({ children, className }) {
 }
 
 // Đọc nguyên file ảnh thành data URL — giữ đúng chất lượng và định dạng gốc để gửi lên server.
+// [Sửa nhanh] Muốn NÉN ảnh cho nhẹ trước khi gửi: thay hàm này bằng cách vẽ qua <canvas> rồi
+//            canvas.toDataURL('image/jpeg', 0.7) với cạnh dài tối đa (vd 1280). Nén thì file nhỏ hẳn,
+//            nhưng mất chất lượng gốc và check cỡ ở server sẽ thấy ảnh đã nén chứ không phải ảnh gốc.
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -87,6 +90,9 @@ export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng
       setError('File bạn chọn không phải ảnh. Vui lòng chọn ảnh (JPG, PNG…).')
       return
     }
+    // [Sửa nhanh] Đổi giới hạn cỡ ảnh phía người dùng: sửa số 20_000_000 (byte) và câu thông báo.
+    //            Đây CHỈ là lớp UX, báo sớm cho người dùng; chốt thật nằm ở server (delivery.service.js).
+    //            Muốn khớp thì sửa cả 2 chỗ; để lệch thì giới hạn thật là số bên server.
     if (file.size > 20_000_000) {
       setError('Ảnh quá lớn, tối đa 20MB')
       return
@@ -104,6 +110,8 @@ export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng
 
   return (
     <>
+      {/* [Sửa nhanh] capture="environment" = ép mở camera sau trên điện thoại. Bỏ capture để cho chọn từ thư viện.
+          accept="image/*" = chỉ nhận ảnh; đổi thành vd "image/png,image/jpeg" để giới hạn định dạng. */}
       <input ref={inputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPick} />
       <button
         type="button"

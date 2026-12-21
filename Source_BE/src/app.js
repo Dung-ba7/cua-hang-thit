@@ -12,6 +12,8 @@ export function createApp() {
 
   app.use(cors({ origin: config.corsOrigins }))
   // Nới giới hạn để nhận ảnh bằng chứng giao hàng gửi kèm dưới dạng base64 (ảnh nguyên gốc, tối đa ~20MB).
+  // [Sửa nhanh] Đây là TRẦN CỨNG cho mọi body JSON. Body quá cỡ bị chặn 413 ở đây (xem error.js 'entity.too.large').
+  //            Đổi cỡ ảnh cho phép thì nhớ chỉnh đồng bộ 3 chỗ: limit này + check buffer.length ở delivery.service + file.size ở FE.
   app.use(express.json({ limit: '30mb' }))
 
   // Kiểm tra API và kết nối database: GET /api/health
