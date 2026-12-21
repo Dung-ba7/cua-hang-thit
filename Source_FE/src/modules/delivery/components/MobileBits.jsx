@@ -137,6 +137,8 @@ export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng
           </>
         )}
       </button>
+      {/* [Sửa nhanh] Thêm nút xóa ảnh đã chọn — THÊM ngay trên dòng {error && ...} (gọi onTake(null) để bỏ ảnh, chọn lại):
+          {taken && <button type="button" onClick={() => onTake?.(null)} className="text-danger text-xs mt-1">Xóa ảnh, chụp lại</button>} */}
       {error && <p className="text-danger text-sm mt-1">{error}</p>}
     </>
   )

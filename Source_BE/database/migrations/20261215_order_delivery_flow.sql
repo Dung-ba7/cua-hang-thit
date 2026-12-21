@@ -616,6 +616,9 @@ BEGIN
     IF @status IS NULL THROW 51300, N'Không tìm thấy đơn hàng.', 1;
     IF @fulfill = 'pickup' THROW 51400, N'Đơn nhận tại cửa hàng, không cần giao.', 1;
     IF @dstatus IN ('picked', 'delivering') THROW 51402, N'Shipper đã nhận hàng đi giao, không thể đổi người giao.', 1;
+    -- [Sửa nhanh] Chỉ cho phân công đơn đã soạn xong, KHÔNG cho đơn 'failed' giao lại.
+    --   Trước: IF NOT (@status = 'ready' OR @status = 'failed')
+    --   Sau:   IF @status <> 'ready'
     IF NOT (@status = 'ready' OR @status = 'failed')
     BEGIN
         SET @m = CONCAT(N'Đơn chưa được Staff chuẩn bị xong (trạng thái "', @status, N'").');
@@ -686,6 +689,8 @@ BEGIN
     IF @a IS NULL THROW 51410, N'Đơn này không được phân công cho bạn.', 1;
     IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND StartedAt IS NOT NULL)
         THROW 51411, N'Đơn đang được giao rồi.', 1;
+    -- [Sửa nhanh] Bắt shipper phải đang BẬT nhận đơn mới được bắt đầu giao — THÊM dòng:
+    --   IF NOT EXISTS (SELECT 1 FROM dbo.StaffAccounts WHERE StaffId = @ShipperId AND IsOnDuty = 1) THROW 51405, N'Bạn đang tắt nhận đơn.', 1;
     SELECT @assignedAt = AssignedAt FROM dbo.DeliveryAttempts WHERE AttemptId = @a;
     IF @now < @assignedAt SET @now = @assignedAt;
 
@@ -720,6 +725,8 @@ BEGIN
     IF @a IS NULL THROW 51410, N'Đơn này không được phân công cho bạn.', 1;
     IF EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE AttemptId = @a AND StartedAt IS NULL) THROW 51413, N'Chưa bắt đầu giao đơn này.', 1;
     -- Ảnh bằng chứng BẮT BUỘC (chốt thật ở DB). [Sửa nhanh] Bỏ bắt buộc ảnh thì xóa dòng IF 51414 dưới.
+    -- [Sửa nhanh] Bắt buộc ghi chú khi hoàn tất (2 bước): (1) ALTER TABLE dbo.DeliveryAttempts ADD CompleteNote NVARCHAR(200) NULL;
+    --   (2) thêm tham số @Note NVARCHAR(200)=NULL, rồi: IF LTRIM(RTRIM(ISNULL(@Note,'')))='' THROW 51427, N'Vui lòng ghi chú khi hoàn tất.', 1;
     IF LTRIM(RTRIM(ISNULL(@ProofPhotoUrl, ''))) = '' THROW 51414, N'Cần chụp ảnh bằng chứng giao hàng.', 1;
     SELECT @due = Total - PaidAmount, @method = PaymentMethod, @code = OrderCode FROM dbo.Orders WHERE OrderId = @OrderId;
     SELECT @shipperName = FullName FROM dbo.StaffAccounts WHERE StaffId = @ShipperId;
@@ -732,6 +739,8 @@ BEGIN
         --   Trước: IF ISNULL(@CodMethod, '') NOT IN ('cash', 'transfer') THROW 51415, ...
         --   Sau:   IF ISNULL(@CodMethod, '') NOT IN ('cash', 'transfer', 'ewallet') THROW 51415, ...
         IF ISNULL(@CodMethod, '') NOT IN ('cash', 'transfer') THROW 51415, N'Chọn cách khách trả tiền: tiền mặt hoặc chuyển khoản.', 1;
+        -- Bắt buộc shipper tick xác nhận đã thu đủ COD (chốt thật ở DB; Zod codConfirmed chỉ là lớp ngoài).
+        -- [Sửa nhanh] Bỏ bắt buộc tick xác nhận thì xóa cả khối IF @CodConfirmed = 0 ... END dưới.
         IF @CodConfirmed = 0
         BEGIN
             SET @m = CONCAT(N'Xác nhận đã thu đủ ', FORMAT(@due, 'N0', 'vi-VN'), N' đ trước khi hoàn tất.');
