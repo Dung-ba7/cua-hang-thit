@@ -99,7 +99,8 @@ export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng
     setBusy(true)
     try {
       onTake?.(await downscaleImage(file))
-    } catch {
+    } catch (error) {
+      
       /* bỏ qua ảnh lỗi */
     } finally {
       setBusy(false)
