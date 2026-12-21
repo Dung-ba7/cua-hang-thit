@@ -41,6 +41,8 @@ import {
 } from "../components/MobileBits";
 
 const STEP = { assigned: 0, picked: 1, delivering: 1, delivered: 3, failed: 2 };
+// [Sửa nhanh] Thêm/bớt lý do cho shipper chọn khi báo không giao được: chỉ cần thêm/xóa 1 dòng chuỗi ở 2 mảng dưới.
+//            FAIL = giao hụt (còn giao lại); REFUSE = khách từ chối (đơn hoàn về). Không cần đụng backend.
 const FAIL_REASONS = [
   "Khách vắng nhà, không nghe máy",
   "Sai địa chỉ / không tìm thấy",

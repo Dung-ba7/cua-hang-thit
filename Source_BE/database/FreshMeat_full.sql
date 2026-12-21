@@ -962,6 +962,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     IF ISNULL(dbo.fn_ActorRole(@ShipperId), '') <> 'shipper' THROW 51112, N'Chỉ shipper đang làm việc mới bật / tắt nhận đơn.', 1;
+    -- Không cho TẮT nhận đơn khi còn đơn đang giao dở. [Sửa nhanh] Bỏ ràng buộc này thì xóa 2 dòng IF 51113 dưới.
     IF @OnDuty = 0 AND EXISTS (SELECT 1 FROM dbo.DeliveryAttempts WHERE ShipperId = @ShipperId AND Result = 'in_progress')
         THROW 51113, N'Còn đơn đang giao — hoàn tất hoặc báo thất bại trước khi tắt nhận đơn.', 1;
     UPDATE dbo.StaffAccounts SET IsOnDuty = @OnDuty WHERE StaffId = @ShipperId;
@@ -1787,6 +1788,7 @@ BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
     DECLARE @sum DECIMAL(12,0);
     IF ISNULL(dbo.fn_ActorRole(@ShipperId), '') <> 'shipper' THROW 51420, N'Chỉ shipper mới nộp tiền COD.', 1;
+    -- Mỗi shipper một lúc chỉ có MỘT biên bản chờ xác nhận — chưa nộp xong cái cũ thì không tạo cái mới.
     IF EXISTS (SELECT 1 FROM dbo.CodHandovers WHERE ShipperId = @ShipperId AND Status = 'pending')
         THROW 51421, N'Bạn đang có biên bản nộp COD chờ cửa hàng xác nhận.', 1;
     BEGIN TRY
@@ -1797,8 +1799,10 @@ BEGIN
         FROM dbo.Orders o WITH (UPDLOCK, HOLDLOCK)
         JOIN dbo.DeliveryAttempts a ON a.OrderId = o.OrderId AND a.Result = 'delivered'
         WHERE a.ShipperId = @ShipperId AND a.CodAmount > 0 AND o.CodHandoverId IS NULL;
+        -- Gom MỌI đơn đã giao, còn tiền mặt (CodAmount>0), chưa nộp của shipper này (giống đúng điều kiện view vw_ShipperCodPending).
         SELECT @sum = SUM(Amount) FROM @o;
         IF @sum IS NULL THROW 51422, N'Không có tiền COD nào cần nộp.', 1;
+        -- [Sửa nhanh] Bắt buộc tổng COD đạt ngưỡng mới cho nộp: thêm — IF @sum < 50000 THROW 51426, N'Tổng COD phải từ 50.000đ.', 1;
         INSERT dbo.CodHandovers (ShipperId, ExpectedAmount) VALUES (@ShipperId, @sum);
         SET @HandoverId = SCOPE_IDENTITY();
         UPDATE o SET CodHandoverId = @HandoverId FROM dbo.Orders o JOIN @o x ON x.OrderId = o.OrderId;
@@ -1821,6 +1825,7 @@ BEGIN
     SELECT @expected = ExpectedAmount FROM dbo.CodHandovers WHERE HandoverId = @HandoverId AND Status = 'pending';
     IF @expected IS NULL THROW 51423, N'Biên bản không tồn tại hoặc đã được xác nhận.', 1;
     IF @ReceivedAmount IS NULL OR @ReceivedAmount < 0 THROW 51424, N'Số tiền nhận không hợp lệ.', 1;
+    -- Số nhận LỆCH số phải nộp mà không ghi lý do → chặn (BR-85). [Sửa nhanh] Bỏ bắt buộc lý do thì xóa khối IF 51425 dưới.
     IF @ReceivedAmount <> @expected AND LTRIM(RTRIM(ISNULL(@DiffReason, ''))) = ''
     BEGIN
         SET @m = CONCAT(N'Số tiền nhận lệch ', FORMAT(@ReceivedAmount - @expected, 'N0', 'vi-VN'), N' đ so với phải nộp — bắt buộc ghi lý do.');

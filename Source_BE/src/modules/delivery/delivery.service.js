@@ -12,7 +12,10 @@ async function orderIdFor(code) {
 }
 
 export async function listDeliveryOrders(user) {
-  // Staff không được thấy thông tin giao của shipper — chỉ Chủ tiệm và Shipper nhận đủ
+  // Lọc theo vai: shipper chỉ thấy ĐƠN CỦA MÌNH (truyền shipperId); staff không được kèm thông tin shipper; chủ tiệm thấy đủ.
+  // [Sửa nhanh] Cho staff xem luôn thông tin shipper.
+  //   Trước: return listAllOrders({ includeShipper: user.role !== 'staff', fulfillment: 'delivery' })
+  //   Sau:   return listAllOrders({ includeShipper: true, fulfillment: 'delivery' })
   if (user.role === 'shipper') {
     return listAllOrders({ includeShipper: true, shipperId: user.id, fulfillment: 'delivery' })
   }
@@ -20,7 +23,14 @@ export async function listDeliveryOrders(user) {
 }
 
 export async function getDeliveryOrderDetail(code, user) {
+  // [Sửa nhanh] Cho staff thấy thông tin shipper.
+  //   Trước: getOrderDetailByCode(code, { includeShipper: user.role !== 'staff' })
+  //   Sau:   getOrderDetailByCode(code, { includeShipper: true })
   const order = await getOrderDetailByCode(code, { includeShipper: user.role !== 'staff' })
+  // Chốt bảo mật: shipper chỉ được mở đơn phân công cho chính mình, đơn người khác là chặn 403.
+  // [Sửa nhanh] Đổi lời báo lỗi 403.
+  //   Trước: throw new HttpError(403, 'Đơn hàng này không được phân công cho bạn')
+  //   Sau:   throw new HttpError(403, 'Bạn chỉ được xem đơn của mình')
   if (user.role === 'shipper' && order.shipperId !== user.id) {
     throw new HttpError(403, 'Đơn hàng này không được phân công cho bạn')
   }
@@ -143,25 +153,38 @@ export async function completeDelivery(code, shipperId, body) {
   if (body.proofPhoto) {
     const decoded = decodeDataUrl(body.proofPhoto)
     if (!decoded) throw new HttpError(400, 'Ảnh bằng chứng không hợp lệ')
+    // [Sửa nhanh] Đổi cỡ ảnh tối đa (CHỐT THẬT ở server; nhớ chỉnh khớp file.size ở FE + body limit ở app.js).
+    //   Trước: if (decoded.buffer.length > 20_000_000) throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 20MB)')
+    //   Sau:   if (decoded.buffer.length > 5_000_000)  throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 5MB)')
     if (decoded.buffer.length > 20_000_000) throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 20MB)')
+    // [Sửa nhanh] Chỉ nhận JPEG/PNG: thêm dòng
+    //   if (!['image/jpeg','image/png'].includes(decoded.contentType)) throw new HttpError(400, 'Chỉ nhận ảnh JPEG/PNG')
     const objectName = `proof/${order.OrderCode.toLowerCase()}-${Date.now()}`
     proof = await putImage(objectName, decoded.buffer, decoded.contentType)
   } else if (body.proofPhotoUrl) {
+    // [Sửa nhanh] Bắt buộc ảnh VỪA CHỤP (không nhận URL cũ): xóa nguyên nhánh else if này đi.
     proof = body.proofPhotoUrl
   }
+  // [Sửa nhanh] Ảnh bằng chứng đang BẮT BUỘC. Muốn cho hoàn tất không cần ảnh thì bỏ dòng throw dưới (không khuyến khích).
   if (!proof) throw new HttpError(400, 'Cần chụp ảnh bằng chứng giao hàng')
-  await callSp('sp_Delivery_Complete', { input: {
-    OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ProofPhotoUrl: [sql.VarChar(300), proof],
-    CodMethod: [sql.VarChar(10), body.codMethod ?? null], CodConfirmed: [sql.Bit, body.codConfirmed ?? false],
-  } })
+  await callSp('sp_Delivery_Complete', {
+    input: {
+      OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ProofPhotoUrl: [sql.VarChar(300), proof],
+      CodMethod: [sql.VarChar(10), body.codMethod ?? null], CodConfirmed: [sql.Bit, body.codConfirmed ?? false],
+    }
+  })
   return getOrderDetailByCode(code)
 }
 
 export async function failDelivery(code, shipperId, body) {
   const order = await orderIdFor(code)
-  await callSp('sp_Delivery_Fail', { input: {
-    OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], Result: [sql.VarChar(12), body.retryable ? 'failed' : 'refused'], Reason: [sql.NVarChar(200), body.reason],
-  } })
+  // retryable=true → 'failed' (đơn chờ giao lại); false → 'refused' (khách từ chối, đơn hoàn về + tự hoàn tiền trong SP).
+  // Luật "giao hụt tối đa 2 lần" nằm ở sp_Delivery_Assign, không phải ở đây.
+  await callSp('sp_Delivery_Fail', {
+    input: {
+      OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], Result: [sql.VarChar(12), body.retryable ? 'failed' : 'refused'], Reason: [sql.NVarChar(200), body.reason],
+    }
+  })
   return getOrderDetailByCode(code)
 }
 

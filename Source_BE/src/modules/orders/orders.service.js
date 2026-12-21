@@ -55,6 +55,7 @@ function toTimeHHMM(t) {
 }
 
 export function mapOrderDeliveryFields(order, latestAttempt) {
+  // [Sửa nhanh] Thêm field giao hàng trả về cho FE: thêm 1 dòng vào object dưới, vd distanceKm: order.DistanceKm ?? null,
   return {
     shipperId: order.ShipperId ?? null,
     shipperName: order.ShipperName ?? null,
