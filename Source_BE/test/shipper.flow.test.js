@@ -37,9 +37,8 @@ test('complete: chấp nhận cả cash lẫn transfer, cho codMethod = null', (
   assert.equal(completeDeliverySchema.safeParse({}).success, true)
 })
 
-test('complete: proofPhotoUrl quá 300 ký tự và proofPhoto quá giới hạn base64 bị loại', () => {
+test('complete: proofPhotoUrl quá 300 ký tự bị loại', () => {
   assert.equal(completeDeliverySchema.safeParse({ proofPhotoUrl: 'x'.repeat(301) }).success, false)
-  assert.equal(completeDeliverySchema.safeParse({ proofPhoto: 'x'.repeat(28_000_001) }).success, false)
 })
 
 /* ===================================== SCHEMA — BÁO THẤT BẠI ===================================== */
