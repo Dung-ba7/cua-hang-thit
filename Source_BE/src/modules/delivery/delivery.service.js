@@ -143,7 +143,7 @@ export async function completeDelivery(code, shipperId, body) {
   if (body.proofPhoto) {
     const decoded = decodeDataUrl(body.proofPhoto)
     if (!decoded) throw new HttpError(400, 'Ảnh bằng chứng không hợp lệ')
-    if (decoded.buffer.length > 8_000_000) throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 8MB)')
+    if (decoded.buffer.length > 20_000_000) throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 20MB)')
     const objectName = `proof/${order.OrderCode.toLowerCase()}-${Date.now()}`
     proof = await putImage(objectName, decoded.buffer, decoded.contentType)
   } else if (body.proofPhotoUrl) {

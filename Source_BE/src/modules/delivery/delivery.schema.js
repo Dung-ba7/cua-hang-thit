@@ -8,7 +8,7 @@ export const assignOrdersSchema = z.object({
 })
 export const completeDeliverySchema = z.object({
   // Ảnh bằng chứng giao hàng: FE gửi data URL base64 (ảnh vừa chụp) để BE upload lên MinIO.
-  proofPhoto: z.string().trim().max(10_000_000).optional(),
+  proofPhoto: z.string().trim().max(28_000_000).optional(),
   // Giữ lại để tương thích: cho phép truyền sẵn URL ảnh đã có.
   proofPhotoUrl: z.string().trim().max(300).optional(),
   codMethod: z.enum(['cash', 'transfer']).nullable().optional(),

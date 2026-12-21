@@ -188,8 +188,8 @@ test('complete: ảnh base64 hỏng → 400, không gọi SP', async () => {
   assert.equal(spCalls.some((c) => c.name === 'sp_Delivery_Complete'), false)
 })
 
-test('complete: ảnh quá 8MB → 400', async () => {
-  scene.decodeSize = 8_000_001
+test('complete: ảnh quá 20MB → 400', async () => {
+  scene.decodeSize = 20_000_001
   await assert.rejects(
     () => service.completeDelivery('DH010', 7, { proofPhoto: 'data:image/jpeg;base64,Rk0=' }),
     (err) => err.status === 400 && /quá lớn/.test(err.message),
