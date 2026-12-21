@@ -100,11 +100,25 @@ export async function listShippers() {
 }
 
 export async function assignOrders(orderCodes, shipperId, actorId) {
+  // Gán từng đơn một (mỗi SP tự có transaction riêng). Chết ngay ở đơn đầu thì mấy đơn gán xong trước đó
+  // bị giấu mất, nên gom lỗi lại báo một thể cho chủ tiệm biết đơn nào không gán được.
   const items = []
+  const failures = []
   for (const code of [...new Set(orderCodes)]) {
-    const order = await orderIdFor(code)
-    await callSp('sp_Delivery_Assign', { input: { OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ActorId: [sql.Int, actorId] } })
-    items.push(await getOrderDetailByCode(code))
+    try {
+      const order = await orderIdFor(code)
+      await callSp('sp_Delivery_Assign', { input: { OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ActorId: [sql.Int, actorId] } })
+      items.push(await getOrderDetailByCode(code))
+    } catch (err) {
+      failures.push({ code, err })
+    }
+  }
+  if (failures.length) {
+    // Chỉ 1 đơn mà fail sạch thì trả luôn lỗi gốc cho FE (còn đủ status/code).
+    if (failures.length === 1 && items.length === 0) throw failures[0].err
+    const detail = failures.map((f) => `${f.code} (${f.err.message})`).join('; ')
+    const prefix = items.length ? `Đã phân công ${items.length}/${items.length + failures.length} đơn. ` : ''
+    throw new HttpError(items.length ? 409 : 400, `${prefix}Không phân công được: ${detail}`)
   }
   return items
 }
@@ -160,26 +174,60 @@ export async function setDuty(shipperId, onDuty) {
   return { onDuty }
 }
 
-export async function submitCod(shipperId, orderCodes) {
-  for (const code of [...new Set(orderCodes)]) await orderIdFor(code)
+export async function submitCod(shipperId) {
+  // sp_Cod_Submit tự gom toàn bộ COD đang giữ của shipper, không cần truyền danh sách đơn.
   const { output } = await callSp('sp_Cod_Submit', { input: { ShipperId: [sql.Int, shipperId] }, output: { HandoverId: sql.Int } })
   return getHandover(output.HandoverId)
 }
 
+// Query gốc cho biên bản COD, kèm tên shipper và tên người nhận.
+const handoverQuery = () =>
+  knex('CodHandovers as h')
+    .join('StaffAccounts as s', 's.StaffId', 'h.ShipperId')
+    .leftJoin('StaffAccounts as r', 'r.StaffId', 'h.ReceivedBy')
+    .select('h.*', 's.FullName as ShipperName', 'r.FullName as ReceiverName')
+
+// Một dòng biên bản + danh sách mã đơn → DTO trả cho FE.
+function mapHandover(row, orderCodes) {
+  return {
+    id: row.HandoverId,
+    code: row.HandoverCode ?? `BG-${String(row.HandoverId).padStart(4, '0')}`,
+    shipperId: row.ShipperId,
+    shipperName: row.ShipperName,
+    expected: Number(row.ExpectedAmount),
+    received: row.ReceivedAmount == null ? null : Number(row.ReceivedAmount),
+    diffReason: row.DiffReason,
+    status: row.Status,
+    receiverName: row.ReceiverName,
+    receivedBy: row.ReceiverName,
+    createdAt: row.CreatedAt,
+    confirmedAt: row.ConfirmedAt,
+    orderCodes,
+    orderIds: orderCodes,
+  }
+}
+
 export async function getHandover(id) {
-  const row = await knex('CodHandovers as h').join('StaffAccounts as s', 's.StaffId', 'h.ShipperId').leftJoin('StaffAccounts as r', 'r.StaffId', 'h.ReceivedBy')
-    .where('h.HandoverId', id).first('h.*', 's.FullName as ShipperName', 'r.FullName as ReceiverName')
+  const row = await handoverQuery().where('h.HandoverId', id).first()
   if (!row) throw new HttpError(404, 'Không tìm thấy biên bản COD')
-  const orders = await knex('Orders').where({ CodHandoverId: id }).select('OrderCode', 'Total')
-  const orderCodes = orders.map((o) => o.OrderCode)
-  return { id: row.HandoverId, code: row.HandoverCode ?? `BG-${String(row.HandoverId).padStart(4, '0')}`, shipperId: row.ShipperId, shipperName: row.ShipperName, expected: Number(row.ExpectedAmount), received: row.ReceivedAmount == null ? null : Number(row.ReceivedAmount), diffReason: row.DiffReason, status: row.Status, receiverName: row.ReceiverName, receivedBy: row.ReceiverName, createdAt: row.CreatedAt, confirmedAt: row.ConfirmedAt, orderCodes, orderIds: orderCodes }
+  const orders = await knex('Orders').where({ CodHandoverId: id }).select('OrderCode')
+  return mapHandover(row, orders.map((o) => o.OrderCode))
 }
 
 export async function listHandovers(user) {
-  const q = knex('CodHandovers').orderBy('CreatedAt', 'desc').select('HandoverId')
-  if (user.role === 'shipper') q.where({ ShipperId: user.id })
+  const q = handoverQuery().orderBy('h.CreatedAt', 'desc')
+  if (user.role === 'shipper') q.where('h.ShipperId', user.id)
   const rows = await q
-  return Promise.all(rows.map((r) => getHandover(r.HandoverId)))
+  if (!rows.length) return []
+  // Lấy mã đơn của mọi biên bản trong 1 query rồi gom theo HandoverId — tránh N+1 (trước mỗi biên bản 2 query).
+  const orders = await knex('Orders').whereIn('CodHandoverId', rows.map((r) => r.HandoverId)).select('OrderCode', 'CodHandoverId')
+  const codesByHandover = new Map()
+  for (const o of orders) {
+    const list = codesByHandover.get(o.CodHandoverId)
+    if (list) list.push(o.OrderCode)
+    else codesByHandover.set(o.CodHandoverId, [o.OrderCode])
+  }
+  return rows.map((r) => mapHandover(r, codesByHandover.get(r.HandoverId) ?? []))
 }
 
 export async function confirmCod(id, actorId, body) {

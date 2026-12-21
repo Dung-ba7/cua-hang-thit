@@ -23,10 +23,10 @@ import { Badge, Button, Card, EmptyState, Notice, useToast } from '@/components/
 import { MaterialIcon } from '@/components/MaterialIcon'
 import { PaymentBadge, StatusBadge } from '@/components/shop'
 import { api } from '@/lib/api'
-import { useOrders, orderTotal, orderSubtotal, markPaid, upsertServerOrder, cancelOrder } from '@/lib/orders'
+import { useOrders, orderLineAmount, orderLineLabel, orderTotal, orderSubtotal, markPaid, upsertServerOrder, cancelOrder } from '@/lib/orders'
 import { useCustomer } from '@/lib/session'
 import { money, dayMonth, normalizePhone } from '@/lib/format'
-import { lineLabel, lineAmount, productOf } from '@/lib/catalog'
+import { productOf } from '@/lib/catalog'
 import { products, store as fallbackStore } from '@/mocks/catalog'
 import { BANK, PAY_METHODS } from '@/mocks/shop'
 
@@ -332,10 +332,10 @@ export default function OrderSuccess() {
         lines: legacyOrder.lines.map((l, i) => ({
           key: i,
           image: productOf(l.productId)?.image,
-          label: lineLabel(l),
+          label: orderLineLabel(l),
           qty: l.qty,
           dealPct: l.deal?.pct ?? null,
-          amount: lineAmount(l),
+          amount: orderLineAmount(l, legacyOrder.id),
         })),
       }
 
@@ -687,7 +687,7 @@ export default function OrderSuccess() {
 
       {!me && (
         <Notice tone="neutral" icon={User}>
-          <Link to="/dang-nhap?next=/tai-khoan" className="font-semibold text-primary hover:underline">Đăng nhập</Link> bằng số <b className="num text-ink">{fmtPhone(view.phone)}</b> để xem lại tất cả đơn hàng và lưu địa chỉ cho lần sau.
+          <Link to="/dang-nhap?next=/tai-khoan" className="font-semibold text-primary hover:underline">Đăng nhập</Link> bằng Gmail của tài khoản có số <b className="num text-ink">{fmtPhone(view.phone)}</b> để xem lại đơn hàng và lưu địa chỉ cho lần sau.
         </Notice>
       )}
 

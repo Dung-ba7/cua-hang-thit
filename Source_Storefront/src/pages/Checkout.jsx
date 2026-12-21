@@ -4,11 +4,11 @@ import { Link, Navigate } from 'react-router-dom'
 import { Truck, Store, MapPin, Banknote, QrCode, Flame, X, TicketPercent, Plus, ChevronRight } from 'lucide-react'
 import { Badge, Button, Card, ChoiceCard, Field, Input, Notice, Select, Textarea, clsx, useToast } from '@/components/ui'
 import { MaterialIcon } from '@/components/MaterialIcon'
-import { api } from '@/lib/api'
+import { api, customerTokenStore } from '@/lib/api'
 import { useCart, clearCart } from '@/lib/cart'
 import { useAvailability } from '@/lib/availability'
 import { upsertServerOrder } from '@/lib/orders'
-import { useCustomer, saveAddress, defaultAddress } from '@/lib/session'
+import { useCustomer, refreshCustomer, defaultAddress } from '@/lib/session'
 import { money, dayMonth, isPhone, normalizePhone } from '@/lib/format'
 import { productOf, lineLabel, lineAmount, lineBaseAmount } from '@/lib/catalog'
 import { store as fallbackStore } from '@/mocks/catalog'
@@ -278,6 +278,7 @@ export default function Checkout() {
 
   const submit = async (e) => {
     e.preventDefault()
+    if (submitting) return
     setTried(true)
     setSubmitErr('')
     const first = ['name', 'phone', 'street', 'zone', 'slot', 'consent', 'stock'].find((k) => errors[k])
@@ -288,6 +289,8 @@ export default function Checkout() {
     }
 
     const streetVal = savedAddr ? savedAddr.street : street.trim()
+    const shouldSave = Boolean(delivery && !savedAddr && saveNew)
+    const token = customerTokenStore.get()
     setSubmitting(true)
     try {
       const res = await api.post('/storefront/orders', {
@@ -302,16 +305,19 @@ export default function Checkout() {
         paymentMethod: payMethod,
         couponCode: promoCode,
         customerNote: note.trim() || null,
-        saveAddress: Boolean(me && delivery && !savedAddr && saveNew),
+        saveAddress: shouldSave,
         items: lines.map(({ key: _key, ...l }) => l),
       })
 
-      if (me && delivery && !savedAddr && saveNew && zone) {
-        saveAddress({ label: 'Khác', receiver: name.trim(), phone: normalizePhone(phone), street: streetVal, zoneId: String(zone.id) })
-      }
       upsertServerOrder(res.order)
       setPlacedResult(res)
-      clearCart()
+      if (token === customerTokenStore.get()) {
+        clearCart()
+        // API đặt hàng đã xử lý lưu địa chỉ; chỉ tải lại sổ, không gửi thêm POST.
+        if (shouldSave) refreshCustomer().catch((e) => {
+          if (token === customerTokenStore.get()) toast({ title: 'Chưa thể tải lại sổ địa chỉ', description: e.message, tone: 'warning' })
+        })
+      }
     } catch (err2) {
       setSubmitErr(err2.message)
       toast({ title: 'Không thể đặt hàng', description: err2.message, tone: 'danger' })

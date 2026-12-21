@@ -118,6 +118,27 @@ CREATE TABLE dbo.OtpCodes (
 );
 CREATE INDEX IX_Otp_Phone ON dbo.OtpCodes(Phone, CreatedAt DESC);
 
+-- Mã xác minh email (Gmail OTP; OtpCodes theo số điện thoại không còn dùng cho đăng nhập khách):
+-- chỉ lưu mã đã băm HMAC-SHA256 có khóa, không lưu bản rõ. Giới hạn ghi tại tầng ứng dụng
+-- (5 mã/giờ theo email, 30 mã/giờ theo IP, gửi lại sau 30 giây, mã hết hạn sau 5 phút).
+CREATE TABLE dbo.EmailAuthCodes (
+    ChallengeId  CHAR(36)      NOT NULL CONSTRAINT PK_EmailAuthCodes PRIMARY KEY,
+    Purpose      VARCHAR(30)   NOT NULL,
+    Email        VARCHAR(120)  NOT NULL,
+    IpKey        CHAR(64)      NOT NULL,           -- HMAC của IP, không lưu IP bản rõ
+    CodeHash     VARBINARY(32) NOT NULL,
+    Attempts     TINYINT       NOT NULL CONSTRAINT DF_EmailAuthCodes_Attempts DEFAULT (0),
+    CreatedAt    DATETIME2(0)  NOT NULL CONSTRAINT DF_EmailAuthCodes_Created DEFAULT (SYSUTCDATETIME()),
+    ExpiresAt    DATETIME2(0)  NOT NULL,
+    ConsumedAt   DATETIME2(0)  NULL,
+    CONSTRAINT CK_EmailAuthCodes_Purpose   CHECK (Purpose IN ('customer-login', 'staff-password-reset')),
+    CONSTRAINT CK_EmailAuthCodes_Expiry    CHECK (ExpiresAt > CreatedAt),
+    CONSTRAINT CK_EmailAuthCodes_Attempts  CHECK (Attempts <= 5)
+);
+CREATE INDEX IX_EmailAuthCodes_Address ON dbo.EmailAuthCodes(Purpose, Email, CreatedAt DESC);
+CREATE INDEX IX_EmailAuthCodes_Ip ON dbo.EmailAuthCodes(IpKey, CreatedAt);
+CREATE INDEX IX_EmailAuthCodes_Expiry ON dbo.EmailAuthCodes(ExpiresAt);
+
 -- THÔNG BÁO trong ứng dụng cho tài khoản nội bộ (UC71, BR-118).
 CREATE TABLE dbo.Notifications (
     NotificationId BIGINT IDENTITY(1,1) CONSTRAINT PK_Notifications PRIMARY KEY,
@@ -178,7 +199,7 @@ CREATE TABLE dbo.Products (
     StorageTypeId  INT            NOT NULL CONSTRAINT FK_Products_Storage REFERENCES dbo.StorageTypes(StorageTypeId),
     ProductType    VARCHAR(10)    NOT NULL,
     Unit           VARCHAR(10)    NOT NULL,
-    BasePrice      DECIMAL(12,0)  NOT NULL,          -- giá bán (thịt cắt: giá tham chiếu / kg)
+    BasePrice      DECIMAL(12,0)  NOT NULL,          -- giá bán (thịt cắt: đồng / 100 g)
     CostPrice      DECIMAL(12,0)  NULL,              -- giá vốn, chỉ Chủ tiệm xem (cost.view)
     PackWeightGram INT            NULL,
     Serves         TINYINT        NULL,              -- combo: số người ăn
@@ -186,6 +207,8 @@ CREATE TABLE dbo.Products (
     Origin         NVARCHAR(120)  NULL,
     Description    NVARCHAR(500)  NULL,
     ImageUrl       VARCHAR(300)   NULL,
+    OriginVeterinaryDocumentUrl NVARCHAR(2048) NULL,
+    FoodSafetyCertificateUrl    NVARCHAR(2048) NULL,
     Status         VARCHAR(10)    NOT NULL CONSTRAINT DF_Products_Status DEFAULT ('selling'),
     ClearanceMode  VARCHAR(10)    NOT NULL CONSTRAINT DF_Products_Clr DEFAULT ('default'),
     ClrTier1Days   TINYINT        NULL,
@@ -218,7 +241,7 @@ CREATE TABLE dbo.ProductOptions (
     ProductType  AS CAST('cut' AS VARCHAR(10)) PERSISTED,
     Grams        INT            NOT NULL,
     OptionLabel  NVARCHAR(20)   NOT NULL,
-    Price        DECIMAL(12,0)  NOT NULL,          -- giá niêm yết = giá/kg × gram ÷ 1000, làm tròn nghìn (BR-48)
+    Price        DECIMAL(12,0)  NOT NULL,          -- giá tham khảo = giá / 100 g × gram ÷ 100, làm tròn đến đồng; giá bán lấy qua fn_ListPrice
     IsActive     BIT            NOT NULL CONSTRAINT DF_Options_Active DEFAULT (1),
     CONSTRAINT FK_Options_Product FOREIGN KEY (ProductId, ProductType) REFERENCES dbo.Products(ProductId, ProductType),
     CONSTRAINT UQ_Options_Grams UNIQUE (ProductId, Grams),
@@ -254,7 +277,7 @@ CREATE TABLE dbo.PriceLists (
 );
 CREATE UNIQUE INDEX UX_PriceLists_OneDefault ON dbo.PriceLists(IsDefault) WHERE IsDefault = 1;
 
--- Dòng giá: một quy cách (thịt cắt) hoặc một sản phẩm. Thay đổi giá lên lịch lưu ngay trên dòng (UC34, BR-52).
+-- Dòng giá theo sản phẩm (thịt cắt: đồng / 100 g). Thay đổi giá lên lịch lưu ngay trên dòng (UC34, BR-52).
 CREATE TABLE dbo.PriceListItems (
     PriceListItemId INT IDENTITY(1,1) CONSTRAINT PK_PriceListItems PRIMARY KEY,
     PriceListId     INT            NOT NULL CONSTRAINT FK_PLItems_List REFERENCES dbo.PriceLists(PriceListId),
@@ -300,6 +323,7 @@ CREATE TABLE dbo.Customers (
     FullName      NVARCHAR(120)  NOT NULL,
     Phone         VARCHAR(11)    NOT NULL CONSTRAINT UQ_Customers_Phone UNIQUE,
     Email         VARCHAR(120)   NULL,
+    EmailVerifiedAt DATETIME2(0)  NULL,                            -- thời điểm xác minh email bằng mã Gmail OTP
     CustomerGroup VARCHAR(10)    NOT NULL CONSTRAINT DF_Customers_Group DEFAULT ('new'),
     Note          NVARCHAR(300)  NULL,
     IsRegistered  BIT            NOT NULL CONSTRAINT DF_Customers_Reg DEFAULT (0),
@@ -308,6 +332,7 @@ CREATE TABLE dbo.Customers (
     CONSTRAINT CK_Customers_Email CHECK (Email IS NULL OR Email LIKE '_%@_%._%'),
     CONSTRAINT CK_Customers_Group CHECK (CustomerGroup IN ('new', 'regular'))
 );
+CREATE UNIQUE INDEX UX_Customers_VerifiedEmail ON dbo.Customers(Email) WHERE Email IS NOT NULL AND EmailVerifiedAt IS NOT NULL;
 
 -- ĐỊA CHỈ GIAO HÀNG (thực thể yếu của KHÁCH HÀNG). Luôn có tối đa một địa chỉ mặc định (BR-10).
 CREATE TABLE dbo.CustomerAddresses (
@@ -630,23 +655,69 @@ BEGIN
 END
 GO
 
--- Giá niêm yết theo bảng giá (BR-51): ưu tiên bảng đúng kênh → bảng mặc định → bảng khác đang áp dụng
--- → giá quy cách → giá gốc sản phẩm. @PlChannel: 'web' | 'order'.
+-- Giá tốt hàng đóng sẵn / combo làm tròn theo bội số 500đ (BR-48).
+CREATE OR ALTER FUNCTION dbo.fn_RoundPrice (@Value DECIMAL(18,2))
+RETURNS DECIMAL(12,0)
+AS
+BEGIN
+    RETURN ROUND(@Value / 500.0, 0) * 500;
+END
+GO
+
+-- Giá bán của sản phẩm (BR-51). Hàng cắt lưu một giá / 100 g (dòng giá OptionId NULL,
+-- hoặc BasePrice); giá từng quy cách = giá / 100 g × gram ÷ 100, làm tròn đến đồng.
+-- @PlChannel: 'web' | 'order'.
 CREATE OR ALTER FUNCTION dbo.fn_ListPrice (@ProductId INT, @OptionId INT, @PlChannel VARCHAR(10))
 RETURNS DECIMAL(12,0)
 AS
 BEGIN
-    DECLARE @price DECIMAL(12,0);
+    DECLARE @price DECIMAL(12,0), @grams INT;
+
+    -- Thịt cắt: làm tròn đơn giá của quy cách đến đồng.
+    IF @OptionId IS NOT NULL
+    BEGIN
+        SELECT @grams = Grams FROM dbo.ProductOptions WHERE OptionId = @OptionId AND ProductId = @ProductId;
+        IF @grams IS NOT NULL
+            RETURN ROUND(dbo.fn_ListPrice(@ProductId, NULL, @PlChannel) * @grams / 100.0, 0);
+    END
+
+    -- Giá của sản phẩm (hàng cắt: giá / 100 g): ưu tiên bảng đúng kênh → bảng mặc định → bảng khác đang áp dụng
+    -- → giá gốc sản phẩm.
     SELECT TOP (1) @price = i.Price
     FROM dbo.PriceListItems i
     JOIN dbo.PriceLists l ON l.PriceListId = i.PriceListId
     WHERE l.Status = 'active' AND l.EffectiveFrom <= CAST(SYSDATETIME() AS DATE)
-      AND i.ProductId = @ProductId
-      AND (i.OptionId = @OptionId OR (i.OptionId IS NULL AND @OptionId IS NULL))
-    ORDER BY CASE WHEN l.Channel = @PlChannel THEN 0 ELSE 1 END, l.IsDefault DESC;
-    IF @price IS NULL SELECT @price = Price FROM dbo.ProductOptions WHERE OptionId = @OptionId AND ProductId = @ProductId;
-    IF @price IS NULL SELECT @price = BasePrice FROM dbo.Products WHERE ProductId = @ProductId;
+      AND i.ProductId = @ProductId AND i.OptionId IS NULL
+    ORDER BY
+        CASE WHEN l.Channel = @PlChannel THEN 0 ELSE 1 END,
+        l.IsDefault DESC,
+        l.EffectiveFrom DESC,
+        l.PriceListId DESC;
+
+    IF @price IS NULL
+        SELECT @price = BasePrice
+        FROM dbo.Products
+        WHERE ProductId = @ProductId;
+
     RETURN @price;
+END
+GO
+
+-- Giá tốt cận hạn: thịt cắt làm tròn đến đồng sau khi nhân khối lượng và áp dụng phần trăm giảm.
+-- Hàng đóng sẵn / combo: giảm trên giá bán, làm tròn 500đ như trước.
+CREATE OR ALTER FUNCTION dbo.fn_DealPrice (@ProductId INT, @OptionId INT, @DealPct INT, @PlChannel VARCHAR(10))
+RETURNS DECIMAL(12,0)
+AS
+BEGIN
+    DECLARE @grams INT;
+    IF @OptionId IS NOT NULL
+        SELECT @grams = Grams FROM dbo.ProductOptions WHERE OptionId = @OptionId AND ProductId = @ProductId;
+
+    IF @grams IS NOT NULL
+        RETURN ROUND(dbo.fn_ListPrice(@ProductId, NULL, @PlChannel) * @grams * (100 - @DealPct) / 10000.0, 0);
+
+    -- Hàng đóng sẵn / combo: giá bán × (100 − pct)%, làm tròn 500đ
+    RETURN dbo.fn_RoundPrice(dbo.fn_ListPrice(@ProductId, @OptionId, @PlChannel) * (100 - @DealPct) / 100.0);
 END
 GO
 
@@ -1113,7 +1184,7 @@ BEGIN
     INSERT @L (LineNum, ProductId, OptionId, ProductType, CategoryId, ParentCat, Quantity, PrepNote, DealPct, UnitPrice)
     SELECT i.LineNum, i.ProductId, i.OptionId, p.ProductType, p.CategoryId, c.ParentId, i.Quantity, NULLIF(LTRIM(RTRIM(i.PrepNote)), ''), i.DealPct,
            CASE WHEN i.DealPct IS NULL THEN lp.Price
-                ELSE ROUND(lp.Price * (100 - i.DealPct) / 100.0, -3) END            -- giá tốt làm tròn nghìn
+                ELSE dbo.fn_DealPrice(i.ProductId, i.OptionId, i.DealPct, @plChannel) END            -- giá tốt: fn_DealPrice (BR-48)
     FROM @Items i
     JOIN dbo.Products p ON p.ProductId = i.ProductId
     JOIN dbo.Categories c ON c.CategoryId = p.CategoryId
@@ -1628,6 +1699,8 @@ BEGIN
     IF LTRIM(RTRIM(ISNULL(@ProofPhotoUrl, ''))) = '' THROW 51414, N'Cần chụp ảnh bằng chứng giao hàng.', 1;
     SELECT @due = Total - PaidAmount, @method = PaymentMethod, @code = OrderCode FROM dbo.Orders WHERE OrderId = @OrderId;
     SELECT @shipperName = FullName FROM dbo.StaffAccounts WHERE StaffId = @ShipperId;
+    -- Đơn trả trước mà chưa đủ tiền thì chưa cho đóng, kẻo giao xong vẫn còn nợ.
+    IF @method <> 'cod' AND @due > 0 THROW 51419, N'Đơn chưa thanh toán đủ — không thể hoàn tất giao.', 1;
     IF @method = 'cod' AND @due > 0
     BEGIN
         IF ISNULL(@CodMethod, '') NOT IN ('cash', 'transfer') THROW 51415, N'Chọn cách khách trả tiền: tiền mặt hoặc chuyển khoản.', 1;
@@ -2103,39 +2176,42 @@ INSERT dbo.Categories (ParentId, CategoryCode, CategoryName, SortOrder)
 SELECT CategoryId, 'bo-nhap', N'Bò nhập khẩu', 1 FROM dbo.Categories WHERE CategoryCode = 'bo';   -- danh mục cấp 2
 
 /* ---------- Sản phẩm (19) ---------- */
+-- Cách sơ chế của hàng cắt cố định toàn hệ thống (Nguyên tảng | Thái miếng), không nhập theo sản phẩm → không ghi PrepOptions.
 INSERT dbo.Products (Sku, ProductName, CategoryId, StorageTypeId, ProductType, Unit, BasePrice, CostPrice, PackWeightGram, Serves,
-                     PrepOptions, Origin, Status, ClearanceMode, ClrTier1Days, ClrTier1Pct, ClrTier2Days, ClrTier2Pct)
-SELECT v.Sku, v.Name, c.CategoryId, s.StorageTypeId, v.Type, v.Unit, v.Price, v.Cost, v.PackG, v.Serves, v.Prep, v.Origin, v.Status,
+                     Origin, Status, ClearanceMode, ClrTier1Days, ClrTier1Pct, ClrTier2Days, ClrTier2Pct)
+SELECT v.Sku, v.Name, c.CategoryId, s.StorageTypeId, v.Type, v.Unit,
+       CASE WHEN v.Type = 'cut' THEN v.Price / 10 ELSE v.Price END, v.Cost, v.PackG, v.Serves, v.Origin, v.Status,
        v.Clr, v.T1d, v.T1p, v.T2d, v.T2p
 FROM (VALUES
- ('HEO-BACHI',  N'Ba chỉ heo',               'heo',     'chilled', 'cut',   'kg',      165000, 118000, NULL, NULL, N'Thái lát,Thái miếng,Xay', N'Trang trại Đồng Nai',   'selling', 'default', NULL, NULL, NULL, NULL),
- ('HEO-NAC',    N'Nạc vai heo',              'heo',     'chilled', 'cut',   'kg',      145000, 102000, NULL, NULL, N'Thái lát,Xay',            N'Trang trại Đồng Nai',   'selling', 'default', NULL, NULL, NULL, NULL),
- ('HEO-SUON',   N'Sườn non heo',             'heo',     'chilled', 'cut',   'kg',      210000, 152000, NULL, NULL, N'Chặt khúc,Chặt nhỏ',      N'Trang trại Bình Dương', 'selling', 'default', NULL, NULL, NULL, NULL),
- ('HEO-XAY',    N'Thịt heo xay',             'soche',   'chilled', 'pack',  'pack',     48000,  33000,  300, NULL, NULL,                      N'Sơ chế tại cửa hàng',   'selling', 'default', NULL, NULL, NULL, NULL),
- ('BO-THAN',    N'Thăn bò Úc',               'bo-nhap', 'chilled', 'cut',   'kg',      420000, 318000, NULL, NULL, N'Thái lát,Cắt steak,Xay',  N'Nhập khẩu Úc',          'selling', 'custom',     2,   25,    0,   40),
- ('BO-BAP',     N'Bắp bò',                   'bo',      'chilled', 'cut',   'kg',      285000, 210000, NULL, NULL, N'Nguyên miếng,Thái lát',   N'Trang trại Củ Chi',     'selling', 'default', NULL, NULL, NULL, NULL),
- ('BO-GAU',     N'Gầu bò',                   'bo',      'chilled', 'cut',   'kg',      260000, 190000, NULL, NULL, N'Thái lát',                N'Trang trại Củ Chi',     'out',     'default', NULL, NULL, NULL, NULL),
- ('BO-DONG',    N'Ba chỉ bò Mỹ (đông lạnh)', 'bo-nhap', 'frozen',  'pack',  'tray',    129000,  92000,  500, NULL, NULL,                      N'Nhập khẩu Mỹ',          'selling', 'default', NULL, NULL, NULL, NULL),
- ('GA-DUI',     N'Đùi gà ta',                'ga',      'chilled', 'cut',   'kg',      135000,  96000, NULL, NULL, N'Chặt miếng,Lọc xương',    N'Trại gà Long An',       'selling', 'default', NULL, NULL, NULL, NULL),
- ('GA-UC',      N'Ức gà phi lê',             'ga',      'chilled', 'cut',   'kg',       98000,  68000, NULL, NULL, N'Thái lát,Xay',            N'Trại gà Long An',       'selling', 'default', NULL, NULL, NULL, NULL),
- ('GA-NGUYEN',  N'Gà ta nguyên con',         'ga',      'chilled', 'cut',   'kg',      155000, 112000, NULL, NULL, N'Nguyên con,Chặt miếng',   N'Trại gà Long An',       'selling', 'default', NULL, NULL, NULL, NULL),
- ('NT-GAN',     N'Gan heo',                  'noitang', 'chilled', 'cut',   'kg',       75000,  48000, NULL, NULL, N'Thái lát',                N'Trang trại Đồng Nai',   'selling', 'none',    NULL, NULL, NULL, NULL),
- ('NT-LONG',    N'Lòng non heo',             'noitang', 'chilled', 'cut',   'kg',      120000,  82000, NULL, NULL, NULL,                      N'Trang trại Đồng Nai',   'paused',  'default', NULL, NULL, NULL, NULL),
- ('SC-BOLAT',   N'Bò thái lát lẩu (khay)',   'soche',   'chilled', 'pack',  'tray',     89000,  62000,  250, NULL, NULL,                      N'Sơ chế tại cửa hàng',   'selling', 'default', NULL, NULL, NULL, NULL),
- ('SC-SUONRAM', N'Sườn ram ướp sẵn (phần)',  'soche',   'chilled', 'pack',  'portion',  65000,  41000,  350, NULL, NULL,                      N'Sơ chế tại cửa hàng',   'selling', 'default', NULL, NULL, NULL, NULL),
- ('KH-MUOI',    N'Muối tiêu chanh',          'khac',    'ambient', 'pack',  'pack',     15000,   8000, NULL, NULL, NULL,                      NULL,                     'selling', 'default', NULL, NULL, NULL, NULL),
- ('SET-LAUBO2', N'Set lẩu bò 2 người',       'combo',   'chilled', 'combo', 'set',     299000, 257000, NULL,    2, NULL,                      N'Đóng set tại cửa hàng', 'selling', 'default', NULL, NULL, NULL, NULL),
- ('SET-LAUGA3', N'Set lẩu gà lá é 3 người',  'combo',   'chilled', 'combo', 'set',     199000, 177000, NULL,    3, NULL,                      N'Đóng set tại cửa hàng', 'selling', 'default', NULL, NULL, NULL, NULL),
- ('CB-NUONG4',  N'Combo nướng BBQ 4 người',  'combo',   'chilled', 'combo', 'set',     449000, 355000, NULL,    4, NULL,                      N'Đóng set tại cửa hàng', 'selling', 'default', NULL, NULL, NULL, NULL)
-) v (Sku, Name, Cat, Storage, Type, Unit, Price, Cost, PackG, Serves, Prep, Origin, Status, Clr, T1d, T1p, T2d, T2p)
+ ('HEO-BACHI',  N'Ba chỉ heo',               'heo',     'chilled', 'cut',   'kg',      165000, 118000, NULL, NULL, N'Trang trại Đồng Nai',   'selling', 'default', NULL, NULL, NULL, NULL),
+ ('HEO-NAC',    N'Nạc vai heo',              'heo',     'chilled', 'cut',   'kg',      145000, 102000, NULL, NULL, N'Trang trại Đồng Nai',   'selling', 'default', NULL, NULL, NULL, NULL),
+ ('HEO-SUON',   N'Sườn non heo',             'heo',     'chilled', 'cut',   'kg',      210000, 152000, NULL, NULL, N'Trang trại Bình Dương', 'selling', 'default', NULL, NULL, NULL, NULL),
+ ('HEO-XAY',    N'Thịt heo xay',             'soche',   'chilled', 'pack',  'pack',     48000,  33000,  300, NULL, N'Sơ chế tại cửa hàng',   'selling', 'default', NULL, NULL, NULL, NULL),
+ ('BO-THAN',    N'Thăn bò Úc',               'bo-nhap', 'chilled', 'cut',   'kg',      420000, 318000, NULL, NULL, N'Nhập khẩu Úc',          'selling', 'custom',     2,   25,    0,   40),
+ ('BO-BAP',     N'Bắp bò',                   'bo',      'chilled', 'cut',   'kg',      285000, 210000, NULL, NULL, N'Trang trại Củ Chi',     'selling', 'default', NULL, NULL, NULL, NULL),
+ ('BO-GAU',     N'Gầu bò',                   'bo',      'chilled', 'cut',   'kg',      260000, 190000, NULL, NULL, N'Trang trại Củ Chi',     'out',     'default', NULL, NULL, NULL, NULL),
+ ('BO-DONG',    N'Ba chỉ bò Mỹ (đông lạnh)', 'bo-nhap', 'frozen',  'pack',  'tray',    129000,  92000,  500, NULL, N'Nhập khẩu Mỹ',          'selling', 'default', NULL, NULL, NULL, NULL),
+ ('GA-DUI',     N'Đùi gà ta',                'ga',      'chilled', 'cut',   'kg',      135000,  96000, NULL, NULL, N'Trại gà Long An',       'selling', 'default', NULL, NULL, NULL, NULL),
+ ('GA-UC',      N'Ức gà phi lê',             'ga',      'chilled', 'cut',   'kg',       98000,  68000, NULL, NULL, N'Trại gà Long An',       'selling', 'default', NULL, NULL, NULL, NULL),
+ ('GA-NGUYEN',  N'Gà ta nguyên con',         'ga',      'chilled', 'cut',   'kg',      155000, 112000, NULL, NULL, N'Trại gà Long An',       'selling', 'default', NULL, NULL, NULL, NULL),
+ ('NT-GAN',     N'Gan heo',                  'noitang', 'chilled', 'cut',   'kg',       75000,  48000, NULL, NULL, N'Trang trại Đồng Nai',   'selling', 'none',    NULL, NULL, NULL, NULL),
+ ('NT-LONG',    N'Lòng non heo',             'noitang', 'chilled', 'cut',   'kg',      120000,  82000, NULL, NULL, N'Trang trại Đồng Nai',   'paused',  'default', NULL, NULL, NULL, NULL),
+ ('SC-BOLAT',   N'Bò thái lát lẩu (khay)',   'soche',   'chilled', 'pack',  'tray',     89000,  62000,  250, NULL, N'Sơ chế tại cửa hàng',   'selling', 'default', NULL, NULL, NULL, NULL),
+ ('SC-SUONRAM', N'Sườn ram ướp sẵn (phần)',  'soche',   'chilled', 'pack',  'portion',  65000,  41000,  350, NULL, N'Sơ chế tại cửa hàng',   'selling', 'default', NULL, NULL, NULL, NULL),
+ ('KH-MUOI',    N'Muối tiêu chanh',          'khac',    'ambient', 'pack',  'pack',     15000,   8000, NULL, NULL, NULL,                     'selling', 'default', NULL, NULL, NULL, NULL),
+ ('SET-LAUBO2', N'Set lẩu bò 2 người',       'combo',   'chilled', 'combo', 'set',     299000, 257000, NULL,    2, N'Đóng set tại cửa hàng', 'selling', 'default', NULL, NULL, NULL, NULL),
+ ('SET-LAUGA3', N'Set lẩu gà lá é 3 người',  'combo',   'chilled', 'combo', 'set',     199000, 177000, NULL,    3, N'Đóng set tại cửa hàng', 'selling', 'default', NULL, NULL, NULL, NULL),
+ ('CB-NUONG4',  N'Combo nướng BBQ 4 người',  'combo',   'chilled', 'combo', 'set',     449000, 355000, NULL,    4, N'Đóng set tại cửa hàng', 'selling', 'default', NULL, NULL, NULL, NULL)
+) v (Sku, Name, Cat, Storage, Type, Unit, Price, Cost, PackG, Serves, Origin, Status, Clr, T1d, T1p, T2d, T2p)
 JOIN dbo.Categories c ON c.CategoryCode = v.Cat
 JOIN dbo.StorageTypes s ON s.TypeCode = v.Storage;
 
--- Quy cách thịt cắt: 300 g / 500 g / 1 kg (gà nguyên con 1,2 / 1,5 / 2 kg; nội tạng 300 / 500 g). Giá = giá/kg × gram, làm tròn nghìn.
+-- Quy cách thịt cắt: 300 g / 500 g / 1 kg (gà nguyên con 1,2 / 1,5 / 2 kg; nội tạng 300 / 500 g).
+-- Giá niêm yết tham khảo từ đơn giá / 100 g, làm tròn đến đồng.
 INSERT dbo.ProductOptions (ProductId, Grams, OptionLabel, Price)
 SELECT p.ProductId, g.Grams,
        CASE WHEN g.Grams >= 1000 THEN REPLACE(CAST(CAST(g.Grams / 1000.0 AS DECIMAL(3,1)) AS VARCHAR(5)), '.0', '') + 'kg' ELSE CONCAT(g.Grams, 'g') END,
-       ROUND(p.BasePrice * g.Grams / 1000.0, -3)
+       ROUND(p.BasePrice * g.Grams / 100.0, 0)
 FROM dbo.Products p
 CROSS APPLY (SELECT Grams FROM (VALUES (300), (500), (1000)) x (Grams) WHERE p.Sku NOT IN ('GA-NGUYEN', 'NT-GAN', 'NT-LONG')
              UNION ALL SELECT Grams FROM (VALUES (1200), (1500), (2000)) x (Grams) WHERE p.Sku = 'GA-NGUYEN'
@@ -2161,34 +2237,34 @@ INSERT dbo.PriceLists (PriceListCode, PriceListName, Channel, Status, EffectiveF
  ('BG-LE',  N'Giá bán lẻ trên website',  'web',   'active', DATEADD(DAY, -21, @today), 1),
  ('BG-TET', N'Giá Tết 2027 (dự kiến)',   'web',   'draft',  DATEADD(DAY, 45, @today),  0);
 
--- dòng giá: mỗi quy cách (thịt cắt) hoặc mỗi sản phẩm
+-- Mỗi sản phẩm có một dòng giá (OptionId NULL); với hàng cắt là giá / 100 g.
 WITH lines AS (
-    SELECT p.ProductId, o.OptionId, ISNULL(o.Price, p.BasePrice) AS Price, p.ProductType, p.Status, c.CategoryCode, c2.CategoryCode AS ParentCode
+    SELECT p.ProductId, p.ProductType, p.BasePrice AS Price, c.CategoryCode, c2.CategoryCode AS ParentCode
     FROM dbo.Products p
     JOIN dbo.Categories c ON c.CategoryId = p.CategoryId
     LEFT JOIN dbo.Categories c2 ON c2.CategoryId = c.ParentId
-    LEFT JOIN dbo.ProductOptions o ON o.ProductId = p.ProductId
 )
 INSERT dbo.PriceListItems (PriceListId, ProductId, OptionId, Price)
-SELECT l.PriceListId, x.ProductId, x.OptionId,
+SELECT l.PriceListId, x.ProductId, NULL,
        CASE l.PriceListCode WHEN 'BG-LE' THEN x.Price
-                            ELSE ROUND(x.Price * 1.12, -3) END
+                            ELSE CASE WHEN x.ProductType = 'cut' THEN ROUND(x.Price * 1.12, 0)
+                                      ELSE ROUND(x.Price * 1.12, -3) END END
 FROM dbo.PriceLists l
 JOIN lines x ON l.PriceListCode = 'BG-LE'
              OR (l.PriceListCode = 'BG-TET' AND ISNULL(x.ParentCode, x.CategoryCode) IN ('heo', 'bo', 'combo'));
 
--- giá đã lên lịch (UC34)
+-- Giá đã lên lịch (UC34): hàng cắt dùng đơn giá / 100 g.
 UPDATE i SET ScheduledPrice = v.NewPrice, ScheduledFrom = DATEADD(DAY, v.InDays, @today), ScheduledReason = v.Reason,
              ScheduledBy = CASE v.ByOwner WHEN 1 THEN @owner ELSE @hoa END
 FROM dbo.PriceListItems i
 JOIN dbo.PriceLists l ON l.PriceListId = i.PriceListId
 JOIN dbo.Products p ON p.ProductId = i.ProductId
-LEFT JOIN dbo.ProductOptions o ON o.OptionId = i.OptionId
-JOIN (VALUES ('BG-LE',   'HEO-BACHI',  500,  88000,  4, N'Giá nhập tăng',                     1),
-             ('BG-LE',   'BO-THAN',    1000, 435000, 9, N'Tỷ giá nhập khẩu',                  1),
-             ('BG-LE',   'SET-LAUBO2', NULL, 279000, 2, N'Khuyến mãi',                        1)
-     ) v (List, Sku, Grams, NewPrice, InDays, Reason, ByOwner)
-  ON v.List = l.PriceListCode AND v.Sku = p.Sku AND (v.Grams = o.Grams OR (v.Grams IS NULL AND o.OptionId IS NULL));
+JOIN (VALUES ('BG-LE',   'HEO-BACHI',   17000, 4, N'Giá nhập tăng',                     1),
+             ('BG-LE',   'BO-THAN',     43500, 9, N'Tỷ giá nhập khẩu',                  1),
+             ('BG-LE',   'SET-LAUBO2', 279000, 2, N'Khuyến mãi',                        1)
+     ) v (List, Sku, NewPrice, InDays, Reason, ByOwner)
+  ON v.List = l.PriceListCode AND v.Sku = p.Sku AND i.OptionId IS NULL;
+EXEC sys.sp_addextendedproperty @name = N'FreshMeatCutPricePer100g', @value = 1;
 GO
 
 /* ---------- Tồn kho: các lần nhập (hạn tương đối theo hôm nay) ----------
@@ -2285,7 +2361,7 @@ INSERT @P SELECT p.Sku, o.Grams, p.ProductId, o.OptionId FROM dbo.Products p LEF
 
 -- Đơn 1: khách vãng lai, web, COD — vẫn ở trạng thái "Mới"
 DECLARE @i1 dbo.OrderItemInput;
-INSERT @i1 SELECT 1, ProductId, OptionId, 2, N'Thái lát', NULL FROM @P WHERE Sku = 'HEO-BACHI' AND Grams = 500;
+INSERT @i1 SELECT 1, ProductId, OptionId, 2, N'Thái miếng', NULL FROM @P WHERE Sku = 'HEO-BACHI' AND Grams = 500;
 INSERT @i1 SELECT 2, ProductId, NULL, 1, NULL, NULL FROM @P WHERE Sku = 'KH-MUOI';
 EXEC dbo.sp_Order_Place @Channel = 'web', @ReceiverName = N'Hoàng Thị Yến', @ReceiverPhone = '0907123456', @Fulfillment = 'delivery',
      @AddressText = N'Thôn 1, Thạch Hòa, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 0.6, @SlotDate = @tmr, @SlotStart = '08:00', @SlotEnd = '09:00',
@@ -2314,8 +2390,8 @@ DECLARE @order2 INT = @o;
 
 -- Đơn 3: khách quen đặt qua website cho đám giỗ, trả trước VietQR qua PayOS — đang soạn
 DECLARE @i3 dbo.OrderItemInput;
-INSERT @i3 SELECT 1, ProductId, OptionId, 3, N'Nguyên miếng', NULL FROM @P WHERE Sku = 'BO-BAP' AND Grams = 1000;
-INSERT @i3 SELECT 2, ProductId, OptionId, 2, N'Thái lát', NULL FROM @P WHERE Sku = 'HEO-BACHI' AND Grams = 1000;
+INSERT @i3 SELECT 1, ProductId, OptionId, 3, NULL, NULL FROM @P WHERE Sku = 'BO-BAP' AND Grams = 1000;
+INSERT @i3 SELECT 2, ProductId, OptionId, 2, N'Thái miếng', NULL FROM @P WHERE Sku = 'HEO-BACHI' AND Grams = 1000;
 EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 3, @ReceiverName = N'Cô Ba', @ReceiverPhone = '0909111222', @Fulfillment = 'delivery',
      @AddressText = N'Chợ Hòa Lạc, Thạch Hòa, Hòa Lạc', @ZoneId = @z1, @DistanceKm = 1.7, @SlotDate = @tmr, @SlotStart = '06:00', @SlotEnd = '07:00',
      @PaymentMethod = 'vietqr', @CustomerNote = N'Giao trước 6h30, nấu đám giỗ', @Quiet = 1, @Items = @i3, @OrderId = @o OUTPUT, @OrderCode = @code OUTPUT;
@@ -2385,7 +2461,7 @@ EXEC dbo.sp_Order_CompletePickup @o, @lan;
 -- Đơn 8: giao thất bại (không liên lạc được) → chờ Chủ tiệm giao lại
 DECLARE @i8 dbo.OrderItemInput;
 INSERT @i8 SELECT 1, ProductId, NULL, 2, NULL, NULL FROM @P WHERE Sku = 'BO-DONG';
-INSERT @i8 SELECT 2, ProductId, OptionId, 1, N'Thái lát', NULL FROM @P WHERE Sku = 'GA-UC' AND Grams = 500;
+INSERT @i8 SELECT 2, ProductId, OptionId, 1, N'Thái miếng', NULL FROM @P WHERE Sku = 'GA-UC' AND Grams = 500;
 EXEC dbo.sp_Order_Place @Channel = 'web', @CustomerId = 4, @ReceiverName = N'Lê Quốc Huy', @ReceiverPhone = '0933222444', @Fulfillment = 'delivery',
      @AddressText = N'Khu ĐH FPT, Khu CNC Hòa Lạc', @ZoneId = @z2, @DistanceKm = 2.9, @SlotDate = @tmr, @SlotStart = '11:00', @SlotEnd = '12:00',
      @PaymentMethod = 'cod', @Quiet = 1, @Items = @i8, @OrderId = @o OUTPUT;
@@ -2444,7 +2520,7 @@ EXEC dbo.sp_Order_Place @Channel = 'web', @ReceiverName = N'Lê Quốc Bảo', @
      @AddressText = N'Thôn 2, Bình Yên, Thạch Thất', @ZoneId = @z1, @DistanceKm = 1.8, @SlotDate = @tmr, @SlotStart = '18:00', @SlotEnd = '19:00',
      @PaymentMethod = 'cod', @CustomerNote = N'[DEMO-NEW-04]', @Quiet = 1, @Items = @i14, @OrderId = @o OUTPUT;
 
--- hoàn một phần cho đơn 2 (chờ Chủ tiệm duyệt)
+-- Hoàn một phần do thiếu cân của đơn 2 (chờ Chủ tiệm duyệt).
 EXEC dbo.sp_Refund_Create @order2, 42000, N'Thiếu cân', @owner, @Note = N'Hoàn phần thiếu 50 g';
 GO
 

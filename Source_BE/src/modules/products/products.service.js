@@ -3,6 +3,7 @@
 import { knex } from '../../db/knex.js'
 import { HttpError } from '../../utils/httpError.js'
 import { tiersFromRow, tiersToColumns } from '../../utils/tiers.js'
+import { optionPrice } from '../../utils/price.js'
 import { PACK_UNITS } from './products.schema.js'
 
 export const canSeeCost = (user) => user?.role === 'owner'
@@ -25,18 +26,20 @@ function toDto(r, { options = [], components = [] }, showCost) {
     storageCode: r.TypeCode,
     type: r.ProductType,
     unit: r.Unit,
-    price: Number(r.BasePrice), // thịt cắt: giá tham chiếu / kg
+    price: Number(r.BasePrice), // thịt cắt: giá bán / 100g — mọi quy cách tính từ giá này, không nhập riêng
     ...(showCost ? { cost: r.CostPrice == null ? null : Number(r.CostPrice) } : {}),
     packWeight: r.PackWeightGram,
     serves: r.Serves,
-    prep: r.PrepOptions ? r.PrepOptions.split(',').map((s) => s.trim()).filter(Boolean) : [],
     origin: r.Origin,
     description: r.Description,
     imageUrl: r.ImageUrl,
+    originVeterinaryDocumentUrl: r.OriginVeterinaryDocumentUrl ?? null,
+    foodSafetyCertificateUrl: r.FoodSafetyCertificateUrl ?? null,
     status: r.Status,
     clearance: { mode: r.ClearanceMode, tiers: tiersFromRow(r, 'ClrTier') },
     createdAt: r.CreatedAt,
-    options: options.map((o) => ({ id: o.OptionId, grams: o.Grams, label: o.OptionLabel, price: Number(o.Price), active: o.IsActive })),
+    // thịt cắt: giá quy cách tự tính từ giá / 100g, làm tròn tới đồng
+    options: options.map((o) => ({ id: o.OptionId, grams: o.Grams, label: o.OptionLabel, price: optionPrice(r.BasePrice, o.Grams), active: o.IsActive })),
     components: components.map((c) => ({ productId: c.ComponentId, grams: c.Grams, qty: c.Qty })),
     // thịt cắt: gram; đóng sẵn: cái; combo: số set còn ghép được (chỉ từ hàng giá thường)
     stock: { sellable: r.SellableQty ?? 0, deal: r.DealQty ?? 0, expired: r.ExpiredQty ?? 0 },
@@ -108,7 +111,7 @@ function checkShape(type, d) {
     throw new HttpError(400, msg)
   }
   if (type === 'cut') {
-    if (d.unit !== 'kg') bad('Thịt cắt tính theo kg')
+    if (d.unit !== 'kg') bad('Đơn vị tồn kho của thịt cắt phải là kg')
     if (!d.options.length) bad('Thịt cắt cần ít nhất 1 quy cách')
     if (!d.options.some((o) => o.active !== false)) bad('Cần ít nhất 1 quy cách đang bán')
     const grams = d.options.map((o) => o.grams)
@@ -173,23 +176,54 @@ const productColumns = (d, type) => ({
   CostPrice: d.cost ?? null,
   PackWeightGram: type === 'pack' ? (d.packWeight ?? null) : null,
   Serves: type === 'combo' ? (d.serves ?? 2) : null,
-  PrepOptions: type === 'cut' && d.prep.length ? d.prep.join(',') : null,
   Origin: d.origin ?? null,
   Description: d.description ?? null,
   ImageUrl: d.imageUrl ?? null,
+  OriginVeterinaryDocumentUrl: d.originVeterinaryDocumentUrl ?? null,
+  FoodSafetyCertificateUrl: d.foodSafetyCertificateUrl ?? null,
   Status: d.status,
   ClearanceMode: d.clearance.mode,
   ...tiersToColumns(d.clearance.mode === 'custom' ? d.clearance.tiers : [], 'ClrTier'),
 })
 
-/** Thêm dòng giá cho sản phẩm / quy cách mới vào các bảng giá đang áp dụng (giá = giá niêm yết) */
-async function addPriceLines(trx, productId, lines, { onlyListsWithProduct = false } = {}) {
-  if (!lines.length) return
-  const q = trx('PriceLists').where({ Status: 'active' })
-  if (onlyListsWithProduct) q.whereExists(trx('PriceListItems as i').whereRaw('i.PriceListId = PriceLists.PriceListId').where('i.ProductId', productId))
-  const lists = await q.pluck('PriceListId')
-  const rows = lists.flatMap((listId) => lines.map((l) => ({ PriceListId: listId, ProductId: productId, OptionId: l.optionId ?? null, Price: l.price })))
-  if (rows.length) await trx('PriceListItems').insert(rows)
+/** Thêm dòng giá của sản phẩm mới vào các bảng giá đang áp dụng (hàng cắt: dòng giá / 100g) */
+async function addPriceLines(trx, productId, price) {
+  const lists = await trx('PriceLists').where({ Status: 'active' }).pluck('PriceListId')
+  if (lists.length)
+    await trx('PriceListItems').insert(lists.map((listId) => ({ PriceListId: listId, ProductId: productId, OptionId: null, Price: price })))
+}
+
+/**
+ * Giá bán đổi ở form Sản phẩm → đồng bộ dòng giá của sản phẩm trong các bảng giá đang áp dụng
+ * (giá bán thực tế lấy từ bảng giá qua fn_ListPrice, không phải từ Products.BasePrice).
+ */
+async function syncListPrices(trx, productId, price, actorId) {
+  const lines = await trx('PriceListItems')
+    .where({ ProductId: productId, OptionId: null })
+    .whereNot('Price', price)
+    .whereIn('PriceListId', trx('PriceLists').where({ Status: 'active' }).select('PriceListId'))
+    .select('PriceListItemId', 'PriceListId', 'Price', 'ScheduledPrice')
+  for (const line of lines) {
+    const patch = { Price: price }
+    // giá mới trùng giá đã lên lịch → coi như đã áp dụng, bỏ lịch (cùng quy tắc với updatePrices)
+    if (line.ScheduledPrice != null && Number(line.ScheduledPrice) === price)
+      Object.assign(patch, { ScheduledPrice: null, ScheduledFrom: null, ScheduledReason: null, ScheduledBy: null })
+    await trx('PriceListItems').where({ PriceListItemId: line.PriceListItemId }).update(patch)
+    await trx('PriceChangeLogs').insert({
+      PriceListId: line.PriceListId,
+      PriceListItemId: line.PriceListItemId,
+      OldPrice: Number(line.Price),
+      NewPrice: price,
+      Reason: 'Sửa giá tại sản phẩm',
+      ChangedBy: actorId ?? null,
+    })
+  }
+}
+
+/** Cột ProductOptions.Price chỉ còn là giá niêm yết tham khảo (giá bán lấy qua fn_ListPrice) → tính lại theo giá / 100g */
+async function refreshOptionPrices(trx, productId, pricePer100g) {
+  for (const o of await trx('ProductOptions').where({ ProductId: productId }).select('OptionId', 'Grams'))
+    await trx('ProductOptions').where({ OptionId: o.OptionId }).update({ Price: optionPrice(pricePer100g, o.Grams) })
 }
 
 export async function createProduct(body, user) {
@@ -201,23 +235,20 @@ export async function createProduct(body, user) {
     const [{ ProductId }] = await trx('Products')
       .insert({ ...productColumns(body, body.type), ProductType: body.type })
       .returning('ProductId')
-    const lines = []
-    for (const o of body.options) {
-      const [{ OptionId }] = await trx('ProductOptions')
-        .insert({ ProductId, Grams: o.grams, OptionLabel: o.label, Price: o.price, IsActive: o.active })
-        .returning('OptionId')
-      lines.push({ optionId: OptionId, price: o.price })
-    }
-    if (body.type !== 'cut') lines.push({ optionId: null, price: body.price })
+    for (const o of body.options)
+      await trx('ProductOptions').insert({ ProductId, Grams: o.grams, OptionLabel: o.label, Price: optionPrice(body.price, o.grams), IsActive: o.active })
     if (parts.length) await trx('ComboComponents').insert(parts.map((c) => ({ ComboId: ProductId, ...c })))
-    await addPriceLines(trx, ProductId, lines)
+    await addPriceLines(trx, ProductId, body.price)
     return ProductId
   })
   return getProduct(id, user)
 }
 
-/** Đồng bộ quy cách: id có sẵn → sửa; không id → thêm; thiếu → xóa (đã có trong đơn thì chỉ tắt) */
-async function syncOptions(trx, productId, options) {
+/**
+ * Đồng bộ quy cách: id có sẵn → sửa; không id → thêm; thiếu → xóa (đã có trong đơn thì chỉ tắt).
+ * Giá quy cách không nhập mà tính từ giá / 100g, nên thêm / sửa quy cách không cần đụng bảng giá.
+ */
+async function syncOptions(trx, productId, options, pricePer100g) {
   const existing = await trx('ProductOptions').where({ ProductId: productId })
   const keep = new Set(options.filter((o) => o.id).map((o) => o.id))
   for (const o of options) if (o.id && !existing.some((e) => e.OptionId === o.id)) throw new HttpError(400, `Quy cách #${o.id} không thuộc sản phẩm này`)
@@ -225,21 +256,12 @@ async function syncOptions(trx, productId, options) {
   for (const e of existing.filter((x) => !keep.has(x.OptionId))) {
     const used = await trx('OrderItems').where({ OptionId: e.OptionId }).first('OrderItemId')
     if (used) await trx('ProductOptions').where({ OptionId: e.OptionId }).update({ IsActive: false })
-    else {
-      await trx('PriceListItems').where({ OptionId: e.OptionId }).del()
-      await trx('ProductOptions').where({ OptionId: e.OptionId }).del()
-    }
+    else await trx('ProductOptions').where({ OptionId: e.OptionId }).del()
   }
   for (const o of options.filter((x) => x.id))
-    await trx('ProductOptions').where({ OptionId: o.id }).update({ Grams: o.grams, OptionLabel: o.label, Price: o.price, IsActive: o.active })
-  const added = []
-  for (const o of options.filter((x) => !x.id)) {
-    const [{ OptionId }] = await trx('ProductOptions')
-      .insert({ ProductId: productId, Grams: o.grams, OptionLabel: o.label, Price: o.price, IsActive: o.active })
-      .returning('OptionId')
-    added.push({ optionId: OptionId, price: o.price })
-  }
-  await addPriceLines(trx, productId, added, { onlyListsWithProduct: true })
+    await trx('ProductOptions').where({ OptionId: o.id }).update({ Grams: o.grams, OptionLabel: o.label, Price: optionPrice(pricePer100g, o.grams), IsActive: o.active })
+  for (const o of options.filter((x) => !x.id))
+    await trx('ProductOptions').insert({ ProductId: productId, Grams: o.grams, OptionLabel: o.label, Price: optionPrice(pricePer100g, o.grams), IsActive: o.active })
 }
 
 export async function updateProduct(key, body, user) {
@@ -249,6 +271,7 @@ export async function updateProduct(key, body, user) {
     id = row.ProductId
     const current = (await withChildren(await baseQuery(trx).where('p.ProductId', id), true, trx))[0]
     const merged = { ...current, ...body }
+    const priceChanged = body.price !== undefined && Number(body.price) !== Number(current.price)
     // quy cách đã tắt vẫn tính khi kiểm tra trùng trọng lượng
     checkShape(row.ProductType, merged)
     if (body.sku !== undefined) await checkSkuFree(body.sku, id, trx)
@@ -256,11 +279,15 @@ export async function updateProduct(key, body, user) {
     const parts = body.components ? await checkComponents(id, body.components, trx) : null
 
     await trx('Products').where({ ProductId: id }).update(productColumns(merged, row.ProductType))
-    if (body.options && row.ProductType === 'cut') await syncOptions(trx, id, body.options)
+    if (row.ProductType === 'cut') {
+      if (body.options) await syncOptions(trx, id, body.options, merged.price)
+      else if (priceChanged) await refreshOptionPrices(trx, id, merged.price)
+    }
     if (parts && row.ProductType === 'combo') {
       await trx('ComboComponents').where({ ComboId: id }).del()
       await trx('ComboComponents').insert(parts.map((c) => ({ ComboId: id, ...c })))
     }
+    if (priceChanged) await syncListPrices(trx, id, Number(body.price), user?.id)
   })
   return getProduct(id, user)
 }

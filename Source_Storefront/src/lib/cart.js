@@ -4,10 +4,36 @@
 // - Khi đăng nhập lại: tự khôi phục giỏ của SĐT đó (nếu lúc chưa đăng nhập khách vừa chọn sẵn món thì gộp vào luôn).
 import { createStore, useStore } from '@/lib/store'
 import { sessionStore } from '@/lib/session'
-import { lineAmount, lineBaseAmount, productOf } from '@/lib/catalog'
+import { lineAmount, lineBaseAmount, normalizePrep, productOf } from '@/lib/catalog'
 import { ZONES, FREE_SHIP_FROM, PROMO_CODES } from '@/mocks/shop'
 
 const keyOf = (l) => [l.productId, l.optionId ?? '', l.prep ?? '', l.deal?.pct ?? '', l.deal?.expiry ?? ''].join('|')
+
+/** `prep` của dòng giỏ chỉ còn là "Thái miếng" hoặc không có (Nguyên tảng / cách sơ chế cũ đã bỏ) */
+const prepOf = (line) => normalizePrep(line?.prep) || undefined
+
+/**
+ * Đưa `prep` của mọi dòng về danh sách cố định rồi tính lại khóa dòng;
+ * hai dòng chỉ khác nhau ở cách sơ chế đã bỏ sẽ được gộp làm một. `cartNeedsSave` báo có dòng bị đổi.
+ */
+let cartNeedsSave = false
+function sanitizeLines(lines) {
+  const before = cartNeedsSave
+  const out = []
+  for (const raw of Array.isArray(lines) ? lines : []) {
+    const prep = prepOf(raw)
+    if (prep !== raw.prep) cartNeedsSave = true
+    const line = { ...raw, prep }
+    const key = keyOf(line)
+    const hit = out.find((l) => l.key === key)
+    if (hit) {
+      hit.qty += line.qty ?? 1
+      cartNeedsSave = true
+    } else out.push({ ...line, qty: line.qty ?? 1, key })
+  }
+  // không dòng nào đổi → giữ nguyên mảng cũ để không ghi lại localStorage
+  return cartNeedsSave === before ? (Array.isArray(lines) ? lines : []) : out
+}
 
 function mergeLines(base = [], incoming = []) {
   if (!incoming.length) return base
@@ -26,27 +52,22 @@ export const cartStore = createStore(
   { persist: 'fm.shop.cart' },
 )
 
-// Đồng bộ trạng thái khởi tạo (tương thích cả dữ liệu localStorage bản cũ chỉ có { lines })
+// Đồng bộ trạng thái khởi tạo (tương thích cả dữ liệu localStorage bản cũ chỉ có { lines });
+// đồng thời bỏ cách sơ chế cũ còn lưu trong giỏ của khách (dòng giỏ không đổi khóa sau khi nạp xong)
 ;(function initCartOwner() {
   const curPhone = sessionStore.get()?.phone ?? null
   const s = cartStore.get()
   const hasBuckets = s && typeof s === 'object' && 'byUser' in s
   if (!hasBuckets) {
-    const legacy = Array.isArray(s?.lines) ? s.lines : []
-    cartStore.set({
-      lines: legacy,
-      guestLines: curPhone ? [] : legacy,
-      byUser: curPhone ? { [curPhone]: legacy } : {},
-      owner: curPhone,
-    })
+    const legacy = sanitizeLines(s?.lines)
+    cartStore.set({ lines: legacy, guestLines: curPhone ? [] : legacy, byUser: curPhone ? { [curPhone]: legacy } : {}, owner: curPhone })
     return
   }
-  const byUser = s.byUser ?? {}
-  const guestLines = Array.isArray(s.guestLines) ? s.guestLines : []
+  const byUser = Object.fromEntries(Object.entries(s.byUser ?? {}).map(([phone, lines]) => [phone, sanitizeLines(lines)]))
+  const guestLines = sanitizeLines(s.guestLines)
   const activeLines = curPhone ? (byUser[curPhone] ?? []) : guestLines
-  if (s.owner !== curPhone || s.lines !== activeLines) {
+  if (cartNeedsSave || s.owner !== curPhone || s.lines !== activeLines)
     cartStore.set({ lines: activeLines, guestLines, byUser, owner: curPhone })
-  }
 })()
 
 // Theo dõi đăng nhập / đăng xuất để tách giỏ hàng theo tài khoản
@@ -92,13 +113,14 @@ function updateActiveLines(updater) {
 export const useCart = () => useStore(cartStore).lines
 export const cartCount = (lines) => lines.reduce((s, l) => s + l.qty, 0)
 
-/** Thêm dòng (gộp nếu trùng sản phẩm + quy cách + sơ chế + mức giá tốt) */
+/** Thêm dòng (gộp nếu trùng sản phẩm + quy cách + sơ chế + mức giá tốt); `prep` chỉ giữ "Thái miếng" */
 export function addToCart(line) {
-  const key = keyOf(line)
+  const clean = { ...line, prep: prepOf(line) }
+  const key = keyOf(clean)
   updateActiveLines((lines) => {
     const hit = lines.find((l) => l.key === key)
-    if (hit) return lines.map((l) => (l.key === key ? { ...l, qty: l.qty + (line.qty ?? 1) } : l))
-    return [...lines, { ...line, qty: line.qty ?? 1, key }]
+    if (hit) return lines.map((l) => (l.key === key ? { ...l, qty: l.qty + (clean.qty ?? 1) } : l))
+    return [...lines, { ...clean, qty: clean.qty ?? 1, key }]
   })
 }
 export const setQty = (key, qty) => updateActiveLines((lines) => lines.map((l) => (l.key === key ? { ...l, qty } : l)))

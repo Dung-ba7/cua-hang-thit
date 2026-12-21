@@ -15,10 +15,23 @@ import {
   TYPE_LABEL,
   UNIT_NAMES,
   dealPrice,
+  dealOptionPrice,
+  optionPrice,
+  PREP_OPTIONS,
+  PREP_NONE,
 } from '@/mocks/catalog'
 import { LOW as MOCK_LOW } from '@/mocks/stock'
 
-export { CATEGORY_STYLE, TYPE_LABEL, UNIT_NAMES, dealPrice }
+export { CATEGORY_STYLE, TYPE_LABEL, UNIT_NAMES, dealPrice, dealOptionPrice, PREP_OPTIONS, PREP_NONE }
+
+/**
+ * Giá trị `prep` hợp lệ của dòng giỏ / dòng đơn: chỉ "Thái miếng".
+ * "Nguyên tảng" (không sơ chế) và cách sơ chế cũ đã bỏ ("Thái lát", "Xay"… còn trong giỏ lưu localStorage) → undefined.
+ */
+export const normalizePrep = (value) => {
+  const v = typeof value === 'string' ? value.trim() : ''
+  return PREP_OPTIONS.find((x) => x !== PREP_NONE && x.toLowerCase() === v.toLowerCase())
+}
 
 // ===== Live-bindings tương thích các file giữ từ nhánh AnhNN (Home.jsx, Policy.jsx, ZaloButton.jsx, CatalogApp.jsx) =====
 // Bản lib/catalog cũ xuất store/categories/visibleProducts/PRODUCT_INFO dạng live-binding; giữ nguyên chữ ký
@@ -52,9 +65,13 @@ const isImageSrc = (v) => typeof v === 'string' && /^(https?:\/\/|\/\/|\/|data:i
 export const normalizeCategory = (c) =>
   c == null ? c : { ...c, icon: isMaterialIcon(c.icon) ? c.icon : (ICON_BY_CATEGORY[c.id] ?? DEFAULT_ICON) }
 
-/** Sản phẩm từ API: `image` luôn là tên icon Material Symbols, ảnh thật (nếu có) nằm ở `imageUrl` */
+/** Sản phẩm từ API: chuẩn hóa ảnh và giá quy cách hàng cắt từ `price` (₫/100 g). */
 export const normalizeProduct = (p) => {
   if (p == null) return p
+  if (p.type === 'cut' && p.options?.length) {
+    const options = p.options.map((o) => ({ ...o, price: optionPrice(p.price, o.grams) }))
+    p = { ...p, options, fromPrice: Math.min(...options.map((o) => o.price)) }
+  }
   if (isMaterialIcon(p.image)) return p
   const imageUrl = p.imageUrl ?? (isImageSrc(p.image) ? p.image : undefined)
   return { ...p, imageUrl, image: ICON_BY_SKU[p.sku] ?? DEFAULT_ICON }
@@ -382,12 +399,21 @@ export const fromPrice = (p) => {
   return p.type === 'cut' && p.options?.length ? Math.min(...p.options.map((o) => o.price)) : p.price
 }
 
-/** Đơn giá một dòng giỏ / dòng đơn */
+/** Đơn giá hiện tại của dòng giỏ; hàng cắt tính từ giá/100 g. */
 export const unitPrice = (line) => {
   const p = productOf(line.productId)
   if (!p) return 0
-  const base = p.type === 'cut' ? (optionOf(p, line.optionId)?.price ?? 0) : p.price
-  return line.deal ? dealPrice(base, line.deal.pct) : base
+  const opt = optionOf(p, line.optionId)
+  if (!line.deal) return p.type === 'cut' ? (opt?.price ?? 0) : p.price
+  return p.type === 'cut' ? (opt ? dealOptionPrice(p.price, opt.grams, line.deal.pct) : 0) : dealPrice(p.price, line.deal.pct)
+}
+
+/** Giá tốt thấp nhất của sản phẩm ("từ X ₫") — hàng cắt tính trên quy cách rẻ nhất */
+export const fromDealPrice = (p, pct) => {
+  if (!p) return 0
+  const lowest = (p.options ?? []).reduce((min, o) => (!min || o.price < min.price ? o : min), null)
+  if (p.type !== 'cut') return dealPrice(p.price, pct)
+  return dealOptionPrice(p.price, lowest?.grams ?? 100, pct)
 }
 
 export const lineAmount = (line) => unitPrice(line) * (line.qty ?? 1)
@@ -425,7 +451,7 @@ export const comboRetail = (product) => {
       (product.components ?? []).reduce((s, c) => {
         const cp = productOf(c.productId)
         if (!cp) return s
-        return s + (c.grams != null ? (cp.price * c.grams) / 1000 : cp.price * (c.qty ?? 1))
+        return s + (c.grams != null ? (cp.price * c.grams) / 100 : cp.price * (c.qty ?? 1))
       }, 0) / 1000,
     ) * 1000
   )

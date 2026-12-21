@@ -5,9 +5,11 @@
 //   POST  /api/products                 thêm sản phẩm (tự thêm dòng giá vào các bảng giá đang áp dụng)
 //   PUT   /api/products/:key            sửa (không đổi được loại sản phẩm)
 //   POST  /api/products/status          đổi trạng thái hàng loạt { ids[], status }
+//   POST  /api/products/documents       tải tài liệu công khai (PDF hoặc ảnh, tối đa 5 MiB)
 import { Router } from 'express'
 import { requireAuth, requireRole } from '../../middlewares/auth.js'
 import { validate } from '../../middlewares/validate.js'
+import { createDocumentUpload } from './products.documents.js'
 import { bulkStatusSchema, createSchema, keyParams, listQuery, updateSchema } from './products.schema.js'
 import * as service from './products.service.js'
 
@@ -24,6 +26,8 @@ router.get('/', viewer, validate({ query: listQuery }), async (req, res) => {
 router.post('/status', owner, validate({ body: bulkStatusSchema }), async (req, res) => {
   res.json(await service.setStatus(req.valid.body.ids, req.valid.body.status))
 })
+
+router.post('/documents', owner, ...createDocumentUpload())
 
 router.get('/:key', viewer, validate({ params: keyParams }), async (req, res) => {
   res.json(await service.getProduct(req.valid.params.key, req.user))

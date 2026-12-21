@@ -1,5 +1,6 @@
 // Chi tiết sản phẩm (/san-pham/:id) — nối trực tiếp Backend GET /api/shop/products/:id.
-// Chọn giá thường / giá tốt cận hạn, quy cách + sơ chế (hàng cắt), số lượng theo tồn kho SQL Server còn lại (trừ phần đã có trong giỏ).
+// Chọn giá thường / giá tốt cận hạn, khối lượng (300g / 500g / 1kg) + cách sơ chế cố định (Nguyên tảng | Thái miếng) cho hàng cắt,
+// số lượng theo tồn kho SQL Server còn lại (trừ phần đã có trong giỏ). Giá quy cách & giá tốt do Backend tính (làm tròn 500₫).
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -14,11 +15,41 @@ import { ProductCard, StorageTag } from '@/components/shop'
 import { useAvailability } from '@/lib/availability'
 import { useCustomer } from '@/lib/session'
 import { addToCart, useCart } from '@/lib/cart'
-import { money, weight, number, dayMonth, expiryLabel, stockText } from '@/lib/format'
+import { money, weight, number, date, dayMonth, expiryLabel, stockText } from '@/lib/format'
 import {
   useShopCatalog, useShopProductDetail, productOf, productInfoOf,
-  TYPE_LABEL, UNIT_NAMES, dealPrice, fromPrice, unitPrice, lineLabel, comboRetail,
+  TYPE_LABEL, UNIT_NAMES, dealOptionPrice, fromDealPrice, fromPrice, unitPrice, lineLabel, comboRetail, PREP_OPTIONS, normalizePrep,
 } from '@/lib/catalog'
+
+function ProductDocuments({ product }) {
+  const documents = [
+    ['Nguồn gốc và kiểm soát thú y', product.originVeterinaryDocumentUrl],
+    ['Giấy chứng nhận an toàn thực phẩm', product.foodSafetyCertificateUrl],
+  ]
+
+  return (
+    <section aria-labelledby="product-documents-title" className="rounded-lg border border-line px-3 py-2.5 text-sm">
+      <h2 id="product-documents-title" className="font-semibold text-ink">Giấy tờ sản phẩm</h2>
+      <ul className="mt-1.5 space-y-1">
+        {documents.map(([label, url]) => {
+          const canOpen = typeof url === 'string' && /^https?:\/\//i.test(url) && URL.canParse(url)
+          return (
+            <li key={label} className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="text-ink-muted">{label}</span>
+              {canOpen ? (
+                <a className="font-medium text-primary underline underline-offset-2" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Xem: ${label}`}>
+                  Xem giấy tờ
+                </a>
+              ) : (
+                <span className="text-ink-subtle">Chưa công bố</span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
 
 function ProductDetailSkeleton() {
   return (
@@ -137,13 +168,15 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
     return regularOut && deals.length ? deals[0].pct : 0
   })
   const [optionId, setOptionId] = useState(null)
-  const [prep, setPrep] = useState(p.prep[0] ?? null)
+  // mặc định để nguyên tảng (không sơ chế)
+  const [prep, setPrep] = useState(PREP_OPTIONS[0] ?? null)
   const [qty, setQty] = useState(1)
 
   const deal = deals.find((d) => d.pct === variant) ?? null
+  const receivedDate = p.receivedDates?.[deal?.pct ?? 0]
   const dealArg = deal ? { pct: deal.pct, expiry: deal.expiry, daysLeft: deal.daysLeft } : undefined
 
-  // Quy cách hàng cắt: còn mua được bao nhiêu (theo giỏ) → tắt quy cách hết; tự chọn quy cách đầu tiên còn hàng
+  // Khối lượng hàng cắt: còn mua được bao nhiêu (theo giỏ) → tắt khối lượng hết; tự chọn khối lượng đầu tiên còn hàng
   const options = p.type === 'cut'
     ? p.options.map((o) => ({ ...o, max: av.maxQty({ productId: p.id, optionId: o.id, qty: 1, deal: dealArg }, cart) }))
     : []
@@ -153,7 +186,9 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
 
   const line = { productId: p.id, qty: 1 }
   if (opt) line.optionId = opt.id
-  if (p.prep.length && prep) line.prep = prep
+  // "Nguyên tảng" = không sơ chế → dòng giỏ không mang prep; chỉ "Thái miếng" mới được ghi vào đơn
+  const prepNote = normalizePrep(prep)
+  if (p.type === 'cut' && prepNote) line.prep = prepNote
   if (dealArg) line.deal = dealArg
 
   const max = av.maxQty(line, cart)
@@ -232,14 +267,19 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
               <StorageTag storage={p.storage} />
             </div>
             <h1 className="text-2xl font-bold leading-tight text-ink sm:text-3xl">{p.name}</h1>
-            {p.origin && p.origin !== '—' && <p className="text-sm text-ink-subtle">Xuất xứ: {p.origin}</p>}
             {info.desc && <p className="text-ink-muted">{info.desc}</p>}
-          </div>
-
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <Price amount={unit} base={baseUnit} size="lg" />
-            {p.type === 'cut' && opt && <span className="text-sm text-ink-subtle">/ {opt.label} · {money(deal ? dealPrice(p.price, deal.pct) : p.price)}/kg</span>}
-            {p.type !== 'cut' && <span className="text-sm text-ink-subtle">/ {unitName}</span>}
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <Price amount={unit} base={baseUnit} size="lg" />
+              {p.type === 'cut' && opt && <span className="text-sm text-ink-subtle">/ {opt.label} · {money(deal ? dealOptionPrice(p.price, 100, deal.pct) : p.price)}/100 g</span>}
+              {p.type !== 'cut' && <span className="text-sm text-ink-subtle">/ {unitName}</span>}
+            </div>
+            {p.origin && p.origin !== '—' && <p className="text-sm text-ink-subtle">Xuất xứ: {p.origin}</p>}
+            {receivedDate && (
+              <p className="text-sm text-ink-subtle">
+                Ngày nhập: <time dateTime={receivedDate}>{date(receivedDate)}</time>
+              </p>
+            )}
+            <ProductDocuments product={p} />
           </div>
 
           {/* Giá thường / giá tốt */}
@@ -260,7 +300,7 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
                     className={clsx(deal?.pct !== d.pct && 'border-warning/40')}
                   >
                     <span className="flex items-center gap-1 font-semibold text-warning"><Flame className="size-3.5" /> Giá tốt −{d.pct}% · HSD {dayMonth(d.expiry)}</span>
-                    <span className="block text-xs text-ink-muted">{p.type === 'cut' ? 'từ ' : ''}{money(dealPrice(fromPrice(p), d.pct))} · còn {stockText(p, d.qty, unitName)}</span>
+                    <span className="block text-xs text-ink-muted">{p.type === 'cut' ? 'từ ' : ''}{money(fromDealPrice(p, d.pct))} · còn {stockText(p, d.qty, unitName)}</span>
                   </ChoiceCard>
                 ))}
               </div>
@@ -274,23 +314,23 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
             </Notice>
           )}
 
-          {/* Hàng cắt: quy cách + sơ chế */}
+          {/* Hàng cắt: khối lượng + sơ chế */}
           {p.type === 'cut' && (
-            <OptionLabel title="Quy cách">
+            <OptionLabel title="Khối lượng">
               <div className="grid grid-cols-3 gap-2">
                 {options.map((o) => (
                   <ChoiceCard key={o.id} checked={opt?.id === o.id && o.max > 0} disabled={o.max === 0} onClick={() => setOptionId(o.id)} className="text-center">
-                    <span className="block font-semibold">{o.label}</span>
-                    <span className="block text-xs text-ink-muted">{o.max === 0 ? 'Hết' : money(deal ? dealPrice(o.price, deal.pct) : o.price)}</span>
+                    <span className="block font-semibold">{o.label ?? weight(o.grams)}</span>
+                    <span className="block text-xs text-ink-muted">{o.max === 0 ? 'Hết' : money(deal ? dealOptionPrice(p.price, o.grams, deal.pct) : o.price)}</span>
                   </ChoiceCard>
                 ))}
               </div>
             </OptionLabel>
           )}
-          {p.type === 'cut' && p.prep.length > 0 && (
+          {p.type === 'cut' && (
             <OptionLabel title="Cách sơ chế (miễn phí)">
               <div className="flex flex-wrap gap-2">
-                {p.prep.map((x) => (
+                {PREP_OPTIONS.map((x) => (
                   <ChoiceCard key={x} checked={prep === x} onClick={() => setPrep(x)}>{x}</ChoiceCard>
                 ))}
               </div>
@@ -300,7 +340,7 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
           {/* Hàng sơ chế sẵn */}
           {p.type === 'pack' && (
             <div className="rounded-lg bg-surface-muted px-4 py-3 text-sm text-ink-muted">
-              Quy cách: <b className="text-ink">1 {unitName}{p.packWeight ? ` ${weight(p.packWeight)}` : ''}</b> · đóng gói sẵn tại cửa hàng
+              Khối lượng: <b className="text-ink">1 {unitName}{p.packWeight ? ` ${weight(p.packWeight)}` : ''}</b> · đóng gói sẵn tại cửa hàng
             </div>
           )}
 
@@ -354,7 +394,7 @@ function Detail({ product: p, category: cat, storage, storeInfo, related, initia
             ) : (
               <Notice tone="neutral" title={maxNoCart > 0 ? 'Giỏ đã có tối đa số lượng còn lại' : 'Đã hết hàng'}>
                 {maxNoCart > 0
-                  ? 'Bạn đã thêm hết phần còn bán của lựa chọn này vào giỏ. Có thể chọn quy cách hoặc loại giá khác.'
+                  ? 'Bạn đã thêm hết phần còn bán của lựa chọn này vào giỏ. Có thể chọn khối lượng hoặc loại giá khác.'
                   : deals.length > 0 && !deal
                     ? 'Giá thường tạm hết — bạn có thể chọn hàng giá tốt ở trên.'
                     : 'Lựa chọn này tạm hết hàng, vui lòng quay lại sau.'}

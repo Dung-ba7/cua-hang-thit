@@ -51,6 +51,7 @@ const REQUEST_TIMEOUT_MS = 25000
 
 async function request(method, path, body) {
   const token = tokenStore.get()
+  const raw = body instanceof Blob
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   let res
@@ -58,10 +59,10 @@ async function request(method, path, body) {
     res = await fetch(`${BASE}${path}`, {
       method,
       headers: {
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(body !== undefined && { 'Content-Type': raw ? body.type : 'application/json' }),
         ...(token && { Authorization: `Bearer ${token}` }),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: raw || body === undefined ? body : JSON.stringify(body),
       signal: controller.signal,
     })
   } catch (err) {
