@@ -13,7 +13,9 @@ async function orderIdFor(code) {
 
 export async function listDeliveryOrders(user) {
   // Lọc theo vai: shipper chỉ thấy ĐƠN CỦA MÌNH (truyền shipperId); staff không được kèm thông tin shipper; chủ tiệm thấy đủ.
-  // [Sửa nhanh] Cho staff xem luôn thông tin shipper: đổi includeShipper: user.role !== 'staff' thành includeShipper: true.
+  // [Sửa nhanh] Cho staff xem luôn thông tin shipper.
+  //   Trước: return listAllOrders({ includeShipper: user.role !== 'staff', fulfillment: 'delivery' })
+  //   Sau:   return listAllOrders({ includeShipper: true, fulfillment: 'delivery' })
   if (user.role === 'shipper') {
     return listAllOrders({ includeShipper: true, shipperId: user.id, fulfillment: 'delivery' })
   }
@@ -21,10 +23,14 @@ export async function listDeliveryOrders(user) {
 }
 
 export async function getDeliveryOrderDetail(code, user) {
-  // [Sửa nhanh] Cho staff thấy thông tin shipper: đổi includeShipper: user.role !== 'staff' thành true.
+  // [Sửa nhanh] Cho staff thấy thông tin shipper.
+  //   Trước: getOrderDetailByCode(code, { includeShipper: user.role !== 'staff' })
+  //   Sau:   getOrderDetailByCode(code, { includeShipper: true })
   const order = await getOrderDetailByCode(code, { includeShipper: user.role !== 'staff' })
   // Chốt bảo mật: shipper chỉ được mở đơn phân công cho chính mình, đơn người khác là chặn 403.
-  // [Sửa nhanh] Đổi lời báo lỗi: sửa chuỗi trong HttpError. Muốn cho chủ tiệm cũng bị ràng buộc thì thêm vai vào điều kiện.
+  // [Sửa nhanh] Đổi lời báo lỗi 403.
+  //   Trước: throw new HttpError(403, 'Đơn hàng này không được phân công cho bạn')
+  //   Sau:   throw new HttpError(403, 'Bạn chỉ được xem đơn của mình')
   if (user.role === 'shipper' && order.shipperId !== user.id) {
     throw new HttpError(403, 'Đơn hàng này không được phân công cho bạn')
   }
@@ -147,7 +153,9 @@ export async function completeDelivery(code, shipperId, body) {
   if (body.proofPhoto) {
     const decoded = decodeDataUrl(body.proofPhoto)
     if (!decoded) throw new HttpError(400, 'Ảnh bằng chứng không hợp lệ')
-    // [Sửa nhanh] Đổi cỡ ảnh tối đa (CHỐT THẬT ở server): sửa số 20_000_000 (byte). Nhớ chỉnh khớp file.size bên FE + body limit ở app.js.
+    // [Sửa nhanh] Đổi cỡ ảnh tối đa (CHỐT THẬT ở server; nhớ chỉnh khớp file.size ở FE + body limit ở app.js).
+    //   Trước: if (decoded.buffer.length > 20_000_000) throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 20MB)')
+    //   Sau:   if (decoded.buffer.length > 5_000_000)  throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 5MB)')
     if (decoded.buffer.length > 20_000_000) throw new HttpError(400, 'Ảnh bằng chứng quá lớn (tối đa 20MB)')
     // [Sửa nhanh] Chỉ nhận JPEG/PNG: thêm dòng
     //   if (!['image/jpeg','image/png'].includes(decoded.contentType)) throw new HttpError(400, 'Chỉ nhận ảnh JPEG/PNG')

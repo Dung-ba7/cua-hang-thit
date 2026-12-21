@@ -90,9 +90,10 @@ export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng
       setError('File bạn chọn không phải ảnh. Vui lòng chọn ảnh (JPG, PNG…).')
       return
     }
-    // [Sửa nhanh] Đổi giới hạn cỡ ảnh phía người dùng: sửa số 20_000_000 (byte) và câu thông báo.
-    //            Đây CHỈ là lớp UX, báo sớm cho người dùng; chốt thật nằm ở server (delivery.service.js).
-    //            Muốn khớp thì sửa cả 2 chỗ; để lệch thì giới hạn thật là số bên server.
+    // Đây CHỈ là lớp UX (báo sớm cho người dùng); chốt thật ở server (delivery.service.js). Đổi thì sửa cả 2 cho khớp.
+    // [Sửa nhanh] Đổi giới hạn cỡ ảnh ở FE (vd 5MB).
+    //   Trước: if (file.size > 20_000_000) { setError('Ảnh quá lớn, tối đa 20MB'); return }
+    //   Sau:   if (file.size > 5_000_000)  { setError('Ảnh quá lớn, tối đa 5MB');  return }
     if (file.size > 20_000_000) {
       setError('Ảnh quá lớn, tối đa 20MB')
       return
@@ -110,8 +111,10 @@ export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng
 
   return (
     <>
-      {/* [Sửa nhanh] capture="environment" = ép mở camera sau trên điện thoại. Bỏ capture để cho chọn từ thư viện.
-          accept="image/*" = chỉ nhận ảnh; đổi thành vd "image/png,image/jpeg" để giới hạn định dạng. */}
+      {/* [Sửa nhanh] Cho chọn ảnh từ thư viện (không ép camera): bỏ thuộc tính capture.
+            Trước: <input ... accept="image/*" capture="environment" ... />
+            Sau:   <input ... accept="image/*" ... />
+          Giới hạn định dạng: đổi accept="image/*" thành accept="image/png,image/jpeg". */}
       <input ref={inputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPick} />
       <button
         type="button"

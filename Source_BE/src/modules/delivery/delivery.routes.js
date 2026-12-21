@@ -21,7 +21,9 @@ deliveryRouter.get('/orders/:code', requireRole('owner', 'staff', 'shipper'), va
 
 deliveryRouter.get('/shippers', requireRole('owner', 'staff'), async (_req, res) => res.json({ items: await service.listShippers() }))
 
-// [Sửa nhanh] Cho Staff cũng được phân công (không chỉ Chủ tiệm): đổi thành requireRole('owner', 'staff') — và sửa cả check vai trong sp_Delivery_Assign.
+// [Sửa nhanh] Cho Staff cũng được phân công (và sửa cả check vai trong sp_Delivery_Assign).
+//   Trước: deliveryRouter.post('/assign', requireRole('owner'), ...)
+//   Sau:   deliveryRouter.post('/assign', requireRole('owner', 'staff'), ...)
 deliveryRouter.post('/assign', requireRole('owner'), validate({ body: schema.assignOrdersSchema }), async (req, res) => res.json({ items: await service.assignOrders(req.valid.body.orderCodes, req.valid.body.shipperId, req.user.id) }))
 deliveryRouter.post('/orders/:code/unassign', requireRole('owner'), validate({ params: schema.orderCodeParamSchema }), async (req, res) => res.json(await service.unassignOrder(req.valid.params.code, req.user.id)))
 
