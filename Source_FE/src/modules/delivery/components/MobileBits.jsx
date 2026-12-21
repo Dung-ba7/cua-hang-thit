@@ -87,6 +87,10 @@ export function PhotoProof({ taken, onTake, label = 'Chụp ảnh bằng chứng
       setError('File bạn chọn không phải ảnh. Vui lòng chọn ảnh (JPG, PNG…).')
       return
     }
+    if (file.size > 20_000_000) {
+      setError('Ảnh quá lớn, tối đa 20MB')
+      return
+    }
     setError('')
     setBusy(true)
     try {

@@ -30,6 +30,7 @@ export function errorHandler(err, req, res, next) {
   }
 
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ code: 400, message: 'Dữ liệu gửi lên không phải JSON hợp lệ' })
+  if (err?.type === 'entity.too.large') return res.status(413).json({ code: 413, message: 'Dữ liệu gửi lên quá lớn (ảnh vượt giới hạn cho phép)' })
 
   const n = sqlNumber(err)
   // Lỗi nghiệp vụ do stored procedure THROW: câu thông báo đã viết sẵn bằng tiếng Việt
