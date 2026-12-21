@@ -159,10 +159,12 @@ export async function completeDelivery(code, shipperId, body) {
   }
   // [Sửa nhanh] Ảnh bằng chứng đang BẮT BUỘC. Muốn cho hoàn tất không cần ảnh thì bỏ dòng throw dưới (không khuyến khích).
   if (!proof) throw new HttpError(400, 'Cần chụp ảnh bằng chứng giao hàng')
-  await callSp('sp_Delivery_Complete', { input: {
-    OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ProofPhotoUrl: [sql.VarChar(300), proof],
-    CodMethod: [sql.VarChar(10), body.codMethod ?? null], CodConfirmed: [sql.Bit, body.codConfirmed ?? false],
-  } })
+  await callSp('sp_Delivery_Complete', {
+    input: {
+      OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], ProofPhotoUrl: [sql.VarChar(300), proof],
+      CodMethod: [sql.VarChar(10), body.codMethod ?? null], CodConfirmed: [sql.Bit, body.codConfirmed ?? false],
+    }
+  })
   return getOrderDetailByCode(code)
 }
 
@@ -170,9 +172,11 @@ export async function failDelivery(code, shipperId, body) {
   const order = await orderIdFor(code)
   // retryable=true → 'failed' (đơn chờ giao lại); false → 'refused' (khách từ chối, đơn hoàn về + tự hoàn tiền trong SP).
   // Luật "giao hụt tối đa 2 lần" nằm ở sp_Delivery_Assign, không phải ở đây.
-  await callSp('sp_Delivery_Fail', { input: {
-    OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], Result: [sql.VarChar(12), body.retryable ? 'failed' : 'refused'], Reason: [sql.NVarChar(200), body.reason],
-  } })
+  await callSp('sp_Delivery_Fail', {
+    input: {
+      OrderId: [sql.Int, order.OrderId], ShipperId: [sql.Int, shipperId], Result: [sql.VarChar(12), body.retryable ? 'failed' : 'refused'], Reason: [sql.NVarChar(200), body.reason],
+    }
+  })
   return getOrderDetailByCode(code)
 }
 
