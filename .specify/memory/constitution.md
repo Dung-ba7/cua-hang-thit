@@ -1,13 +1,16 @@
 <!--
 Sync Impact Report
-- Version change: 1.5.0 → 1.6.0 (MINOR: chuẩn hóa tên tệp backend và nhóm model, DTO theo feature).
+- Version change: 1.7.0 → 1.7.1 (PATCH: ghi nhận tên dự án freshmeat).
 - Modified principles: không có.
-- Added sections: không có; cập nhật quy ước tệp trong ENG-002.
+- Added sections: không có; thêm dòng giới thiệu dự án.
 - Removed sections: không có.
 - Follow-up TODOs: không có.
 -->
 
-# Cửa hàng thịt Constitution
+# freshmeat Constitution
+
+freshmeat là hệ thống quản lý cửa hàng thịt bán lẻ. Constitution này áp dụng cho
+mọi đặc tả, kế hoạch và mã nguồn của dự án.
 
 ## Core Principles
 
@@ -56,6 +59,10 @@ Máy chủ MUST kiểm tra đầu vào, quyền theo vai trò và quyền trên 
 dụng. Ẩn thao tác trên giao diện không thay thế kiểm tra quyền ở máy chủ. Dữ liệu
 khách hàng MUST chỉ được hiển thị cho bên có quyền và trong phạm vi cần thiết.
 
+Đăng nhập MUST dùng phiên (session) lưu ở phía máy chủ; MUST NOT dùng JWT hay token
+tự chứa để xác thực. Một module xác thực duy nhất MUST cung cấp danh tính và vai
+trò cho mọi feature khác.
+
 **Rationale**: Ngăn người dùng đọc đơn của người khác hoặc tự ý sửa giá, tồn kho và
 trạng thái đơn hàng.
 
@@ -78,6 +85,11 @@ Các nhãn Layer 1–3 bên dưới là nhóm quy tắc quản trị, không ph�
 - **SEC-001: Bí mật và phân quyền.** MUST NOT lưu mật khẩu, token hoặc khóa thật
   trong mã nguồn, cấu hình đã commit, log hoặc dữ liệu kiểm thử. Thao tác sửa giá,
   điều chỉnh tồn kho và chuyển trạng thái đơn MUST kiểm tra quyền ở máy chủ.
+- **SEC-002: Bảo vệ phiên và mật khẩu.** Mật khẩu MUST được băm bằng thuật toán băm
+  chuyên dụng cho mật khẩu, có muối; MUST NOT lưu hoặc ghi log mật khẩu ở dạng gốc.
+  Định danh phiên MUST NOT đọc được từ JavaScript phía client, MUST NOT đặt trong
+  URL hay bộ nhớ trình duyệt. Đăng xuất và việc vô hiệu hóa tài khoản MUST làm phiên
+  hết hiệu lực ở phía máy chủ.
 - **DATA-001: Bất biến tồn kho.** Kiểm tra điều kiện xuất lô và cập nhật tồn MUST
   nhất quán trong cùng thao tác nguyên tử để ngăn xuất lô hết hạn, lô bị khóa hoặc
   bán vượt tồn. Nếu một thao tác nghiệp vụ thay đổi cả đơn và tồn, hai thay đổi
@@ -109,6 +121,13 @@ thay đổi quy tắc chỉ được thực hiện qua quy trình sửa đổi C
   sử dụng, plan hoặc tài liệu API MUST nêu phương thức, đường dẫn, cấu trúc yêu cầu
   và phản hồi, mã lỗi và yêu cầu quyền truy cập nếu có. Thay đổi phá vỡ hợp đồng
   MUST được cập nhật đồng bộ ở frontend và backend hoặc có phương án tương thích.
+- **ARCH-006: Xác thực tập trung bằng session.** Module xác thực MUST là nơi duy
+  nhất kiểm tra mật khẩu và quản lý phiên; phiên MUST được lưu ở phía máy chủ và
+  client chỉ giữ định danh phiên qua cookie. Mọi API cần đăng nhập MUST lấy danh
+  tính và vai trò từ phiên còn hiệu lực ở máy chủ. Feature khác MUST NOT tự xác
+  thực mật khẩu, tạo cơ chế phiên riêng hay dùng JWT. Yêu cầu làm thay đổi dữ liệu
+  từ trình duyệt MUST có bảo vệ chống giả mạo yêu cầu (CSRF). Kiểm tra quyền theo
+  vai trò thuộc từng feature và thực hiện ở máy chủ.
 
 ```text
 project/
@@ -149,6 +168,8 @@ người có thẩm quyền phê duyệt trước khi triển khai.
 - **TEST-002: Kiểm thử tích hợp.** Khi thay đổi luồng ghi đơn và tồn kho, MUST kiểm
   tra hoàn tác khi lỗi và bảo toàn tồn khi hai yêu cầu tranh cùng lượng hàng.
   Khi thay đổi quyền truy cập, MUST kiểm tra cả trường hợp được phép và bị từ chối.
+  Khi thay đổi xác thực hoặc phiên, MUST kiểm tra yêu cầu không có phiên, phiên đã
+  hết hạn và phiên đã đăng xuất đều bị từ chối.
 - **TEST-003: Bộ test tối thiểu, coverage 100%.** Báo cáo coverage của frontend và
   backend MUST đạt riêng 100% cho `statements`, `branches`, `functions` và `lines`.
   Phạm vi đo gồm toàn bộ mã ứng dụng do đội viết, kể cả file chưa được test tải;
@@ -226,4 +247,4 @@ cập nhật phiên bản cùng ngày sửa đổi.
 - **MINOR**: thêm nguyên tắc, thêm mục hoặc mở rộng quy tắc đáng kể.
 - **PATCH**: làm rõ câu chữ mà không đổi nghĩa.
 
-**Version**: 1.6.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
+**Version**: 1.7.1 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-23
