@@ -10,7 +10,7 @@
 
 **Created**: `2026-12-23`
 
-**Last Updated**: `2026-12-23`
+**Last Updated**: `2026-12-24`
 
 **Input**: User description: "Danh sách 9 nhóm user story cho warehouse management: Warehouse Configuration; Inbound Request Management; Goods Receipt Management; Stock & Batch Management; Outbound Management; Goods Return Management; Inventory Count Management; Expiry & Disposal Management; Warehouse Reporting"
 
@@ -135,7 +135,8 @@ Chín nhóm user story được bố trí thành chín use case:
 * Allowed actions: `Xem mọi dữ liệu kho; cấu hình kho, khu vực lưu trữ, mức tồn tối
   thiểu và dung sai số lượng thực đóng; duyệt hoặc từ chối yêu cầu nhập kho, phiếu
   nhập kho, yêu cầu xuất kho, phiếu kiểm kê, yêu cầu tiêu hủy; quyết định xử lý hàng
-  trả lại; xem lịch sử biến động và báo cáo.`
+  trả lại; kiểm tra và cho bán lại lô đã cách ly sau xử lý; xem lịch sử biến động và
+  báo cáo.`
 
 ### Actor: `Nhân viên kho`
 
@@ -144,7 +145,8 @@ Chín nhóm user story được bố trí thành chín use case:
 * Allowed actions: `Xem tồn kho, lô hàng và cấu hình kho; tạo, cập nhật, gửi duyệt,
   ghi phản hồi nhà cung cấp và hủy yêu cầu nhập kho; tạo và gửi duyệt phiếu nhập
   kho; tạo yêu cầu xuất kho, phân bổ lô, lấy hàng, lập phiếu xuất kho và xác nhận
-  xuất; nhận và kiểm tra hàng trả lại; lập phiếu kiểm kê; tạo yêu cầu tiêu hủy.`
+  xuất; nhận và kiểm tra hàng trả lại; cách ly lô đang lưu khi phát hiện hư hỏng;
+  lập phiếu kiểm kê; tạo yêu cầu tiêu hủy.`
 
 ### Actor: `Nghiệp vụ bán hàng`
 
@@ -233,7 +235,9 @@ Chín nhóm user story được bố trí thành chín use case:
   hồi và ngày giao xác nhận.
 - **UC02-07**: WHEN nhân viên kho hủy yêu cầu ở trạng thái "nháp", "chờ duyệt" hoặc
   "đã duyệt" mà chưa có phiếu nhập kho, kèm lý do, THE system SHALL chuyển yêu cầu
-  sang "đã hủy" và ghi lý do.
+  sang "đã hủy" và ghi lý do, người hủy, thời điểm hủy; WHERE yêu cầu đã được duyệt,
+  THE system SHALL giữ nguyên nội dung, người duyệt và thời điểm duyệt, không xóa
+  yêu cầu.
 - **UC02-08**: WHERE yêu cầu đã có phiếu nhập kho, đã hoàn tất, bị từ chối hoặc đã
   hủy, THE system SHALL từ chối việc hủy với lỗi INVALID_STATE.
 - **UC02-09**: THE system SHALL hiển thị danh sách yêu cầu nhập kho và cho phép lọc
@@ -241,7 +245,8 @@ Chín nhóm user story được bố trí thành chín use case:
 - **UC02-10**: THE system SHALL hiển thị chi tiết yêu cầu gồm nhà cung cấp, từng
   dòng (sản phẩm, số lượng dự kiến, giá mua, thành tiền dự kiến), ngày giao dự
   kiến, ngày giao xác nhận, phản hồi của nhà cung cấp, trạng thái, người tạo, người
-  duyệt hoặc từ chối và lý do.
+  duyệt hoặc từ chối, thời điểm quyết định, người hủy, thời điểm hủy, lý do từ chối
+  hoặc hủy.
 - **UC02-11**: WHERE người dùng không có quyền thực hiện thao tác, THE system SHALL
   từ chối với lỗi AUTHORIZATION_DENIED.
 
@@ -260,7 +265,9 @@ Chín nhóm user story được bố trí thành chín use case:
   lượng hư hỏng và số lượng từ chối.
 - **UC03-04**: THE system SHALL tạo một lô ở trạng thái "chờ duyệt" cho số lượng
   được nhận của mỗi dòng với mã lô, ngày sản xuất hoặc đóng gói, hạn sử dụng, nhà
-  cung cấp và khu vực lưu trữ đã ghi; lô chờ duyệt SHALL NOT được tính vào tồn kho.
+  cung cấp và khu vực lưu trữ đã ghi. Số lượng được nhận nằm ở dòng phiếu nhập;
+  tồn hiện có và số lượng đã giữ của lô chờ duyệt SHALL bằng 0, chưa có dòng sổ kho
+  và lô SHALL NOT được tính vào ba chỉ số tồn kho.
 - **UC03-05**: WHERE một dòng có số lượng được nhận lớn hơn 0 và hạn sử dụng trước
   ngày nhận, THE system SHALL từ chối với lỗi INVALID_EXPIRY_DATE.
 - **UC03-06**: WHERE một dòng có số lượng được nhận lớn hơn 0 và nhiệt độ đo nằm
@@ -274,12 +281,13 @@ Chín nhóm user story được bố trí thành chín use case:
   chuyển phiếu sang "chờ duyệt"; sau đó phiếu không sửa được.
 - **UC03-09**: WHEN quản lý duyệt phiếu "chờ duyệt", THE system SHALL chuyển phiếu
   sang "đã duyệt", chuyển các lô của phiếu sang "đang lưu" với chất lượng "đạt",
-  tăng tồn hiện có của các lô bằng số lượng được nhận, ghi dòng sổ kho loại "nhập
-  kho" và chuyển yêu cầu nhập kho liên kết sang "đã hoàn tất".
+  tăng tồn hiện có của mỗi lô từ 0 bằng số lượng được nhận trên dòng phiếu tương
+  ứng, ghi một dòng sổ kho loại "nhập kho" cho mỗi lô và chuyển yêu cầu nhập kho
+  liên kết sang "đã hoàn tất".
 - **UC03-10**: WHERE quản lý từ chối phiếu "chờ duyệt" kèm lý do, THE system SHALL
   chuyển phiếu sang "bị từ chối", chuyển các lô của phiếu sang "đã hủy" và không
-  thay đổi tồn kho hay sổ kho; nhân viên kho có thể tạo phiếu nhập mới từ cùng yêu
-  cầu.
+  thay đổi tồn kho hay sổ kho; tồn hiện có của các lô đó vẫn bằng 0. Nhân viên kho
+  có thể tạo phiếu nhập mới từ cùng yêu cầu.
 - **UC03-11**: THE system SHALL hiển thị danh sách phiếu nhập kho và cho phép lọc
   theo nhà cung cấp, ngày nhận và trạng thái.
 - **UC03-12**: THE system SHALL hiển thị chi tiết phiếu gồm yêu cầu liên kết, từng
@@ -291,8 +299,8 @@ Chín nhóm user story được bố trí thành chín use case:
 
 ### UC04 — Tồn kho và lô hàng
 
-- **UC04-01**: THE system SHALL hiển thị tồn kho theo sản phẩm gồm tồn hiện có, đã
-  giữ và có thể sử dụng, theo đơn vị của sản phẩm.
+- **UC04-01**: THE system SHALL hiển thị tồn kho theo sản phẩm gồm tồn hiện có, tồn
+  chưa giữ và tồn có thể xuất, theo đơn vị của sản phẩm.
 - **UC04-02**: THE system SHALL hiển thị chi tiết từng lô gồm sản phẩm, mã lô, nhà
   cung cấp, số lượng hiện có, số lượng đã giữ, hạn sử dụng, ngày sản xuất hoặc đóng
   gói, khu vực lưu trữ, trạng thái chất lượng và phiếu nhập liên kết.
@@ -301,7 +309,7 @@ Chín nhóm user story được bố trí thành chín use case:
   mọi điều kiện đang chọn.
 - **UC04-04**: THE system SHALL sắp xếp danh sách lô theo hạn sử dụng tăng dần, rồi
   đến ngày nhập tăng dần.
-- **UC04-05**: THE system SHALL đánh dấu "tồn thấp" sản phẩm có tồn có thể sử dụng
+- **UC04-05**: THE system SHALL đánh dấu "tồn thấp" sản phẩm có tồn có thể xuất
   nhỏ hơn mức tồn tối thiểu đã đặt.
 - **UC04-06**: WHEN quản lý mở lịch sử biến động của một sản phẩm hoặc lô, THE
   system SHALL hiển thị các dòng sổ kho theo thời điểm giảm dần gồm nhập kho, xuất
@@ -310,6 +318,28 @@ Chín nhóm user story được bố trí thành chín use case:
 - **UC04-07**: WHERE người dùng không có vai trò quản lý hoặc nhân viên kho, hoặc
   nhân viên kho mở lịch sử biến động, THE system SHALL từ chối với lỗi
   AUTHORIZATION_DENIED.
+- **UC04-08**: WHEN nhân viên kho phát hiện lô đang lưu, chất lượng "đạt" có phần
+  hàng hư hỏng và ghi lý do, bằng chứng, THE system SHALL chuyển ngay chất lượng
+  của cả lô sang "cách ly" và ghi người thực hiện, thời điểm; tồn hiện có SHALL
+  không đổi, tồn có thể xuất của lô SHALL bằng 0. Với mọi yêu cầu xuất kho đang
+  giữ lô đó, THE system
+  SHALL xử lý ngay theo UC05-14 trong cùng thao tác cách ly; SHALL NOT cho phép
+  bàn giao theo phiếu xuất cũ.
+- **UC04-09**: WHEN quản lý kiểm tra lại lô đã cách ly theo UC04-08 sau khi yêu cầu
+  tiêu hủy phần hỏng của lần cách ly đó được duyệt theo UC08-05, THE system SHALL
+  cho phép ghi kết quả kiểm tra phần còn lại (chất lượng, tình trạng bao bì, nhiệt
+  độ đo tại khu vực lưu trữ, người kiểm tra, thời điểm và ghi chú). WHERE phần còn
+  lại đạt chất lượng, bao bì đạt, chưa hết hạn, khu vực đang dùng và nhiệt độ đo
+  nằm trong dải của khu vực, THE system SHALL chuyển chất lượng lô về "đạt" và ghi
+  lịch sử trên giá trị mới nhất trong cùng thao tác; SHALL không đổi tồn hiện có
+  hoặc ghi dòng sổ kho. WHERE không đáp ứng một trong các điều kiện đó, THE system
+  SHALL giữ lô ở trạng thái "cách ly" và từ
+  chối cho bán lại với lỗi INVALID_STATE.
+- **UC04-10**: WHERE lô chưa được cách ly theo UC04-08, chưa có yêu cầu tiêu hủy
+  phần hỏng được duyệt cho lần cách ly hiện tại, hoặc còn yêu cầu tiêu hủy phần
+  hỏng của lần đó đang "chờ duyệt", THE system SHALL NOT cho chuyển chất lượng lô
+  về "đạt" và SHALL trả INVALID_STATE. Quy trình cho bán lại theo UC04-09 không
+  áp dụng cho lô tạo từ hàng trả ở trạng thái "cách ly" theo UC06-06.
 
 ### UC05 — Yêu cầu xuất kho
 
@@ -322,32 +352,44 @@ Chín nhóm user story được bố trí thành chín use case:
 - **UC05-03**: WHEN quản lý duyệt yêu cầu "chờ duyệt", THE system SHALL chuyển yêu
   cầu sang "đã duyệt" và ghi người duyệt, thời điểm duyệt; WHERE quản lý từ chối
   kèm lý do, THE system SHALL chuyển yêu cầu sang "bị từ chối" và ghi lý do.
-- **UC05-04**: WHEN nhân viên kho yêu cầu phân bổ lô cho một yêu cầu "đã duyệt" đủ
-  tồn cho mọi dòng, THE system SHALL tự phân bổ các lô đủ điều kiện theo BR-005,
-  tăng số lượng đã giữ của các lô được chọn bằng số lượng phân bổ và chuyển yêu cầu
-  sang "đã phân bổ".
-- **UC05-05**: WHERE tồn có thể sử dụng không đủ cho bất kỳ dòng nào, THE system SHALL
+- **UC05-04**: WHEN nhân viên kho yêu cầu phân bổ lô cho một yêu cầu "đã duyệt" có
+  đủ tồn có thể xuất cho mọi dòng, THE system SHALL tự phân bổ các lô đủ điều kiện
+  theo BR-005, tăng số lượng đã giữ của các lô được chọn bằng số lượng phân bổ và
+  chuyển yêu cầu sang "đã phân bổ".
+- **UC05-05**: WHERE tồn có thể xuất không đủ cho bất kỳ dòng nào, THE system SHALL
   không phân bổ và không giữ lô nào; WHEN nhân viên kho ghi báo cáo thiếu hàng (sản
-  phẩm, số lượng cần, số lượng có thể sử dụng), THE system SHALL chuyển yêu cầu sang
+  phẩm, số lượng cần, số lượng có thể xuất), THE system SHALL chuyển yêu cầu sang
   "thiếu hàng".
 - **UC05-06**: WHILE yêu cầu ở trạng thái "thiếu hàng", quản lý SHALL được từ chối
   yêu cầu kèm lý do; WHEN nhân viên kho phân bổ lại và đủ hàng, THE system SHALL
   chuyển yêu cầu sang "đã phân bổ".
-- **UC05-07**: WHEN nhân viên kho lấy hàng, nhân viên kho SHALL được ghi số lượng
-  thực đóng cho từng lô đã phân bổ; số lượng thực đóng phải lớn hơn 0 và không vượt
-  số lượng đã phân bổ của lô đó.
-- **UC05-08**: WHERE sản phẩm theo kg có tổng số lượng thực đóng nằm ngoài khoảng
-  dung sai đã cấu hình so với số lượng đặt, hoặc sản phẩm theo đơn vị đếm có số
-  lượng thực đóng khác số lượng đặt (BR-019), THE system SHALL từ chối với lỗi
-  QUANTITY_LIMIT_EXCEEDED.
+- **UC05-07**: WHEN nhân viên kho lấy hàng và ghi số lượng thực đóng cho từng lô đã
+  phân bổ, THE system SHALL yêu cầu số lượng thực đóng lớn hơn 0. WHERE số lượng
+  thực đóng vượt số lượng đã phân bổ của lô, THE system SHALL chỉ chấp nhận sau khi
+  kiểm tra lô vẫn đủ điều kiện phân bổ theo BR-003, tồn chưa giữ của chính lô đủ
+  cho phần vượt, và phân bổ, giữ bổ sung phần vượt cho yêu cầu xuất kho. Việc kiểm
+  tra và giữ bổ sung SHALL dùng giá trị tồn mới nhất trong cùng một thao tác; WHERE
+  không đáp ứng các điều kiện này, THE system SHALL từ chối với lỗi
+  QUANTITY_LIMIT_EXCEEDED mà không thay đổi số lượng đã phân bổ hoặc đã giữ.
+- **UC05-08**: WHEN nhân viên kho hoàn tất đóng hàng để lập phiếu xuất kho, THE
+  system SHALL tính tổng số lượng thực đóng của từng sản phẩm từ tất cả các lô của
+  sản phẩm đó. WHERE tổng của sản phẩm theo kg nằm ngoài khoảng dung sai đã cấu
+  hình so với số lượng đặt, hoặc tổng của sản phẩm theo đơn vị đếm khác số lượng
+  đặt (BR-019), THE system SHALL từ chối với lỗi QUANTITY_LIMIT_EXCEEDED.
 - **UC05-09**: WHEN nhân viên kho lập phiếu xuất kho cho một yêu cầu "đã phân bổ" đã
   ghi đủ số lượng thực đóng, THE system SHALL tạo phiếu gồm mã đơn hàng và từng dòng
   (sản phẩm, mã lô, số lượng thực xuất bằng số lượng thực đóng), và chuyển yêu cầu
-  sang "chờ xuất".
-- **UC05-10**: WHEN nhân viên kho xác nhận xuất kho sau khi bàn giao hàng cho shipper,
-  kèm tên shipper và thời điểm bàn giao, THE system SHALL chuyển yêu cầu và phiếu
-  xuất sang "đã xuất kho", giảm tồn hiện có của từng lô bằng số lượng thực xuất,
-  giảm số lượng đã giữ bằng số lượng đã phân bổ và ghi dòng sổ kho loại "xuất kho".
+  sang "chờ xuất"; mỗi yêu cầu chỉ có một phiếu xuất "chờ xuất" tại một thời điểm.
+- **UC05-10**: WHEN nhân viên kho chuẩn bị bàn giao theo một yêu cầu và phiếu xuất
+  đều ở trạng thái "chờ xuất", THE system SHALL kiểm tra lại mọi lô đã phân bổ còn
+  ở trạng thái "đang lưu", chất lượng "đạt" và chưa hết hạn; lô đã giữ hết tồn chưa
+  giữ vẫn hợp lệ cho yêu cầu này.
+  WHERE có lô không còn đủ điều kiện, THE system SHALL xử lý theo UC05-14 và SHALL
+  NOT cho phép xác nhận bàn giao theo phiếu xuất hiện tại. WHEN mọi lô vẫn
+  đủ điều kiện và nhân viên kho xác nhận đã bàn giao hàng cho shipper, kèm tên
+  shipper và thời điểm bàn giao, THE system SHALL chuyển yêu cầu và phiếu xuất sang
+  "đã xuất kho", giảm tồn hiện có của từng lô bằng số lượng thực xuất, giảm số
+  lượng đã giữ bằng số lượng đã phân bổ và ghi dòng sổ kho loại "xuất kho".
 - **UC05-11**: THE system SHALL ghi nhận chênh lệch giữa số lượng đặt và số lượng
   thực xuất của từng sản phẩm để nghiệp vụ bán hàng đọc, và SHALL NOT sửa dữ liệu đơn
   hàng.
@@ -356,30 +398,54 @@ Chín nhóm user story được bố trí thành chín use case:
   bổ, thực đóng, thực xuất, thông tin giao hàng và trạng thái.
 - **UC05-13**: WHERE người dùng không có quyền thực hiện thao tác, THE system SHALL
   từ chối với lỗi AUTHORIZATION_DENIED.
+- **UC05-14**: WHERE kiểm tra trước bàn giao phát hiện lô đã phân bổ hết hạn, không
+  còn "đạt" hoặc không còn ở trạng thái "đang lưu", hoặc nhân viên kho cách ly lô
+  đang được giữ theo UC04-08, THE system SHALL xử lý mọi yêu cầu bị ảnh hưởng đang
+  "đã phân bổ" hoặc "chờ xuất". Với yêu cầu "chờ xuất", THE system SHALL đánh dấu
+  phiếu xuất hiện tại là "không còn hiệu lực" kèm lý do và thời điểm. THE system
+  SHALL hủy phân bổ và giải phóng số lượng đã giữ của lô không hợp lệ, rồi tự phân
+  bổ lại đúng số lượng đó từ các lô đủ điều kiện theo BR-003 và BR-005 trên giá trị
+  tồn mới nhất. WHERE đủ hàng thay thế cho mọi dòng, THE system SHALL giữ hoặc
+  chuyển yêu cầu về "đã phân bổ" và xóa số lượng thực đóng của lô không hợp lệ;
+  nhân viên kho SHALL lấy, đóng phần thay thế và lập phiếu xuất mới nếu phiếu cũ
+  không còn hiệu lực. WHERE không đủ hàng thay thế cho bất kỳ dòng nào, THE system
+  SHALL giải phóng toàn bộ số lượng đã giữ của yêu cầu, xóa số lượng thực đóng,
+  ghi báo cáo thiếu hàng và chuyển yêu cầu sang "thiếu hàng". Các yêu cầu bị ảnh
+  hưởng SHALL được xử lý theo thời điểm tạo tăng dần, rồi mã yêu cầu tăng dần.
+  Toàn bộ việc đổi trạng thái và thay đổi phân bổ SHALL được lưu cùng thao tác
+  phát hiện hoặc cách ly; việc xử lý SHALL không thay đổi tồn hiện có hoặc ghi dòng
+  sổ kho.
 
 ### UC06 — Nhận hàng trả lại
 
 - **UC06-01**: WHEN nhân viên kho nhận hàng trả lại, THE system SHALL cho phép lập
   phiếu nhận hàng trả gồm mã đơn hàng gốc (nếu có), thời điểm nhận và từng dòng
   (sản phẩm, lô gốc nếu xác định được, số lượng thực nhận lại, hạn sử dụng, khu vực
-  lưu trữ, chất lượng, tình trạng bao bì, nhiệt độ đo, ghi chú kiểm tra); phiếu ở
-  trạng thái "chờ xử lý".
+  lưu trữ, kết quả kiểm tra chất lượng "đạt" hoặc "không đạt", tình trạng bao bì,
+  nhiệt độ đo, ghi chú kiểm tra); kết quả chất lượng phải xét cả tình trạng bao bì.
+  Phiếu ở trạng thái "chờ xử lý".
 - **UC06-02**: WHILE phiếu ở trạng thái "chờ xử lý", hàng trả lại SHALL NOT được
-  tính vào tồn hiện có và tồn có thể sử dụng.
+  tính vào tồn hiện có, tồn chưa giữ hoặc tồn có thể xuất.
 - **UC06-03**: WHEN quản lý quyết định xử lý cho từng dòng ("nhập lại kho", "cách
   ly", "tiêu hủy"), THE system SHALL ghi quyết định, người quyết định và thời điểm;
   WHEN mọi dòng đã có quyết định, THE system SHALL chuyển phiếu sang "đã xử lý".
-- **UC06-04**: WHERE quyết định là "nhập lại kho", THE system SHALL tạo một lô mới
-  từ dòng hàng trả với số lượng hiện có bằng số lượng thực nhận lại, trạng thái "đang
-  lưu", chất lượng "đạt", hạn sử dụng và khu vực lưu trữ của dòng, và ghi dòng sổ
-  kho loại "nhập trả lại".
-- **UC06-05**: WHERE lô gốc đã hết hạn hoặc đang cách ly, THE system SHALL NOT cho
-  phép quyết định "nhập lại kho" và SHALL từ chối với lỗi INVALID_STATE.
+- **UC06-04**: WHERE quản lý quyết định "nhập lại kho" cho dòng hàng trả đủ điều
+  kiện theo UC06-05, THE system SHALL tự cấp mã lô duy nhất theo sản phẩm và tạo
+  một lô mới với số lượng hiện có bằng số lượng thực nhận lại, số lượng đã giữ bằng
+  0, trạng thái "đang lưu", chất lượng "đạt", hạn sử dụng và khu vực lưu trữ của
+  dòng, và ghi dòng sổ kho loại "nhập trả lại" bằng số lượng thực nhận lại.
+- **UC06-05**: WHERE hàng trả có kết quả kiểm tra chất lượng "không đạt", đã hết hạn
+  tại thời điểm quyết định, nhiệt độ đo nằm ngoài dải nhiệt độ của khu vực lưu trữ
+  đã chọn, khu vực đó không còn "đang dùng", hoặc lô gốc (nếu xác định được) đã hết
+  hạn hay đang cách ly, THE system SHALL NOT cho phép quyết định "nhập lại kho" và
+  SHALL từ chối với lỗi INVALID_STATE; quản lý SHALL chọn "cách ly" hoặc "tiêu hủy".
 - **UC06-06**: WHERE quyết định là "cách ly", THE system SHALL tạo lô mới từ dòng
-  hàng trả với chất lượng "cách ly" và ghi dòng sổ kho loại "nhập trả lại"; lô cách
-  ly SHALL NOT được phân bổ hay xuất kho.
+  hàng trả với mã lô duy nhất do hệ thống cấp, số lượng hiện có bằng số lượng thực
+  nhận lại, số lượng đã giữ bằng 0, trạng thái "đang lưu", chất lượng "cách ly",
+  hạn sử dụng và khu vực lưu trữ của dòng, và ghi dòng sổ kho loại "nhập trả lại"
+  bằng số lượng thực nhận lại; lô cách ly SHALL NOT được phân bổ hay xuất kho.
 - **UC06-07**: WHERE quyết định là "tiêu hủy", THE system SHALL ghi dòng hàng trả là
-  đã tiêu hủy, không tạo lô và không thay đổi tồn kho.
+  đã tiêu hủy, SHALL NOT tạo lô hay dòng sổ kho và SHALL NOT thay đổi tồn kho.
 - **UC06-08**: THE system SHALL hiển thị danh sách phiếu nhận hàng trả với lọc theo
   mã đơn hàng, ngày nhận và trạng thái.
 - **UC06-09**: WHERE người dùng không có quyền thực hiện thao tác, THE system SHALL
@@ -387,9 +453,11 @@ Chín nhóm user story được bố trí thành chín use case:
 
 ### UC07 — Kiểm kê
 
-- **UC07-01**: WHEN nhân viên kho lập phiếu kiểm kê và chọn các lô đang lưu, THE
-  system SHALL tạo phiếu ở trạng thái "nháp" và ghi số lượng theo sổ của từng lô tại
-  thời điểm lập.
+- **UC07-01**: WHEN nhân viên kho lập phiếu kiểm kê và chọn các lô đang lưu chưa
+  thuộc phiếu kiểm kê nào ở trạng thái "nháp" hoặc "chờ duyệt", THE system SHALL
+  tạo phiếu ở trạng thái "nháp" và ghi số lượng theo sổ của từng lô tại thời điểm
+  lập. WHERE bất kỳ lô nào đã thuộc phiếu kiểm kê "nháp" hoặc "chờ duyệt", THE
+  system SHALL từ chối với lỗi INVALID_STATE và không tạo phiếu mới.
 - **UC07-02**: WHILE phiếu ở trạng thái "nháp", nhân viên kho SHALL được ghi số
   lượng thực tế của từng lô; THE system SHALL tính chênh lệch bằng số lượng thực tế
   trừ số lượng theo sổ.
@@ -419,12 +487,17 @@ Chín nhóm user story được bố trí thành chín use case:
   hạn"; lô hết hạn SHALL NOT được phân bổ hay xuất kho.
 - **UC08-03**: WHEN nhân viên kho tạo yêu cầu tiêu hủy gồm ít nhất một dòng (lô, số
   lượng, lý do: "hết hạn", "hư hỏng", "hỏng bao bì") và mô tả bằng chứng, THE system
-  SHALL tạo yêu cầu ở trạng thái "chờ duyệt".
+  SHALL tạo yêu cầu ở trạng thái "chờ duyệt". WHERE yêu cầu xử lý phần hỏng của lô
+  đã cách ly theo UC04-08, dòng tiêu hủy SHALL tham chiếu lần cách ly đang còn hiệu
+  lực tương ứng; WHERE lần cách ly đã được cho bán lại, THE system SHALL từ chối
+  tham chiếu đó với lỗi INVALID_STATE.
 - **UC08-04**: WHERE số lượng tiêu hủy của một lô lớn hơn tồn hiện có trừ số lượng
   đã giữ của lô, THE system SHALL từ chối với lỗi INSUFFICIENT_STOCK.
 - **UC08-05**: WHEN quản lý duyệt yêu cầu "chờ duyệt", THE system SHALL giảm tồn
   hiện có của từng lô theo số lượng tiêu hủy, ghi dòng sổ kho loại "tiêu hủy" kèm lý
-  do và chuyển yêu cầu sang "đã duyệt".
+  do và chuyển yêu cầu sang "đã duyệt". WHERE dòng tiêu hủy gắn với lần cách ly
+  theo UC04-08, phần tồn còn lại của lô SHALL tiếp tục ở trạng thái chất lượng
+  "cách ly" cho đến khi quản lý kiểm tra và cho bán lại theo UC04-09.
 - **UC08-06**: WHERE quản lý từ chối yêu cầu "chờ duyệt" kèm lý do, THE system SHALL
   chuyển yêu cầu sang "bị từ chối" và không thay đổi tồn kho.
 - **UC08-07**: THE system SHALL hiển thị danh sách yêu cầu tiêu hủy với lọc theo lý
@@ -434,9 +507,9 @@ Chín nhóm user story được bố trí thành chín use case:
 
 ### UC09 — Báo cáo kho
 
-- **UC09-01**: THE system SHALL hiển thị bảng điều khiển gồm: tồn hiện có, đã giữ và
-  có thể sử dụng theo sản phẩm; danh sách sản phẩm tồn thấp; danh sách lô sắp hết
-  hạn và lô đã hết hạn; số yêu cầu nhập kho chờ duyệt, phiếu nhập kho chờ duyệt,
+- **UC09-01**: THE system SHALL hiển thị bảng điều khiển gồm: tồn hiện có, tồn chưa
+  giữ và tồn có thể xuất theo sản phẩm; danh sách sản phẩm tồn thấp; danh sách lô
+  sắp hết hạn và lô đã hết hạn; số yêu cầu nhập kho chờ duyệt, phiếu nhập kho chờ duyệt,
   yêu cầu xuất kho chờ duyệt, phiếu kiểm kê chờ duyệt, yêu cầu tiêu hủy chờ duyệt
   và phiếu nhận hàng trả chờ xử lý.
 - **UC09-02**: WHEN quản lý xem báo cáo nhập kho với lọc theo sản phẩm, nhà cung cấp
@@ -461,32 +534,40 @@ Chín nhóm user story được bố trí thành chín use case:
 * **BR-001 — Theo dõi theo đơn vị sản phẩm**: Mọi số lượng trong kho dùng đơn vị của
   sản phẩm do danh mục sản phẩm quy định: kg (chính xác đến gam) hoặc đơn vị đếm
   (số nguyên). Mỗi lô dùng đúng đơn vị của sản phẩm; không quy đổi đơn vị.
-* **BR-002 — Ba loại tồn**: Tồn hiện có là số lượng đang nằm trong kho; đã giữ là số
-  lượng đã phân bổ cho yêu cầu xuất kho chưa xuất; có thể sử dụng bằng tồn hiện có
-  trừ đã giữ và không nhỏ hơn 0.
+* **BR-002 — Ba loại tồn**: Tồn hiện có của sản phẩm là tổng số lượng hiện có của
+  các lô đã được ghi nhận vào kho, kể cả lô cách ly hoặc hết hạn; lô chờ duyệt không
+  được tính. Số lượng đã giữ của lô là số lượng đã phân bổ cho yêu cầu xuất kho chưa
+  xuất. Tồn chưa giữ của mỗi lô bằng số lượng hiện có trừ số lượng đã giữ của lô và
+  không nhỏ hơn 0; tồn chưa giữ của sản phẩm là tổng của các lô. Tồn có thể xuất
+  của sản phẩm bằng tổng tồn chưa giữ của các lô đủ điều kiện phân bổ theo BR-003;
+  lô không đủ điều kiện đóng góp 0.
 * **BR-003 — Lô đủ điều kiện để phân bổ**: Lô đang lưu, chất lượng "đạt", chưa hết
-  hạn và có tồn có thể sử dụng lớn hơn 0.
+  hạn và có tồn chưa giữ lớn hơn 0.
 * **BR-004 — Hết hạn và sắp hết hạn**: Lô còn dùng đến hết ngày hạn sử dụng. Lô hết
   hạn từ ngày liền sau ngày hạn sử dụng. Lô sắp hết hạn là lô còn hàng có hạn sử dụng
   trong 3 ngày tới tính cả hôm nay.
 * **BR-005 — Thứ tự phân bổ**: Trừ lô có hạn sử dụng sớm nhất trước; cùng hạn sử
   dụng thì ngày nhập sớm nhất trước; cùng ngày nhập thì mã lô xếp trước theo thứ tự
-  chữ cái trước. Mỗi lô chỉ lấy trong phạm vi tồn có thể sử dụng.
+  chữ cái trước. Mỗi lô chỉ lấy trong phạm vi tồn chưa giữ của lô đó.
 * **BR-006 — Trạng thái yêu cầu nhập kho**: "nháp" → "chờ duyệt" → "đã duyệt" hoặc
-  "bị từ chối"; "đã duyệt" → "đã hoàn tất" khi phiếu nhập kho liên kết được duyệt,
-  hoặc "đã hủy"; "nháp", "chờ duyệt", "đã duyệt" → "đã hủy".
+  "bị từ chối"; "đã duyệt" → "đã hoàn tất" khi phiếu nhập kho liên kết được duyệt;
+  "nháp" hoặc "chờ duyệt" → "đã hủy"; "đã duyệt" → "đã hủy" chỉ khi chưa có phiếu
+  nhập kho theo UC02-07.
 * **BR-007 — Trạng thái phiếu nhập kho**: "nháp" → "chờ duyệt" → "đã duyệt" hoặc "bị
   từ chối". Một yêu cầu nhập kho đã duyệt chỉ có một phiếu nhập kho đang xử lý tại
   một thời điểm.
 * **BR-008 — Trạng thái yêu cầu xuất kho**: "chờ duyệt" → "đã duyệt" hoặc "bị từ
   chối"; "đã duyệt" → "đã phân bổ" hoặc "thiếu hàng"; "thiếu hàng" → "đã phân bổ"
-  hoặc "bị từ chối"; "đã phân bổ" → "chờ xuất" → "đã xuất kho".
+  hoặc "bị từ chối"; "đã phân bổ" → "chờ xuất"; "chờ xuất" → "đã xuất kho",
+  "đã phân bổ" hoặc "thiếu hàng"; "đã phân bổ" → "thiếu hàng" khi lô đang giữ bị
+  cách ly và không đủ hàng thay thế. Các bước quay lại hoặc chuyển sang "thiếu
+  hàng" do lô không hợp lệ thực hiện theo UC05-14.
 * **BR-009 — Sổ kho là nguồn sự thật**: Mọi thay đổi tồn hiện có tương ứng đúng một
   dòng sổ kho; tồn hiện có của lô luôn bằng tổng số lượng thay đổi của các dòng sổ
   kho của lô đó.
 * **BR-010 — Không âm tồn và xử lý tuần tự**: Không thao tác nào được làm tồn hiện có
   nhỏ hơn 0 hoặc nhỏ hơn số lượng đã giữ. Khi nhiều yêu cầu cùng tác động đến một lô,
-  hệ thống xử lý lần lượt trên giá trị mới nhất; không phân bổ vượt tồn có thể sử dụng.
+  hệ thống xử lý lần lượt trên giá trị mới nhất; không phân bổ vượt tồn có thể xuất.
 * **BR-011 — Chênh lệch nhập kho**: Số lượng thiếu bằng số lượng dự kiến trừ số
   lượng thực nhận; số lượng được nhận bằng số lượng thực nhận trừ số lượng hư hỏng
   và số lượng từ chối.
@@ -495,14 +576,26 @@ Chín nhóm user story được bố trí thành chín use case:
 * **BR-013 — Sức chứa khu vực**: Sức chứa và khối lượng đang lưu của khu vực tính bằng
   kg, chỉ tính các lô của sản phẩm theo kg; vượt sức chứa chỉ tạo cảnh báo, không chặn
   thao tác.
-* **BR-014 — Hàng trả lại**: Mỗi dòng hàng trả lại được ghi thành một lô riêng kèm
-  tham chiếu lô gốc; hàng chờ quyết định không tính vào tồn kho.
+* **BR-014 — Hàng trả lại**: Mỗi dòng hàng trả được quyết định "nhập lại kho" hoặc
+  "cách ly" tạo một lô riêng với mã duy nhất do hệ thống cấp, kèm tham chiếu lô gốc
+  nếu xác định được. Dòng được quyết định "tiêu hủy" không tạo lô hay dòng sổ kho
+  và không thay đổi tồn kho; hàng chờ quyết định không tính vào tồn kho.
 * **BR-015 — Điều chỉnh kiểm kê**: Điều chỉnh bằng chênh lệch tại thời điểm đếm và
-  được cộng vào tồn hiện có tại thời điểm duyệt.
+  được cộng vào tồn hiện có tại thời điểm duyệt. Mỗi lô chỉ được thuộc một phiếu
+  kiểm kê ở trạng thái "nháp" hoặc "chờ duyệt" tại một thời điểm; khi nhiều người
+  cùng lập phiếu cho một lô, chỉ một phiếu được tạo. Sau khi phiếu được duyệt hoặc
+  từ chối, lô mới được chọn vào phiếu kiểm kê khác.
 * **BR-016 — Giới hạn tiêu hủy**: Chỉ tiêu hủy trong phạm vi tồn hiện có trừ số
-  lượng đã giữ.
-* **BR-017 — Duyệt không đảo ngược**: Chứng từ đã duyệt không sửa, không hủy; sai
-  sót được xử lý bằng chứng từ mới (phiếu kiểm kê, yêu cầu tiêu hủy).
+  lượng đã giữ. Lô hết hạn hoặc được cách ly khi đang giữ cho đơn hàng chỉ được
+  tiêu hủy phần đã giữ sau khi số lượng đó được giải phóng theo UC05-14. Với lô
+  cách ly do phát hiện phần hỏng trong kho, phần còn lại chỉ được cho bán lại sau
+  khi phần hỏng đã được tiêu hủy qua yêu cầu được duyệt và được quản lý kiểm tra
+  đạt theo UC04-09.
+* **BR-017 — Duyệt không đảo ngược**: Chứng từ đã duyệt không được sửa nội dung hoặc
+  xóa; quyết định duyệt và lịch sử được giữ lại. Riêng yêu cầu nhập kho đã duyệt
+  nhưng chưa có phiếu nhập kho được chuyển sang "đã hủy" kèm lý do theo UC02-07 mà
+  không sửa nội dung hoặc xóa quyết định duyệt. Sai sót về tồn kho được xử lý bằng
+  chứng từ mới (phiếu kiểm kê, yêu cầu tiêu hủy).
 * **BR-018 — Tách kho và bán hàng**: Feature này chỉ đọc đơn hàng đã xác nhận và ghi
   số lượng thực xuất; không sửa dữ liệu đơn hàng hay số lượng sản phẩm dùng cho bán
   hàng.
@@ -512,6 +605,14 @@ Chín nhóm user story được bố trí thành chín use case:
   sản phẩm theo đơn vị đếm, số lượng thực đóng phải bằng số lượng đặt.
 * **BR-020 — Một đơn hàng một yêu cầu xuất kho**: Mỗi đơn hàng chỉ có một yêu cầu
   xuất kho đang xử lý tại một thời điểm.
+* **BR-021 — Cách ly và cho bán lại lô đang lưu**: Nhân viên kho được cách ly ngay
+  cả lô đang lưu khi phát hiện hư hỏng, không cần duyệt trước. Cách ly hoặc cho bán
+  lại chỉ đổi trạng thái chất lượng, không đổi tồn hiện có và không ghi dòng sổ kho;
+  mọi lần đổi trạng thái phải có lịch sử người thực hiện, thời điểm và lý do hoặc
+  kết quả kiểm tra. Chỉ quản lý được cho bán lại phần còn đạt sau khi phần hỏng của
+  lần cách ly đã được tiêu hủy qua yêu cầu được duyệt; lô hết hạn hoặc không đạt
+  điều kiện bảo quản tiếp tục bị cách ly. Lô tạo từ hàng trả ở trạng thái "cách ly"
+  theo UC06-06 không thuộc luồng cho bán lại này.
 
 ### Validation Rules
 
@@ -555,17 +656,21 @@ Chín nhóm user story được bố trí thành chín use case:
   * Expected result: `Từ chối với ORDER_NOT_CONFIRMED, INVALID_STATE hoặc
     INVALID_INPUT.`
 * **VR-010 — `Số lượng thực đóng`**
-  * Rule: `Lớn hơn 0, đúng độ chính xác của đơn vị sản phẩm và không vượt số lượng đã
-    phân bổ của lô.`
+  * Rule: `Lớn hơn 0 và đúng độ chính xác của đơn vị sản phẩm; nếu vượt số lượng đã
+    phân bổ hiện tại của lô thì phải phân bổ, giữ bổ sung thành công theo UC05-07
+    trước khi lưu. Số lượng thực đóng không vượt số lượng đã phân bổ sau bổ sung.`
   * Expected result: `Từ chối với INVALID_INPUT hoặc QUANTITY_LIMIT_EXCEEDED.`
 * **VR-011 — `Dòng phiếu nhận hàng trả`**
-  * Rule: `Số lượng thực nhận lại lớn hơn 0; chất lượng, tình trạng bao bì và nhiệt độ
-    đo bắt buộc; hạn sử dụng và khu vực lưu trữ bắt buộc khi không có lô gốc.`
+  * Rule: `Số lượng thực nhận lại lớn hơn 0; kết quả kiểm tra chất lượng thuộc "đạt"
+    hoặc "không đạt"; tình trạng bao bì và nhiệt độ đo bắt buộc; hạn sử dụng và khu
+    vực lưu trữ bắt buộc khi không có lô gốc.`
   * Expected result: `Từ chối với INVALID_INPUT.`
 * **VR-012 — `Phiếu kiểm kê`**
   * Rule: `Có ít nhất một lô đang lưu; số lượng thực tế không âm; dòng có chênh lệch
-    khác 0 phải có lý do.`
-  * Expected result: `Từ chối với INVALID_INPUT.`
+    khác 0 phải có lý do; không chọn trùng lô trong cùng phiếu hoặc chọn lô đã thuộc
+    phiếu kiểm kê "nháp" hay "chờ duyệt" khác.`
+  * Expected result: `Từ chối với INVALID_INPUT nếu dữ liệu dòng không hợp lệ;
+    INVALID_STATE nếu lô đã thuộc phiếu kiểm kê đang xử lý.`
 * **VR-013 — `Yêu cầu tiêu hủy`**
   * Rule: `Có ít nhất một dòng; lô tồn tại; số lượng lớn hơn 0 và không vượt tồn hiện
     có trừ đã giữ; lý do thuộc hết hạn, hư hỏng, hỏng bao bì; mô tả bằng chứng bắt
@@ -575,6 +680,15 @@ Chín nhóm user story được bố trí thành chín use case:
 * **VR-014 — `Dung sai số lượng thực đóng`**
   * Rule: `Số nguyên từ 0 đến 100, đơn vị phần trăm.`
   * Expected result: `Từ chối với INVALID_INPUT.`
+* **VR-015 — `Cách ly và kiểm tra cho bán lại`**
+  * Rule: `Khi cách ly theo UC04-08, lô phải đang lưu, chất lượng đạt và có tồn hiện
+    có lớn hơn 0; lý do và bằng chứng cách ly bắt buộc. Cho bán lại cần có dòng
+    tiêu hủy đã duyệt gắn với lần cách ly hiện tại, không còn dòng tiêu hủy chờ
+    duyệt gắn với lần đó,
+    phần còn lại được kiểm tra đạt chất lượng và bao bì, chưa hết hạn, khu vực đang
+    dùng và nhiệt độ đo nằm trong dải của khu vực.`
+  * Expected result: `Từ chối với INVALID_INPUT nếu thiếu lý do, bằng chứng hoặc
+    dữ liệu kiểm tra; INVALID_STATE nếu lô hay điều kiện cho bán lại không hợp lệ.`
 
 ---
 
@@ -646,8 +760,10 @@ Persistent. Một bản ghi cho mỗi sản phẩm có đặt mức.
 từ chối), confirmed_delivery_date, status (nháp, chờ duyệt, đã duyệt, bị từ chối,
 đã hoàn tất, đã hủy), reject_reason, cancel_reason, lines (product_id,
 expected_quantity, purchase_price_per_unit), created_by, created_at, submitted_at,
-decided_by, decided_at`.
-Persistent. Không sửa sau khi gửi duyệt.
+decided_by, decided_at, cancelled_by, cancelled_at`.
+Persistent. Sau khi gửi duyệt, không sửa nhà cung cấp, ngày giao dự kiến hoặc các
+dòng hàng; phản hồi nhà cung cấp, ngày giao xác nhận, trạng thái, lý do hủy và thông
+tin quyết định được cập nhật theo UC02. Không xóa yêu cầu hoặc thông tin duyệt.
 
 `goods_receipt` (phiếu nhập kho):
 `id, inbound_request_id, received_date, status (nháp, chờ duyệt, đã duyệt, bị từ
@@ -655,7 +771,9 @@ chối), reject_reason, lines (product_id, expected_quantity, purchase_price_per
 actual_quantity, missing_quantity, damaged_quantity, rejected_quantity,
 accepted_quantity, batch_id, quality_result, packaging_condition, temperature_c,
 note), created_by, created_at, decided_by, decided_at`.
-Persistent. Không sửa sau khi gửi duyệt.
+Persistent. Nội dung phiếu không sửa sau khi gửi duyệt; trạng thái, lý do từ chối
+và thông tin quyết định được cập nhật theo UC03. `accepted_quantity` ở dòng phiếu
+không làm tăng tồn kho trước khi duyệt. Phiếu đã duyệt không bị xóa.
 
 `batch` (lô hàng):
 `id, product_id, batch_code, production_date, expiry_date, supplier_id,
@@ -665,7 +783,21 @@ lại), created_at`.
 Persistent. Ràng buộc: (`product_id`, `batch_code`) duy nhất trên các lô chưa hủy;
 `on_hand_quantity` không nhỏ hơn 0 và không nhỏ hơn `reserved_quantity`. Trạng thái
 "hết hạn" và "hết hàng" được suy ra từ `expiry_date`, `on_hand_quantity` và ngày hiện
-tại, không lưu riêng.
+tại, không lưu riêng. Lô nhập kho ở trạng thái "chờ duyệt" có `on_hand_quantity = 0`
+và `reserved_quantity = 0`; khi phiếu nhập được duyệt, tồn hiện có tăng bằng
+`accepted_quantity` trên dòng phiếu và được ghi vào sổ kho. Lô từ hàng trả được hệ
+thống cấp `batch_code` duy nhất theo sản phẩm, có `on_hand_quantity` bằng số lượng
+thực nhận lại và `reserved_quantity = 0` khi quản lý quyết định nhập lại hoặc cách
+ly; lô cách ly không góp vào tồn có thể xuất.
+
+`batch_quality_event` (lịch sử chất lượng lô):
+`id, batch_id, event_type (cách ly, cho bán lại), quarantine_event_id (với sự kiện
+cho bán lại), reason, evidence_note, quality_result, packaging_condition,
+temperature_c, inspection_note, actor_id, created_at`.
+Persistent. Chỉ thêm, không sửa, không xóa. Sự kiện cách ly theo UC04-08 đánh dấu
+lần cách ly hiện tại; dòng tiêu hủy phần hỏng tham chiếu sự kiện này. Sự kiện cho
+bán lại ghi kết quả kiểm tra phần tồn sau tiêu hủy và tham chiếu đúng lần cách ly.
+Đổi trạng thái chất lượng không tạo dòng sổ kho.
 
 `stock_ledger_entry` (dòng sổ kho):
 `id, batch_id, entry_type (nhập kho, xuất kho, nhập trả lại, điều chỉnh tăng, điều
@@ -680,32 +812,38 @@ Persistent. Chỉ thêm, không sửa, không xóa.
 reject_reason, shortage_note, lines (product_id, ordered_quantity, allocations
 (batch_id, allocated_quantity, packed_quantity)), created_by, created_at,
 decided_by, decided_at`.
-Persistent. Không sửa sau khi tạo, trừ các dữ liệu phân bổ và thực đóng.
+Persistent. Không sửa thông tin lấy từ đơn hàng sau khi tạo; trạng thái, báo cáo thiếu
+hàng, phân bổ và số lượng thực đóng được cập nhật theo UC05.
 
 `goods_issue_note` (phiếu xuất kho):
-`id, outbound_request_id, order_reference, status (chờ xuất, đã xuất kho), lines
-(product_id, batch_id, dispatched_quantity), shipper_name, handed_over_at,
-confirmed_by`.
-Persistent. Không sửa, không xóa.
+`id, outbound_request_id, order_reference, status (chờ xuất, không còn hiệu lực, đã
+xuất kho), lines (product_id, batch_id, dispatched_quantity), shipper_name,
+handed_over_at, confirmed_by, invalidated_reason, invalidated_at`.
+Persistent. Nội dung dòng không sửa và phiếu không bị xóa; trạng thái cùng thông
+tin bàn giao hoặc vô hiệu hóa được cập nhật theo UC05.
 
 `goods_return` (phiếu nhận hàng trả):
 `id, order_reference, received_at, status (chờ xử lý, đã xử lý), lines (product_id,
-origin_batch_id, actual_quantity, expiry_date, storage_area_id, quality_result,
-packaging_condition, temperature_c, inspection_note, decision (nhập lại kho, cách
-ly, tiêu hủy), created_batch_id, decided_by, decided_at), created_by`.
+origin_batch_id, actual_quantity, expiry_date, storage_area_id, quality_result (đạt,
+không đạt), packaging_condition, temperature_c, inspection_note, decision (nhập lại
+kho, cách ly, tiêu hủy), created_batch_id, decided_by, decided_at), created_by`.
 Persistent.
 
 `inventory_count` (phiếu kiểm kê):
 `id, counted_at, status (nháp, chờ duyệt, đã duyệt, bị từ chối), reject_reason,
 lines (batch_id, system_quantity, actual_quantity, difference_quantity, reason (hao
 hụt, hư hỏng, sai số cân, khác)), created_by, created_at, decided_by, decided_at`.
-Persistent. Không sửa sau khi gửi duyệt.
+Persistent. Nội dung phiếu không sửa sau khi gửi duyệt; trạng thái, lý do từ chối
+và thông tin quyết định được cập nhật theo UC07. Phiếu đã duyệt không bị xóa. Một
+lô chỉ xuất hiện trong tối đa một phiếu "nháp" hoặc "chờ duyệt" tại một thời điểm.
 
 `disposal_request` (yêu cầu tiêu hủy):
 `id, status (chờ duyệt, đã duyệt, bị từ chối), reject_reason, lines (batch_id,
-quantity, reason (hết hạn, hư hỏng, hỏng bao bì), evidence_note), created_by,
+quantity, reason (hết hạn, hư hỏng, hỏng bao bì), evidence_note,
+quarantine_event_id (khi xử lý phần hỏng của lô cách ly theo UC04-08)), created_by,
 created_at, decided_by, decided_at`.
-Persistent. Không sửa sau khi tạo.
+Persistent. Nội dung yêu cầu không sửa sau khi tạo; trạng thái, lý do từ chối và
+thông tin quyết định được cập nhật theo UC08. Yêu cầu đã duyệt không bị xóa.
 
 ## 6. Error Handling
 
@@ -728,7 +866,10 @@ Persistent. Không sửa sau khi tạo.
 * Condition: `Thao tác không phù hợp với trạng thái hiện tại: sửa hay hủy yêu cầu
   nhập kho không còn ở trạng thái cho phép, tạo phiếu nhập khi yêu cầu đã có phiếu
   đang xử lý, tạo yêu cầu xuất khi đơn hàng đã có yêu cầu đang xử lý, nhập lại kho
-  hàng trả có lô gốc hết hạn hoặc đang cách ly, xóa khu vực còn lô đang lưu.`
+  hàng trả không đủ điều kiện theo UC06-05, lập phiếu kiểm kê cho lô đã thuộc phiếu
+  "nháp" hoặc "chờ duyệt", cho bán lại lô chưa xử lý xong phần hỏng hoặc không đạt
+  kiểm tra lại, xóa khu vực còn lô đang lưu, xác
+  nhận xuất bằng phiếu xuất không còn hiệu lực.`
 * System response: `Từ chối, không thay đổi dữ liệu; trả INVALID_STATE kèm trạng
   thái hiện tại.`
 * Retry / recovery: `Người dùng chọn thao tác phù hợp với trạng thái hiện tại.`
@@ -788,9 +929,10 @@ Persistent. Không sửa sau khi tạo.
 
 ### ERR-012 — QUANTITY_LIMIT_EXCEEDED
 
-* Condition: `Số lượng thực đóng vượt số lượng đã phân bổ của lô; tổng số lượng thực
-  đóng của sản phẩm theo kg nằm ngoài dung sai đã cấu hình; sản phẩm theo đơn vị đếm
-  có số lượng thực đóng khác số lượng đặt.`
+* Condition: `Số lượng thực đóng vượt số lượng đã phân bổ của lô và không thể phân
+  bổ bổ sung theo UC05-07; khi hoàn tất đóng hàng, tổng số lượng thực đóng của sản
+  phẩm theo kg nằm ngoài dung sai đã cấu hình hoặc tổng của sản phẩm theo đơn vị đếm
+  khác số lượng đặt.`
 * System response: `Từ chối; trả QUANTITY_LIMIT_EXCEEDED kèm lô hoặc sản phẩm bị lỗi
   và giới hạn tương ứng.`
 * Retry / recovery: `Người dùng xác nhận lại hoặc sửa số lượng thực đóng rồi gửi
@@ -857,8 +999,8 @@ phiếu nhập kho
 
 ### AC-003 — Đánh dấu tồn thấp
 
-**Given** sản phẩm "Thịt bò nạm" có mức tồn tối thiểu 20 kg và tồn có thể sử dụng
-12 kg; sản phẩm "Sườn heo" có mức 15 kg và tồn có thể sử dụng 15 kg
+**Given** sản phẩm "Thịt bò nạm" có mức tồn tối thiểu 20 kg và tồn có thể xuất
+12 kg; sản phẩm "Sườn heo" có mức 15 kg và tồn có thể xuất 15 kg
 
 **When** nhân viên kho mở danh sách tồn kho
 
@@ -898,12 +1040,15 @@ từ chối" kèm lý do
 
 ### AC-006 — Hủy yêu cầu nhập kho
 
-**Given** R1 ở trạng thái "đã duyệt" chưa có phiếu nhập kho; R2 ở trạng thái "đã
-duyệt" và đã có phiếu nhập kho "chờ duyệt"
+**Given** R1 ở trạng thái "đã duyệt", có một dòng 20 kg giá 200000 mỗi kg, đã ghi
+người duyệt và thời điểm duyệt, chưa có phiếu nhập kho; R2 ở trạng thái "đã duyệt"
+và đã có phiếu nhập kho "chờ duyệt"
 
 **When** nhân viên kho hủy R1 với lý do "Nhà cung cấp không giao được"
 
-**Then** R1 ở trạng thái "đã hủy" kèm lý do
+**Then** R1 ở trạng thái "đã hủy" kèm lý do, người hủy và thời điểm hủy; dòng 20 kg
+giá 200000 mỗi kg, người duyệt và thời điểm duyệt được giữ nguyên; R1 vẫn xem được
+trong lịch sử
 
 **And when** nhân viên kho hủy R2
 
@@ -946,8 +1091,9 @@ mã lô `BN-2401`, ngày đóng gói 2026-12-23, hạn sử dụng 2026-12-27, k
 chất lượng "đạt", bao bì "nguyên vẹn", nhiệt độ 3 °C
 
 **Then** hệ thống tính số lượng thiếu 10 kg và số lượng được nhận 85 kg; một lô
-`BN-2401` ở trạng thái "chờ duyệt" với 85 kg được tạo; tồn hiện có của "Thịt bò nạm"
-chưa tăng
+`BN-2401` ở trạng thái "chờ duyệt" được tạo, với `on_hand_quantity = 0` và
+`reserved_quantity = 0`; 85 kg chỉ nằm ở `accepted_quantity` của dòng phiếu, chưa
+có dòng sổ kho và tồn hiện có của "Thịt bò nạm" chưa tăng
 
 ### AC-010 — Điều kiện nhận hàng không đạt
 
@@ -968,23 +1114,24 @@ chưa tăng
 
 ### AC-011 — Duyệt phiếu nhập kho
 
-**Given** phiếu nhập kho "chờ duyệt" của R1 có lô `BN-2401` với số lượng được nhận 85
-kg
+**Given** phiếu nhập kho "chờ duyệt" của R1 có dòng `accepted_quantity = 85 kg`
+liên kết lô `BN-2401` đang "chờ duyệt" với tồn hiện có 0 kg; chưa có dòng sổ kho
+của lô
 
 **When** quản lý duyệt phiếu
 
 **Then** phiếu ở trạng thái "đã duyệt"; lô `BN-2401` ở trạng thái "đang lưu", chất
-lượng "đạt", tồn hiện có 85 kg và có thể sử dụng 85 kg; sổ kho có đúng một dòng "nhập
-kho" +85 kg; R1 ở trạng thái "đã hoàn tất"
+lượng "đạt", tồn hiện có, tồn chưa giữ và tồn có thể xuất đều là 85 kg; sổ kho có
+đúng một dòng "nhập kho" +85 kg, không cộng hai lần; R1 ở trạng thái "đã hoàn tất"
 
 ### AC-012 — Từ chối phiếu nhập kho
 
-**Given** phiếu nhập kho "chờ duyệt" của R1 có một lô "chờ duyệt"
+**Given** phiếu nhập kho "chờ duyệt" của R1 có một lô "chờ duyệt" với tồn hiện có 0
 
 **When** quản lý từ chối phiếu với lý do "Nhập sai số lượng"
 
 **Then** phiếu ở trạng thái "bị từ chối" kèm lý do; lô của phiếu ở trạng thái "đã
-hủy"; tồn kho và sổ kho không thay đổi
+hủy" với tồn hiện có 0; tồn kho và sổ kho không thay đổi
 
 **And when** nhân viên kho tạo phiếu nhập kho mới từ R1
 
@@ -1001,12 +1148,13 @@ hủy"; tồn kho và sổ kho không thay đổi
 ### AC-014 — Xem tồn kho theo sản phẩm
 
 **Given** sản phẩm S có lô L1 (hiện có 30 kg, đã giữ 10 kg), lô L2 (hiện có 5 kg, đã
-giữ 0 kg) và một lô "chờ duyệt" 85 kg
+giữ 0 kg), lô L3 (đang lưu, hiện có 6 kg, đã giữ 0 kg, chất lượng "cách ly") và một
+lô "chờ duyệt" 85 kg; L1 và L2 đang lưu, chất lượng "đạt", chưa hết hạn
 
 **When** nhân viên kho mở tồn kho của S
 
-**Then** tồn hiện có 35 kg, đã giữ 10 kg, có thể sử dụng 25 kg; lô chờ duyệt không
-được tính
+**Then** tồn hiện có 41 kg, tồn chưa giữ 31 kg và tồn có thể xuất 25 kg; lô cách
+ly không góp vào tồn có thể xuất, lô chờ duyệt không được tính vào ba chỉ số
 
 ### AC-015 — Lọc tồn kho
 
@@ -1066,18 +1214,18 @@ từ chối" kèm lý do
 ### AC-019 — Phân bổ theo hạn sử dụng
 
 **Given** hôm nay là 2026-12-23; "Thịt bò nạm" có các lô đang lưu: L1 (hạn 2026-12-25,
-nhập 2026-12-20, có thể sử dụng 4 kg), L2 (hạn 2026-12-24, nhập 2026-12-21, 5 kg),
+nhập 2026-12-20, có thể xuất 4 kg), L2 (hạn 2026-12-24, nhập 2026-12-21, 5 kg),
 L3 (hạn 2026-12-24, nhập 2026-12-19, 2 kg), L4 (hết hạn, 50 kg), L5 (cách ly, 30
 kg); yêu cầu X1 "đã duyệt" cần 10 kg
 
 **When** nhân viên kho yêu cầu phân bổ lô cho X1
 
 **Then** L3 được giữ 2 kg, L2 được giữ 5 kg, L1 được giữ 3 kg; L4 và L5 không bị
-giữ; X1 ở trạng thái "đã phân bổ"; tồn có thể sử dụng còn lại của L1 là 1 kg
+giữ; X1 ở trạng thái "đã phân bổ"; tồn có thể xuất còn lại của L1 là 1 kg
 
 ### AC-020 — Không đủ tồn
 
-**Given** yêu cầu X3 "đã duyệt" cần 10 kg trong khi tổng tồn có thể sử dụng của sản
+**Given** yêu cầu X3 "đã duyệt" cần 10 kg trong khi tổng tồn có thể xuất của sản
 phẩm chỉ có 6 kg
 
 **When** nhân viên kho yêu cầu phân bổ lô cho X3
@@ -1095,15 +1243,20 @@ phẩm chỉ có 6 kg
 ### AC-021 — Lấy hàng
 
 **Given** X1 "đã phân bổ" với L3 2 kg, L2 5 kg, L1 3 kg cho số lượng đặt 10 kg; dung
-sai của kho là 5%
+sai của kho là 5%; L1 còn tồn chưa giữ 1 kg và vẫn đủ điều kiện phân bổ
 
 **When** nhân viên kho ghi số lượng thực đóng L3 2 kg, L2 5 kg, L1 3,1 kg
 
-**Then** nhận QUANTITY_LIMIT_EXCEEDED chỉ rõ L1
+**Then** L1 được phân bổ và giữ bổ sung 0,1 kg, nâng số đã phân bổ của L1 lên 3,1 kg;
+tổng thực đóng 10,1 kg được lưu và X1 vẫn ở trạng thái "đã phân bổ"
 
-**And when** nhân viên kho ghi số lượng thực đóng L3 2 kg, L2 4,8 kg, L1 3 kg
+**And given** yêu cầu X2 khác đã phân bổ 10 kg từ lô L6 cho số lượng đặt 10 kg,
+dung sai 5%; L6 không còn tồn chưa giữ
 
-**Then** số lượng thực đóng được lưu; X1 vẫn ở trạng thái "đã phân bổ"
+**When** nhân viên kho ghi số lượng thực đóng L6 10,1 kg
+
+**Then** nhận QUANTITY_LIMIT_EXCEEDED chỉ rõ L6; số lượng đã phân bổ và đã giữ của
+L6 vẫn là 10 kg
 
 ### AC-022 — Lập phiếu xuất kho và xác nhận xuất kho
 
@@ -1113,6 +1266,11 @@ sai của kho là 5%
 
 **Then** phiếu gồm ba dòng (sản phẩm, mã lô, số lượng thực xuất 2, 4,8, 3 kg) và mã
 đơn hàng `DH-100`; phiếu ở trạng thái "chờ xuất"; X1 ở trạng thái "chờ xuất"
+
+**And when** nhân viên kho kiểm tra các lô trước khi bàn giao và cả ba lô đều đang
+lưu, chất lượng "đạt", chưa hết hạn
+
+**Then** phiếu vẫn ở trạng thái "chờ xuất" và được phép bàn giao
 
 **And when** nhân viên kho xác nhận xuất kho với shipper "Nguyễn Văn A" lúc 10:30
 
@@ -1131,7 +1289,8 @@ yêu cầu xuất kho, phiếu kiểm kê hoặc yêu cầu tiêu hủy
 
 ### AC-024 — Nhận hàng trả lại và quyết định xử lý
 
-**Given** lô gốc `BN-2401` đang lưu, còn hạn
+**Given** hôm nay là 2026-12-25; lô gốc `BN-2401` đang lưu, hạn 2026-12-30,
+chất lượng "đạt" tại khu "Mát 1" đang dùng với dải nhiệt độ 0–5 °C
 
 **When** nhân viên kho lập phiếu nhận hàng trả từ `DH-102` gồm một dòng: "Thịt bò
 nạm", lô gốc `BN-2401`, thực nhận lại 1,5 kg, chất lượng "đạt", bao bì "nguyên vẹn",
@@ -1142,14 +1301,22 @@ nhiệt độ 3 °C
 **And when** quản lý quyết định "nhập lại kho" cho dòng đó
 
 **Then** một lô mới 1,5 kg ở trạng thái "đang lưu", chất lượng "đạt", cùng hạn sử dụng
-và khu vực lưu trữ với lô gốc được tạo; sổ kho có một dòng "nhập trả lại" +1,5 kg;
-phiếu ở trạng thái "đã xử lý"
+và khu vực lưu trữ với lô gốc được tạo, có mã lô duy nhất do hệ thống cấp và số lượng
+đã giữ 0 kg; sổ kho có một dòng "nhập trả lại" +1,5 kg; phiếu ở trạng thái "đã xử lý"
 
 **And given** lô gốc đã hết hạn
 
 **When** quản lý quyết định "nhập lại kho"
 
 **Then** nhận INVALID_STATE
+
+**And given** một phiếu nhận hàng trả khác ở trạng thái "chờ xử lý" có một dòng
+thực nhận lại 1 kg chưa tính vào tồn kho
+
+**When** quản lý quyết định "tiêu hủy" cho dòng đó
+
+**Then** dòng hàng trả được ghi là đã tiêu hủy, phiếu ở trạng thái "đã xử lý"; không
+tạo lô hay dòng sổ kho và không thay đổi tồn hiện có, tồn chưa giữ, tồn có thể xuất
 
 ### AC-025 — Kiểm kê
 
@@ -1160,14 +1327,31 @@ phiếu ở trạng thái "đã xử lý"
 
 **Then** chênh lệch L1 là −1 kg, L2 là 0 kg; tồn kho chưa thay đổi
 
-**And when** nhân viên kho gửi duyệt rồi quản lý duyệt phiếu
+**And when** nhân viên kho khác lập phiếu kiểm kê mới có L1 trong khi phiếu đầu
+đang "nháp"
+
+**Then** nhận INVALID_STATE; không tạo phiếu mới
+
+**And when** nhân viên kho gửi phiếu đầu đi duyệt rồi nhân viên khác lại lập phiếu
+kiểm kê mới có L1
+
+**Then** nhận INVALID_STATE vì phiếu đầu đang "chờ duyệt"
+
+**And when** quản lý duyệt phiếu đầu
 
 **Then** phiếu ở trạng thái "đã duyệt"; L1 còn 63 kg; sổ kho có đúng một dòng "điều
 chỉnh giảm" −1 kg của L1
 
-**And given** một phiếu kiểm kê khác bị quản lý từ chối
+**And when** nhân viên kho lập phiếu kiểm kê mới có L1
 
-**Then** phiếu ở trạng thái "bị từ chối" và tồn kho không thay đổi
+**Then** phiếu mới được tạo ở trạng thái "nháp" với số lượng theo sổ của L1 là 63 kg
+
+**And given** một phiếu kiểm kê khác có L3 đã bị quản lý từ chối
+
+**When** nhân viên kho lập phiếu kiểm kê mới có L3
+
+**Then** phiếu mới được tạo ở trạng thái "nháp"; tồn của L3 không thay đổi do phiếu
+đã bị từ chối
 
 ### AC-026 — Sắp hết hạn và hết hạn
 
@@ -1202,13 +1386,16 @@ trạng thái "đã duyệt"
 
 **Given** hệ thống có 2 yêu cầu nhập kho chờ duyệt, 1 phiếu nhập kho chờ duyệt, 3
 yêu cầu xuất kho chờ duyệt, 1 phiếu kiểm kê chờ duyệt, 2 yêu cầu tiêu hủy chờ duyệt,
-1 phiếu nhận hàng trả chờ xử lý; 1 sản phẩm tồn thấp; 2 lô sắp hết hạn và 1 lô đã hết
-hạn
+1 phiếu nhận hàng trả chờ xử lý; sản phẩm S có lô L1 (đang lưu, hiện có 4 kg, đã
+giữ 1 kg, chất lượng "đạt", chưa hết hạn), lô L2 (đang lưu, hiện có 6 kg, đã giữ 0
+kg, chất lượng "cách ly") và mức tồn tối thiểu 5 kg nên là sản phẩm tồn thấp; 2 lô
+của sản phẩm khác sắp hết hạn và 1 lô của sản phẩm khác đã hết hạn
 
 **When** quản lý mở bảng điều khiển
 
 **Then** bảng điều khiển hiển thị đúng các số lượng trên, danh sách sản phẩm tồn thấp
-và danh sách lô sắp hết hạn, lô đã hết hạn
+và danh sách lô sắp hết hạn, lô đã hết hạn; với S, tồn hiện có là 10 kg, tồn chưa
+giữ là 9 kg và tồn có thể xuất là 3 kg
 
 ### AC-029 — Báo cáo nhập kho
 
@@ -1247,23 +1434,23 @@ bao bì 0 kg
 
 ### AC-031 — Hai lần phân bổ tranh cùng một lô
 
-**Given** lô L có tồn có thể sử dụng 10 kg; hai yêu cầu "đã duyệt" X6, X7 mỗi yêu
+**Given** lô L có tồn có thể xuất 10 kg; hai yêu cầu "đã duyệt" X6, X7 mỗi yêu
 cầu cần 8 kg của sản phẩm của L
 
 **When** hai nhân viên kho yêu cầu phân bổ cho X6 và X7 gần như cùng lúc
 
 **Then** đúng một yêu cầu chuyển sang "đã phân bổ"; yêu cầu kia không giữ lô nào; số
-lượng đã giữ của L là 8 kg và tồn có thể sử dụng của L là 2 kg
+lượng đã giữ của L là 8 kg và tồn có thể xuất của L là 2 kg
 
 ### AC-032 — Lỗi giữa chừng khi duyệt phiếu nhập kho
 
-**Given** phiếu nhập kho "chờ duyệt" có hai lô
+**Given** phiếu nhập kho "chờ duyệt" có hai lô "chờ duyệt", mỗi lô có tồn hiện có 0
 
 **When** lỗi không dự kiến xảy ra sau khi lô thứ nhất đã được cộng tồn và trước khi ghi
 sổ kho
 
 **Then** thao tác duyệt thất bại; phiếu vẫn ở trạng thái "chờ duyệt"; cả hai lô giữ
-nguyên tồn; sổ kho không có dòng mới
+nguyên tồn hiện có 0; sổ kho không có dòng mới
 
 ### AC-033 — Cấu hình dung sai số lượng thực đóng
 
@@ -1293,12 +1480,134 @@ cầu R4 "đã duyệt" với một dòng 20 đơn vị giá 60000
 hỏng 1, từ chối 0, mã lô `UOP-2401`, hạn sử dụng 2026-12-30, khu vực "Mát 1", các
 kết quả kiểm tra đạt
 
-**Then** hệ thống tính số lượng thiếu 2 và số lượng được nhận 17; một lô `UOP-2401` ở
-trạng thái "chờ duyệt" với 17 đơn vị được tạo
+**Then** hệ thống tính số lượng thiếu 2 và số lượng được nhận 17 đơn vị trên dòng
+phiếu; lô `UOP-2401` được tạo ở trạng thái "chờ duyệt" với tồn hiện có 0 đơn vị
 
 **And when** nhân viên kho ghi số lượng thực nhận của dòng đó là 18,5
 
 **Then** nhận INVALID_INPUT
+
+### AC-035 — Lô đã giữ hết hạn trước bàn giao, có hàng thay thế
+
+**Given** hôm nay là 2026-12-24; yêu cầu X8 "chờ xuất" cần 5 kg, đã giữ và đóng
+5 kg từ lô L1 (hạn 2026-12-23, tồn hiện có 5 kg, đã giữ 5 kg); phiếu xuất N8 đang
+"chờ xuất"; lô L2 đang lưu, chất lượng "đạt", còn hạn, tồn chưa giữ 6 kg
+
+**When** nhân viên kho kiểm tra trước khi bàn giao cho shipper
+
+**Then** không được bàn giao theo N8; N8 chuyển sang "không còn hiệu lực" kèm lý do
+và thời điểm; L1 được giải phóng 5 kg đã giữ, L2 được phân bổ và giữ 5 kg; X8 quay
+về "đã phân bổ", số thực đóng từ L1 bị xóa để nhân viên lấy và đóng lại từ L2; tồn
+hiện có của L1 và L2 không đổi và không có dòng sổ kho mới
+
+**And when** nhân viên kho tạo yêu cầu tiêu hủy 5 kg của L1 với lý do "hết hạn" và
+mô tả bằng chứng
+
+**Then** yêu cầu tiêu hủy được tạo ở trạng thái "chờ duyệt" vì L1 không còn hàng đã
+giữ; tồn hiện có của L1 chưa thay đổi
+
+### AC-036 — Lô đã giữ hết hạn trước bàn giao, không đủ hàng thay thế
+
+**Given** hôm nay là 2026-12-24; yêu cầu X9 "chờ xuất" cần 5 kg, đã giữ 5 kg từ lô
+L3 (hạn 2026-12-23, tồn hiện có 5 kg); phiếu xuất N9 đang "chờ xuất"; không có lô
+đủ điều kiện khác của sản phẩm
+
+**When** nhân viên kho kiểm tra trước khi bàn giao cho shipper
+
+**Then** không được bàn giao theo N9; N9 chuyển sang "không còn hiệu lực" kèm lý do
+và thời điểm; toàn bộ số lượng đã giữ của X9 được giải phóng, số thực đóng bị xóa,
+báo cáo thiếu hàng ghi cần 5 kg và có thể xuất 0 kg, X9 chuyển sang "thiếu hàng";
+tồn hiện có của L3 vẫn là 5 kg và không có dòng sổ kho mới
+
+**And when** nhân viên kho thử xác nhận xuất kho bằng N9
+
+**Then** nhận INVALID_STATE và tồn kho không thay đổi
+
+### AC-037 — Hàng trả không đủ điều kiện nhập lại kho
+
+**Given** hôm nay là 2026-12-25; khu "Mát 1" đang dùng với dải nhiệt độ 0–5 °C;
+một dòng hàng trả từ lô gốc còn hạn có chất lượng "không đạt" dù nhiệt độ đo là 3 °C
+
+**When** quản lý quyết định "nhập lại kho" cho dòng đó
+
+**Then** nhận INVALID_STATE; không tạo lô hay dòng sổ kho và không thay đổi tồn kho;
+quản lý có thể chọn "cách ly" hoặc "tiêu hủy"
+
+**And given** một dòng hàng trả khác không xác định được lô gốc, hạn sử dụng
+2026-12-24, chất lượng "đạt", nhiệt độ đo 3 °C, chọn khu "Mát 1"
+
+**When** quản lý quyết định "nhập lại kho" cho dòng đó
+
+**Then** nhận INVALID_STATE vì hàng trả đã hết hạn; tồn kho không thay đổi
+
+**And given** một dòng hàng trả khác còn hạn, chất lượng "đạt", nhiệt độ đo 8 °C,
+chọn khu "Mát 1"
+
+**When** quản lý quyết định "nhập lại kho" cho dòng đó
+
+**Then** nhận INVALID_STATE vì nhiệt độ nằm ngoài dải của khu vực; tồn kho không
+thay đổi
+
+**And given** một dòng hàng trả khác còn hạn, chất lượng "đạt", nhiệt độ 3 °C,
+chọn khu "Mát 2" đã ngừng dùng
+
+**When** quản lý quyết định "nhập lại kho" cho dòng đó
+
+**Then** nhận INVALID_STATE vì khu vực không còn đang dùng; tồn kho không thay đổi
+
+### AC-038 — Tạo lô cách ly từ hàng trả
+
+**Given** phiếu nhận hàng trả "chờ xử lý" có một dòng thực nhận lại 2 kg, chất
+lượng "không đạt" do bao bì hỏng, hạn sử dụng còn hiệu lực, khu vực "Mát 1" đang
+dùng và nhiệt độ đo trong dải của khu vực
+
+**When** quản lý quyết định "cách ly" cho dòng đó
+
+**Then** hệ thống cấp mã lô duy nhất và tạo lô "đang lưu", chất lượng "cách ly",
+tồn hiện có 2 kg, đã giữ 0 kg; sổ kho có một dòng "nhập trả lại" +2 kg; tồn hiện có
+và tồn chưa giữ của sản phẩm tăng 2 kg, tồn có thể xuất không tăng; lô không được
+phân bổ hoặc xuất kho
+
+### AC-039 — Cách ly lô hỏng và cho bán lại phần còn đạt
+
+**Given** hôm nay là 2026-12-24; lô L1 đang lưu, chất lượng "đạt", còn hạn, có 10
+kg hiện có, đã giữ 3 kg cho yêu cầu X1 "chờ xuất"; phiếu xuất P1 của X1 đang
+"chờ xuất"; lô L2 cùng sản phẩm đủ điều kiện và còn 4 kg chưa giữ
+
+**When** nhân viên kho phát hiện một phần L1 bị hỏng, ghi lý do và bằng chứng rồi
+cách ly L1
+
+**Then** cả L1 có chất lượng "cách ly", hiện có vẫn 10 kg, đã giữ 0 kg và tồn có
+thể xuất 0 kg; P1 "không còn hiệu lực"; 3 kg được giữ từ L2 cho X1, X1 trở về
+"đã phân bổ"; không có dòng sổ kho mới; lịch sử ghi người và thời điểm cách ly
+
+**And when** quản lý thử cho bán lại L1 trước khi xử lý phần hỏng
+
+**Then** nhận INVALID_STATE; L1 tiếp tục cách ly
+
+**And when** nhân viên kho tạo yêu cầu tiêu hủy 2 kg hỏng của L1, lý do "hư hỏng",
+kèm bằng chứng và tham chiếu lần cách ly; quản lý duyệt yêu cầu
+
+**Then** L1 còn 8 kg, vẫn "cách ly", đã giữ 0 kg, tồn có thể xuất 0 kg; sổ kho có
+đúng một dòng "tiêu hủy" −2 kg; yêu cầu ở trạng thái "đã duyệt"
+
+**And when** quản lý kiểm tra 8 kg còn lại, xác nhận chất lượng và bao bì đạt,
+nhiệt độ 3 °C thuộc dải của khu "Mát 1" đang dùng, và cho bán lại
+
+**Then** L1 chuyển chất lượng về "đạt", hiện có vẫn 8 kg, tồn có thể xuất 8 kg;
+lịch sử ghi người, thời điểm và kết quả kiểm tra; không có thêm dòng sổ kho
+
+### AC-040 — Cách ly lô đang giữ khi thiếu hàng thay thế
+
+**Given** lô L1 đang lưu, chất lượng "đạt", có 5 kg hiện có, đã giữ 5 kg cho yêu
+cầu X1 "đã phân bổ"; không có lô đủ điều kiện khác cùng sản phẩm
+
+**When** nhân viên kho phát hiện L1 hỏng một phần, ghi lý do và bằng chứng rồi
+cách ly L1
+
+**Then** L1 vẫn hiện có 5 kg, chất lượng "cách ly", đã giữ 0 kg, tồn có thể xuất
+0 kg; X1 chuyển sang "thiếu hàng" với báo cáo thiếu hàng; không có dòng sổ kho;
+chỉ phần hỏng được lập yêu cầu tiêu hủy theo UC08
 
 ---
 
@@ -1315,7 +1624,8 @@ trạng thái "chờ duyệt" với 17 đơn vị được tạo
 * Xuất kho không theo đơn hàng (xuất nội bộ, trả hàng cho nhà cung cấp).
 * Xuất một phần đơn hàng.
 * Nhiều phiếu nhập kho đang xử lý cho cùng một yêu cầu nhập kho.
-* Sửa hoặc hủy chứng từ đã duyệt; sửa hoặc xóa lịch sử sổ kho.
+* Sửa nội dung hoặc xóa chứng từ đã duyệt; hủy chứng từ đã duyệt ngoài ngoại lệ
+  yêu cầu nhập kho chưa có phiếu nhập theo UC02-07; sửa hoặc xóa lịch sử sổ kho.
 * Quản lý và phân công shipper.
 * Thông báo qua email, SMS hoặc ứng dụng nhắn tin; xuất báo cáo ra file.
 * Lịch sử biến động và báo cáo dành cho nhân viên kho.
