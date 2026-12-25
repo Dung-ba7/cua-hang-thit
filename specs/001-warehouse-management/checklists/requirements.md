@@ -2,7 +2,7 @@
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-23
-**Last Reviewed**: 2026-12-24
+**Last Reviewed**: 2026-12-25
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -23,19 +23,19 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
-- [ ] All acceptance scenarios are defined
+- [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
 - [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
 
-- [ ] All functional requirements have clear acceptance criteria
+- [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria
+- [x] Feature meets measurable outcomes defined in Success Criteria
 - [x] No implementation details leak into specification
 
 ## Notes
@@ -56,6 +56,7 @@
 - Bản 2.9.0 chốt điểm 1 của bản 2.8.1: dòng phiếu nhập lưu thông tin lô khi còn nháp; gửi duyệt hợp lệ mới tạo lô từ dữ liệu dòng. AC-050 kiểm tra việc lưu, mở lại, sửa nháp và dữ liệu lô sau gửi duyệt.
 - Bản 2.10.0 chốt điểm 2 của bản 2.8.1: dòng hàng trả xác định được lô gốc luôn lấy hạn sử dụng từ lô gốc (và mặc định khu vực của lô gốc nếu không chọn khác), không cho phép ghi hạn dùng khác lô gốc; chỉ dòng không có lô gốc mới bắt buộc nhập hạn sử dụng và khu vực lưu trữ. AC-056 kiểm tra việc từ chối ghi sai hạn lô gốc và kiểm tra lại hạn khi quyết định nhập lại hoặc cách ly.
 - Bản 2.11.0 chốt điểm 3 của bản 2.8.1 theo Phương án A: UC03-09 kiểm tra lại trên dữ liệu mới nhất rằng khu vực lưu trữ của mọi dòng có số lượng được nhận lớn hơn 0 vẫn đang "đang dùng"; nếu đã "ngừng dùng" thì từ chối duyệt với `STORAGE_AREA_NOT_AVAILABLE` để quản lý từ chối phiếu qua UC03-10 và nhân viên lập phiếu mới chọn khu vực đang dùng. Bổ sung AC-057.
+- Bản 2.12.0 (ngày 2026-12-25) đồng bộ hợp đồng liên module với `002-product-management v0.3.0`, `003-authentication v1.1.0` và `004-order-management v0.4.0`: làm rõ `UC05-02` với đơn đã hủy hoặc đơn chuyển khoản chưa thanh toán; bổ sung `UC05-19` và `AC-058` để hủy đồng bộ yêu cầu xuất kho chưa bàn giao xuất kho và giải phóng giữ lô khi đơn bán hàng bị hủy trước lúc xuất kho; ghi nhận `004 v0.4.0` đã đồng bộ thời điểm chuyển đơn sang `"đang giao"` khi bàn giao (`UC05-17`) và phát hành hóa đơn sau khi kho chốt `"đã xuất kho"` (`UC05-11`).
 - Đã chốt 3 điểm của bản nháp:
   - Kho theo dõi theo đơn vị của từng sản phẩm (kg hoặc đơn vị đếm), thống nhất với 002-product-management.
   - Không xuất một phần đơn hàng; khi thiếu hàng, yêu cầu chờ đủ hàng hoặc bị từ chối.
@@ -64,4 +65,4 @@
   - Dung sai áp dụng cho cả kho, mặc định 5% khi chưa cấu hình, và chỉ áp dụng cho sản phẩm theo kg; sản phẩm theo đơn vị đếm phải đóng đúng số lượng đặt.
   - Bên xử lý chênh lệch tiền khi số lượng thực xuất khác số lượng đặt chưa được chốt; spec đang ghi nghiệp vụ bán hàng xử lý.
   - Sức chứa khu vực lưu trữ tính bằng kg và chỉ tính sản phẩm theo kg.
-- AC-001 đến AC-057 là tiêu chí nghiệm thu của bản nháp; bốn vấn đề logic nội bộ trước đó cùng cả ba điểm của bản 2.8.1 đã được chốt. Không còn `[NEEDS CLARIFICATION]` trong 001; các phụ thuộc về trạng thái đơn, hóa đơn với 004 và những giả định còn mở phải được xử lý trước khi chuyển trạng thái APPROVE hoặc thiết kế database/API tích hợp.
+- AC-001 đến AC-058 là tiêu chí nghiệm thu hoàn chỉnh; bốn vấn đề logic nội bộ, ba điểm của bản 2.8.1 cùng hợp đồng liên module với `002`, `003`, `004` đều đã được chốt. Không còn `[NEEDS CLARIFICATION]` trong 001; các giả định ở mục trên cần người sở hữu spec xác nhận khi review chuyển trạng thái APPROVE.

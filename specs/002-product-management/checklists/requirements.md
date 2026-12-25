@@ -21,7 +21,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -39,9 +39,8 @@
 
 ## Notes
 
-- Items marked incomplete require spec updates before `$speckit-clarify` or `$speckit-plan`
-- Còn 2 marker chờ người sở hữu spec chốt:
-  - Số lượng sản phẩm dùng cho bán hàng có thuộc feature này không — mục 1, Assumptions.
-  - Một giá bán duy nhất, hay giá khuyến mãi có thời hạn hoặc đặt lịch áp dụng — UC04-01.
-- "Requirements are testable and unambiguous" và "Scope is clearly bounded" được đánh giá trên nội dung hiện tại; cần xác nhận lại sau khi chốt 2 điểm trên.
-- "Feature meets measurable outcomes" được đánh giá ở mức spec: AC-001 đến AC-023 có đầu vào và kết quả xác định; chỉ xác nhận được sau khi triển khai.
+- Bản `0.3.0` (ngày `2026-12-25`) đồng bộ với `001-warehouse-management v2.12.0` và `004-order-management v0.4.0`: thống nhất nhãn `"Giá tốt"` bên bán hàng và bổ sung `UC04-06` / `AC-029` chặn giảm giá bán thường xuống nhỏ hơn hoặc bằng giá tốt đang hiệu lực khi sản phẩm vẫn còn tồn kho trong `001`.
+- Đã hoàn tất chốt toàn bộ nghiệp vụ cho bản `0.2.0` (ngày `2026-12-24`); cả 2 marker `[NEEDS CLARIFICATION]` trước đó đều đã được giải quyết:
+  - Tồn kho và giá vốn được đọc tổng hợp chỉ-xem từ `001-warehouse-management`, không tự nhập/trừ tồn trong feature này.
+  - Mỗi sản phẩm lưu duy nhất một giá bán hiện hành (tính theo `100g` với `kg` hoặc `khay` với `khay`); nhãn và mức `"Giá tốt"` trên website thuộc `004-order-management`.
+- "Feature meets measurable outcomes" được đánh giá ở mức spec: `AC-001` đến `AC-029` có đầu vào và kết quả xác định; chỉ xác nhận được sau khi triển khai.

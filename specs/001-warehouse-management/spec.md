@@ -2,7 +2,7 @@
 
 **Feature Branch**: `001-warehouse-management`
 
-**Version**: `2.11.0`
+**Version**: `2.12.0`
 
 **Owner**: `Nhatanh`
 
@@ -10,7 +10,7 @@
 
 **Created**: `2026-12-23`
 
-**Last Updated**: `2026-12-24`
+**Last Updated**: `2026-12-25`
 
 **Input**: User description: "Danh sách 9 nhóm user story cho warehouse management: Warehouse Configuration; Inbound Request Management; Goods Receipt Management; Stock & Batch Management; Outbound Management; Goods Return Management; Inventory Count Management; Expiry & Disposal Management; Warehouse Reporting"
 
@@ -67,6 +67,16 @@ thái "đang dùng"; nếu có khu vực đã chuyển sang "ngừng dùng", h�
 duyệt với lỗi `STORAGE_AREA_NOT_AVAILABLE`, giữ nguyên phiếu và các lô liên kết
 ở trạng thái "chờ duyệt" (tồn hiện có bằng 0). Quản lý từ chối phiếu đó qua
 UC03-10 để nhân viên kho lập phiếu mới chọn khu vực đang dùng. Bổ sung AC-057.
+
+**Revision 2.12.0**: Đồng bộ hợp đồng liên module với `002-product-management v0.3.0`,
+`003-authentication v1.1.0` và `004-order-management v0.4.0`: làm rõ đơn đã hủy hoặc
+đơn chuyển khoản chưa xác nhận đã thanh toán chưa được coi là đơn đã xác nhận tại
+UC05-02; bổ sung UC05-19 và AC-058 để hủy yêu cầu xuất kho chưa bàn giao xuất kho,
+đánh dấu phiếu "chờ xuất" (nếu có) là "không còn hiệu lực" và giải phóng toàn bộ số
+lượng đã giữ trên các lô trong cùng thao tác khi đơn bán hàng bị hủy trước lúc xuất
+kho; ghi nhận `004-order-management v0.4.0` đã đồng bộ thời điểm chuyển đơn sang
+"đang giao" khi bàn giao (UC05-17) và thời điểm phát hành hóa đơn sau khi kho chốt
+"đã xuất kho" (UC05-11).
 
 ---
 
@@ -136,10 +146,12 @@ Chín nhóm user story được bố trí thành chín use case:
 
 ### Existing System Context
 
-* Related module/service: `Danh mục sản phẩm (002-product-management: cung cấp mã
-  sản phẩm, tên, đơn vị, danh mục); Xác thực (003-authentication: cung cấp danh
-  tính, vai trò); Danh mục nhà cung cấp (chưa có đặc tả); Nghiệp vụ bán hàng (chưa
-  có đặc tả: cung cấp đơn hàng đã xác nhận, thông tin giao hàng, shipper).`
+* Related module/service: `Danh mục sản phẩm (002-product-management v0.3.0: cung cấp
+  mã SKU, tên, đơn vị, danh mục); Xác thực (003-authentication v1.1.0: cung cấp danh
+  tính, vai trò); Danh mục nhà cung cấp (chưa có đặc tả); Nghiệp vụ bán hàng
+  (004-order-management v0.4.0: cung cấp đơn hàng đã xác nhận, hình thức nhận hàng,
+  thông tin giao hàng, shipper được phân công, và yêu cầu hủy đồng bộ khi đơn bị hủy
+  trước lúc xuất kho).`
 * Existing functionality: `Chưa có mã nguồn. Đặc tả 001 bản 1.0.0 chỉ gồm nhập kho,
   xuất kho thủ công và điều chỉnh tồn; bản này thay thế toàn bộ phạm vi đó theo
   danh sách user story mới.`
@@ -182,18 +194,19 @@ Chín nhóm user story được bố trí thành chín use case:
 * Điều kiện vận hành của luồng chứng từ có duyệt: cửa hàng phải có ít nhất một
   nhân viên kho lập chứng từ và một quản lý duyệt là hai người dùng khác nhau.
   Nếu thiếu một trong hai vai trò, các luồng này không thể hoàn tất theo đặc tả.
-* Phụ thuộc liên module chưa đồng bộ với 004-order-management v0.1.0:
-  * 004 hiện chuyển đơn giao tận nhà sang "đang giao" ngay khi gán shipper,
-    còn UC05-15 đến UC05-18 của đặc tả kho yêu cầu chờ đến lúc bàn giao thật
-    mới xuất kho và chuyển trạng thái. Chủ sở hữu 004 cần xác nhận hợp đồng
-    trạng thái và điều kiện hoàn tất trước khi thiết kế tích hợp.
-  * 004 hiện cho phát hành hóa đơn khi đơn "sẵn sàng", kể cả lúc kho chưa chốt
-    lô và số lượng thực xuất. Chủ sở hữu 004 cần quyết định thời điểm phát hành
-    và cách xử lý hóa đơn nếu dữ liệu cuối cùng khác dữ liệu dự kiến; kho chỉ
-    cung cấp dữ liệu thực xuất cuối cùng, không lập hoặc sửa hóa đơn.
-* Ba điểm logic nội bộ của bản 2.8.1 đã được chốt toàn bộ đến bản 2.11.0 (chỉ
-  còn các phụ thuộc liên module với `004-order-management` và các giả định mở
-  cần xác nhận trước khi APPROVE).
+* Hợp đồng liên module đã đồng bộ với `004-order-management v0.4.0`:
+  * Đơn giao tận nhà bên `004` giữ trạng thái "sẵn sàng" khi quản lý gán hoặc đổi
+    shipper, và chỉ chuyển sang "đang giao" trong cùng thao tác khi nhân viên kho
+    xác nhận bàn giao hàng cho đúng shipper theo UC05-17.
+  * `004` chỉ cho phép xác nhận phát hành hóa đơn ("Issued") sau khi phiếu xuất kho
+    của đơn đã ở trạng thái "đã xuất kho" theo UC05-11 để hóa đơn luôn dùng đúng lô
+    và số lượng thực xuất cuối cùng; tiền đơn hàng giữ nguyên theo số lượng đặt khi
+    thực xuất nằm trong dung sai.
+  * Khi đơn hàng bên `004` bị hủy hợp lệ trước lúc xuất kho, yêu cầu xuất kho chưa
+    bàn giao (nếu có) được hủy đồng bộ và giải phóng giữ lô theo UC05-19.
+* Ba điểm logic nội bộ của bản 2.8.1 cùng hợp đồng liên module với `002`, `003`,
+  `004` đã được chốt đến bản 2.12.0 (chỉ còn các giả định mở cần chủ sở hữu xác
+  nhận trước khi APPROVE).
 ---
 
 ## 2. Actors
@@ -221,9 +234,10 @@ Chín nhóm user story được bố trí thành chín use case:
 ### Actor: `Nghiệp vụ bán hàng`
 
 * Description: `Bên trong hệ thống, không phải người dùng; cung cấp đơn hàng đã
-  xác nhận, thông tin giao hàng và shipper được phân công, và đọc số lượng thực
-  xuất.`
-* Allowed actions: `Cung cấp dữ liệu đơn hàng đã xác nhận; nhận số lượng thực xuất
+  xác nhận, thông tin giao hàng và shipper được phân công, yêu cầu hủy đồng bộ
+  khi đơn bị hủy trước lúc xuất kho, và đọc số lượng thực xuất.`
+* Allowed actions: `Cung cấp dữ liệu đơn hàng đã xác nhận; yêu cầu hủy đồng bộ yêu
+  cầu xuất kho chưa xuất khi đơn hàng bị hủy theo UC05-19; nhận số lượng thực xuất
   của từng dòng đơn.`
 
 ### Actor: `Nhân viên cửa hàng`
@@ -465,7 +479,8 @@ Chín nhóm user story được bố trí thành chín use case:
   tin hình thức nhận hàng, người nhận và địa chỉ giao hàng của đơn nếu có. Việc
   tạo, duyệt và phân bổ yêu cầu không làm đơn chuyển sang "đang giao" hoặc giảm
   tồn hiện có.
-- **UC05-02**: WHERE đơn hàng không tồn tại hoặc chưa được xác nhận, THE system SHALL
+- **UC05-02**: WHERE đơn hàng không tồn tại, đã bị hủy hoặc chưa được xác nhận (bao
+  gồm đơn thanh toán chuyển khoản chưa được xác nhận đã thanh toán), THE system SHALL
   từ chối với lỗi ORDER_NOT_CONFIRMED.
 - **UC05-03**: WHEN quản lý duyệt yêu cầu "chờ duyệt", THE system SHALL chuyển yêu
   cầu sang "đã duyệt" và ghi người duyệt, thời điểm duyệt; WHERE quản lý từ chối
@@ -563,6 +578,15 @@ Chín nhóm user story được bố trí thành chín use case:
 - **UC05-18**: WHERE đơn giao tận nhà chưa được gán shipper, hoặc người nhận bàn
   giao không khớp shipper đang gán trên đơn, THE system SHALL từ chối xác nhận
   xuất với INVALID_STATE và SHALL NOT thay đổi tồn, phiếu xuất hay trạng thái đơn.
+- **UC05-19**: WHEN nghiệp vụ bán hàng hủy một đơn hàng trước khi xuất kho và đơn
+  đó có yêu cầu xuất kho chưa ở trạng thái "đã xuất kho", "bị từ chối" hoặc "đã
+  hủy", THE system SHALL chuyển yêu cầu xuất kho sang "đã hủy" kèm lý do hủy và
+  thời điểm, đánh dấu phiếu xuất "chờ xuất" hiện tại (nếu có) là "không còn hiệu
+  lực" kèm lý do và thời điểm, và giải phóng toàn bộ số lượng đã giữ trên các lô
+  của yêu cầu mà không thay đổi tồn hiện có hay ghi dòng sổ kho. Việc hủy đơn bên
+  bán hàng và hủy yêu cầu xuất kho cùng giải phóng giữ lô SHALL cùng thành công
+  hoặc cùng được hoàn tác; WHERE yêu cầu xuất kho đã ở trạng thái "đã xuất kho",
+  THE system SHALL từ chối hủy với INVALID_STATE.
 
 ### UC06 — Nhận hàng trả lại
 
@@ -765,8 +789,10 @@ Chín nhóm user story được bố trí thành chín use case:
   chối"; "đã duyệt" → "đã phân bổ" hoặc "thiếu hàng"; "thiếu hàng" → "đã phân bổ"
   hoặc "bị từ chối"; "đã phân bổ" → "chờ xuất"; "chờ xuất" → "đã xuất kho",
   "đã phân bổ" hoặc "thiếu hàng"; "đã phân bổ" → "thiếu hàng" khi lô đang giữ bị
-  cách ly và không đủ hàng thay thế. Các bước quay lại hoặc chuyển sang "thiếu
-  hàng" do lô không hợp lệ thực hiện theo UC05-14.
+  cách ly và không đủ hàng thay thế; các trạng thái chưa xuất ("chờ duyệt", "đã
+  duyệt", "thiếu hàng", "đã phân bổ", "chờ xuất") → "đã hủy" khi đơn hàng liên kết
+  bên bán hàng bị hủy trước lúc xuất kho theo UC05-19. Các bước quay lại hoặc chuyển
+  sang "thiếu hàng" do lô không hợp lệ thực hiện theo UC05-14.
 * **BR-009 — Sổ kho là nguồn sự thật**: Mọi thay đổi tồn hiện có tương ứng đúng một
   dòng sổ kho; tồn hiện có của lô luôn bằng tổng số lượng thay đổi của các dòng sổ
   kho của lô đó.
@@ -820,13 +846,16 @@ Chín nhóm user story được bố trí thành chín use case:
   duyệt và được quản lý kiểm tra đạt theo UC04-09.
 * **BR-017 — Duyệt không đảo ngược**: Chứng từ đã duyệt không được sửa nội dung hoặc
   xóa; quyết định duyệt và lịch sử được giữ lại. Riêng yêu cầu nhập kho đã duyệt
-  nhưng chưa có phiếu nhập kho được chuyển sang "đã hủy" kèm lý do theo UC02-07 mà
-  không sửa nội dung hoặc xóa quyết định duyệt. Sai sót về tồn kho được xử lý bằng
-  chứng từ mới (phiếu kiểm kê, yêu cầu tiêu hủy).
+  nhưng chưa có phiếu nhập kho được chuyển sang "đã hủy" kèm lý do theo UC02-07, và
+  yêu cầu xuất kho chưa bàn giao xuất kho được chuyển sang "đã hủy" kèm lý do khi
+  đơn bán hàng bị hủy theo UC05-19, mà không sửa nội dung hoặc xóa quyết định duyệt.
+  Sai sót về tồn kho được xử lý bằng chứng từ mới (phiếu kiểm kê, yêu cầu tiêu hủy).
 * **BR-018 — Tách kho và bán hàng**: Feature này đọc đơn hàng đã xác nhận để giữ
   hàng và đọc trạng thái, hình thức nhận hàng, shipper được gán khi bàn giao. Kho
   ghi số lượng thực xuất và xác nhận bàn giao; nghiệp vụ bán hàng sở hữu việc đổi
-  đơn giao tận nhà từ "sẵn sàng" sang "đang giao" trong cùng thao tác xuất kho.
+  đơn giao tận nhà từ "sẵn sàng" sang "đang giao" trong cùng thao tác xuất kho, và
+  đồng bộ hủy yêu cầu xuất kho chưa xuất khi đơn bị hủy trước lúc xuất kho theo
+  UC05-19.
   Lô và số lượng đã phân bổ hoặc đóng chỉ là dự kiến; phiếu "đã xuất kho" sau
   bàn giao là căn cứ cuối cùng về lô và lượng thực xuất của kho. Kho không lập,
   phát hành hay sửa hóa đơn, không tính lại tiền, không sửa trực tiếp dữ liệu đơn
@@ -1086,12 +1115,12 @@ Persistent. Chỉ thêm, không sửa, không xóa.
 `outbound_request` (yêu cầu xuất kho):
 `id, order_reference, fulfillment_method (giao tận nhà, nhận tại cửa hàng),
 delivery_info (tên người nhận, điện thoại, địa chỉ nếu có), status
-(chờ duyệt, đã duyệt, bị từ chối, thiếu hàng, đã phân bổ, chờ xuất, đã xuất kho),
-reject_reason, shortage_note, lines (product_id, ordered_quantity, allocations
-(batch_id, allocated_quantity, packed_quantity)), created_by, created_at,
-decided_by, decided_at`.
+(chờ duyệt, đã duyệt, bị từ chối, thiếu hàng, đã phân bổ, chờ xuất, đã xuất kho, đã
+hủy), reject_reason, cancel_reason, shortage_note, lines (product_id,
+ordered_quantity, allocations (batch_id, allocated_quantity, packed_quantity)),
+created_by, created_at, decided_by, decided_at, cancelled_at`.
 Persistent. Không sửa thông tin lấy từ đơn hàng sau khi tạo; trạng thái, báo cáo thiếu
-hàng, phân bổ và số lượng thực đóng được cập nhật theo UC05.
+hàng, phân bổ, số lượng thực đóng và thông tin hủy đồng bộ được cập nhật theo UC05.
 
 `goods_issue_note` (phiếu xuất kho):
 `id, outbound_request_id, order_reference, status (chờ xuất, không còn hiệu lực, đã
@@ -1168,8 +1197,9 @@ thông tin quyết định được cập nhật theo UC08. Yêu cầu đã duy�
   đếm, gửi phiếu kiểm kê còn lô chưa hoàn tất đếm, cho bán lại lô chưa xử lý xong
   phần hỏng hoặc không đạt kiểm tra lại, xóa khu vực còn lô đang lưu, xác
   nhận xuất bằng phiếu xuất không còn hiệu lực, xác nhận bàn giao khi đơn
-  không ở "sẵn sàng", đơn giao tận nhà chưa gán shipper hoặc người nhận bàn
-  giao không khớp shipper đang được gán.`
+  không ở "sẵn sàng", đơn giao tận nhà chưa gán shipper, người nhận bàn giao
+  không khớp shipper đang được gán, hoặc hủy yêu cầu xuất kho đã ở trạng thái
+  "đã xuất kho".`
 * System response: `Từ chối, không thay đổi dữ liệu; trả INVALID_STATE kèm trạng
   thái hiện tại.`
 * Retry / recovery: `Người dùng chọn thao tác phù hợp với trạng thái hiện tại.`
@@ -1223,9 +1253,11 @@ thông tin quyết định được cập nhật theo UC08. Yêu cầu đã duy�
 
 ### ERR-011 — ORDER_NOT_CONFIRMED
 
-* Condition: `Đơn hàng không tồn tại hoặc chưa được xác nhận.`
+* Condition: `Đơn hàng không tồn tại, đã bị hủy hoặc chưa được xác nhận (bao gồm đơn
+  chuyển khoản chưa được xác nhận đã thanh toán).`
 * System response: `Từ chối, không tạo yêu cầu xuất kho; trả ORDER_NOT_CONFIRMED.`
-* Retry / recovery: `Chờ nghiệp vụ bán hàng xác nhận đơn rồi tạo lại.`
+* Retry / recovery: `Chờ nghiệp vụ bán hàng xác nhận đơn và thanh toán hợp lệ rồi tạo
+  lại.`
 
 ### ERR-012 — QUANTITY_LIMIT_EXCEEDED
 
@@ -2350,6 +2382,20 @@ nhân viên kho lập phiếu nhập mới `P2` từ cùng yêu cầu nhập kho
 duyệt và quản lý duyệt `P2`, lô mới được tạo ở trạng thái "đang lưu" tại `"Mát 2"`
 với tồn hiện có 20 kg và một dòng sổ kho "nhập kho" +20 kg
 
+### AC-058 — Hủy yêu cầu xuất kho chưa bàn giao và giải phóng giữ lô khi đơn bán hàng bị hủy
+
+**Given** yêu cầu xuất kho `X11` của đơn `ORD-8M1P4Z` đang ở trạng thái "chờ xuất",
+giữ 3 kg của lô `L1` (tồn hiện có 10 kg, đã giữ 3 kg) và có phiếu xuất `N12` đang
+"chờ xuất"; yêu cầu xuất kho `X12` của đơn `ORD-9N2Q5K` đã ở trạng thái "đã xuất kho"
+**When** đơn `ORD-8M1P4Z` bên `004-order-management` bị hủy trước lúc bàn giao xuất
+kho với lý do `"Khách đổi ý"`
+**Then** trong cùng thao tác, `X11` chuyển sang "đã hủy" kèm lý do và thời điểm hủy;
+`N12` chuyển sang "không còn hiệu lực" kèm lý do và thời điểm; số lượng đã giữ của
+`L1` giảm từ 3 kg về 0 kg; tồn hiện có của `L1` giữ nguyên 10 kg và không có dòng sổ
+kho mới
+**And when** nhận yêu cầu hủy cho `X12` đã ở trạng thái "đã xuất kho"
+**Then** hệ thống từ chối với `INVALID_STATE`; `X12` và tồn kho không thay đổi
+
 ---
 
 ## 8. Out of Scope
@@ -2366,7 +2412,8 @@ với tồn hiện có 20 kg và một dòng sổ kho "nhập kho" +20 kg
 * Xuất một phần đơn hàng.
 * Nhiều phiếu nhập kho đang xử lý cho cùng một yêu cầu nhập kho.
 * Sửa nội dung hoặc xóa chứng từ đã duyệt; hủy chứng từ đã duyệt ngoài ngoại lệ
-  yêu cầu nhập kho chưa có phiếu nhập theo UC02-07; sửa hoặc xóa lịch sử sổ kho.
+  yêu cầu nhập kho chưa có phiếu nhập theo UC02-07 và yêu cầu xuất kho chưa bàn giao
+  xuất kho khi đơn bán hàng bị hủy theo UC05-19; sửa hoặc xóa lịch sử sổ kho.
 * Quản lý và phân công shipper.
 * Thông báo qua email, SMS hoặc ứng dụng nhắn tin; xuất báo cáo ra file.
 * Lịch sử biến động và báo cáo dành cho nhân viên kho.

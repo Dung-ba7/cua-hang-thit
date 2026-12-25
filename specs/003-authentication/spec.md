@@ -2,7 +2,7 @@
 
 **Feature Branch**: `003-authentication`
 
-**Version**: `1.0.0`
+**Version**: `1.1.0`
 
 **Owner**: `Dung-ba7`
 
@@ -10,7 +10,7 @@
 
 **Created**: `2026-12-23`
 
-**Last Updated**: `2026-12-23`
+**Last Updated**: `2026-12-25`
 
 **Input**:
 
@@ -27,16 +27,20 @@ một kiểu, và không có chỗ thống nhất để đăng xuất hoặc ch�
 
 ### Goal
 
-Cung cấp một module xác thực duy nhất: người dùng đăng nhập bằng email và mật
-khẩu, hệ thống tạo phiên lưu ở phía máy chủ, và mọi yêu cầu sau đó được nhận diện
-danh tính và vai trò từ phiên đó. Đăng xuất, hết hạn phiên hoặc vô hiệu hóa tài
+Cung cấp một module xác thực duy nhất: hỗ trợ khách hàng tự đăng ký tài khoản, người
+dùng đăng nhập bằng email và mật khẩu, quên và đặt lại mật khẩu, hệ thống tạo phiên
+lưu ở phía máy chủ, và mọi yêu cầu sau đó được nhận diện danh tính và vai trò từ phiên
+đó. Đăng xuất, hết hạn phiên, đổi mật khẩu qua luồng đặt lại hoặc vô hiệu hóa tài
 khoản làm quyền truy cập chấm dứt ngay ở máy chủ.
 
 ### User Intent
 
+> Là `khách hàng chưa có tài khoản`, tôi muốn `tự đăng ký tài khoản ngay từ màn hình
+> đăng nhập`, để `đặt hàng và theo dõi đơn hàng của mình`.
+>
 > Là `người dùng có tài khoản`, tôi muốn `đăng nhập một lần rồi làm việc liên tục
-> trong phiên`, để `không phải đăng nhập lại ở mỗi thao tác và thao tác của tôi
-> được ghi đúng tên`.
+> trong phiên, và đặt lại mật khẩu khi quên`, để `không phải đăng nhập lại ở mỗi thao
+> tác, thao tác được ghi đúng tên và không bị mất quyền truy cập khi quên mật khẩu`.
 >
 > Là `người dùng đã đăng nhập`, tôi muốn `đăng xuất ở thiết bị của mình`, để `người
 > khác dùng tiếp thiết bị không truy cập được bằng tài khoản của tôi`.
@@ -51,9 +55,9 @@ khoản làm quyền truy cập chấm dứt ngay ở máy chủ.
 
 ### Context
 
-Hệ thống xác thực bằng phiên (session) theo Constitution v1.7.0 (ARCH-006,
-SEC-002). Khi đăng nhập thành công, máy chủ tạo phiên và giữ toàn bộ dữ liệu
-phiên; trình duyệt chỉ giữ một định danh phiên trong cookie và tự động gửi kèm mọi
+Hệ thống xác thực bằng phiên (session) theo Constitution v1.7.1 (ARCH-006,
+SEC-002). Khi đăng nhập hoặc đăng ký thành công, máy chủ tạo phiên và giữ toàn bộ dữ
+liệu phiên; trình duyệt chỉ giữ một định danh phiên trong cookie và tự động gửi kèm mọi
 yêu cầu. Hệ thống không dùng JWT hay token tự chứa.
 
 Module này chỉ trả lời câu hỏi "ai đang gửi yêu cầu". Việc người đó được làm gì
@@ -61,27 +65,32 @@ thuộc từng feature: mỗi feature kiểm tra vai trò ở máy chủ bằng 
 trò mà module này cung cấp.
 
 Feature này gồm: đăng nhập, đăng xuất, xem thông tin phiên hiện tại, hết hạn và
-thu hồi phiên, chống dò mật khẩu.
+thu hồi phiên, chống dò mật khẩu, tự đăng ký tài khoản khách hàng, và quên mật khẩu /
+đặt lại mật khẩu.
 
 ### Existing System Context
 
-* Related module/service: `Quản lý tài khoản (tạo, sửa, vô hiệu hóa tài khoản;
-  chưa có trong repo); 001-warehouse-management và 002-product-management (dùng
-  danh tính và vai trò từ phiên để kiểm tra quyền).`
-* Existing functionality: `Không có. Trong repo mới có đặc tả 001 và 002; chưa có
-  mã nguồn nào.`
-* Existing constraints: `Constitution v1.7.0: dùng session lưu ở máy chủ, không
-  dùng JWT; mật khẩu phải băm có muối; định danh phiên không đọc được từ
-  JavaScript; yêu cầu thay đổi dữ liệu từ trình duyệt phải chống CSRF.`
+* Related module/service: `Quản lý tài khoản nhân viên và hồ sơ khách hàng (tạo, sửa,
+  vô hiệu hóa tài khoản nhân viên, quản lý hồ sơ khách hàng; chưa có trong repo);
+  001-warehouse-management v2.12.0, 002-product-management v0.3.0 và
+  004-order-management v0.4.0 (dùng danh tính và vai trò từ phiên để kiểm tra quyền;
+  riêng 004 điều hướng khách hàng chưa đăng nhập sang màn hình đăng nhập kèm đăng ký và
+  quên mật khẩu).`
+* Existing functionality: `Không có. Trong repo mới có đặc tả 001, 002, 003 và 004;
+  chưa có mã nguồn nào.`
+* Existing constraints: `Constitution v1.7.1 (.specify/memory/constitution.md): dùng
+  session lưu ở máy chủ, không dùng JWT; mật khẩu phải băm có muối; định danh phiên
+  không đọc được từ JavaScript; yêu cầu thay đổi dữ liệu từ trình duyệt phải chống CSRF.`
 * Dependencies: `Cần có ít nhất một tài khoản quản lý ban đầu được tạo bằng công cụ
-  khởi tạo của hệ thống, vì việc tạo tài khoản không thuộc feature này.`
-* Assumptions (giả định mặc định, sẽ được xác nhận lại):
-  * Feature này phục vụ nhân viên nội bộ với ba vai trò quản lý, nhân viên cửa
-    hàng và nhân viên kho; tài khoản do quản lý tạo, không có tự đăng ký.
-    [NEEDS CLARIFICATION: Ai được đăng nhập và tài khoản phát sinh thế nào: chỉ nhân viên nội bộ do quản lý tạo tài khoản, hay cả khách hàng tự đăng ký?]
-  * Phạm vi gồm đăng nhập, đăng xuất, phiên hiện tại, hết hạn phiên và chống dò
-    mật khẩu; không gồm đổi mật khẩu và quên mật khẩu.
-    [NEEDS CLARIFICATION: Feature này có gồm đổi mật khẩu và quên mật khẩu (gửi liên kết hoặc mã qua email) không, hay chỉ làm đăng nhập và quản lý phiên?]
+  khởi tạo của hệ thống, vì việc tạo tài khoản nhân viên không thuộc feature này.`
+* Assumptions (giả định mặc định đã chốt cùng chủ sở hữu spec):
+  * Feature này phục vụ cả nhân viên nội bộ với ba vai trò (`quản lý`, `nhân viên cửa
+    hàng`, `nhân viên kho`, do quản lý tạo tài khoản) và `khách hàng` (tự đăng ký với
+    vai trò cố định `khách hàng`).
+  * Phạm vi gồm đăng nhập, đăng xuất, phiên hiện tại, hết hạn phiên, chống dò mật khẩu,
+    tự đăng ký tài khoản khách hàng và quên mật khẩu / đặt lại mật khẩu qua liên kết
+    hoặc mã xác nhận gửi về email; không gồm đổi mật khẩu khi đang đăng nhập và quản lý
+    hồ sơ cá nhân.
   * Đăng nhập bằng email và mật khẩu.
   * Một tài khoản có thể có nhiều phiên cùng lúc, mỗi trình duyệt một phiên.
   * Phiên hết hạn sau 8 giờ không có yêu cầu nào, hoặc sau 24 giờ kể từ lúc đăng
@@ -90,23 +99,26 @@ thu hồi phiên, chống dò mật khẩu.
     ngoài bộ nhớ của tiến trình.
   * Tài khoản bị vô hiệu hóa hoặc bị xóa thì mọi phiên của tài khoản đó hết hiệu
     lực.
+  * Mã đặt lại mật khẩu chỉ dùng một lần, hết hạn sau 15 phút và lưu dạng băm ở máy chủ.
   * Các thông số hiệu năng ở mục 4 là mục tiêu đề xuất cho quy mô một cửa hàng.
 
 ---
 
 ## 2. Actors
 
-### Actor: `Nhân viên nội bộ`
+### Actor: `Người dùng có tài khoản`
 
-* Description: `Người dùng hệ thống với một trong ba vai trò: quản lý, nhân viên
-  cửa hàng, nhân viên kho.`
-* Allowed actions: `Đăng nhập; đăng xuất; xem thông tin phiên của mình.`
+* Description: `Người dùng hệ thống với một trong bốn vai trò: quản lý, nhân viên
+  cửa hàng, nhân viên kho, khách hàng.`
+* Allowed actions: `Đăng nhập; đăng xuất; xem thông tin phiên của mình; đặt lại mật
+  khẩu khi quên.`
 
 ### Actor: `Người dùng chưa đăng nhập`
 
 * Description: `Người truy cập chưa có phiên hợp lệ, kể cả người từng đăng nhập
   nhưng phiên đã hết hạn hoặc đã đăng xuất.`
-* Allowed actions: `Gửi yêu cầu đăng nhập.`
+* Allowed actions: `Gửi yêu cầu đăng nhập; tự đăng ký tài khoản khách hàng; gửi yêu
+  cầu quên mật khẩu và đặt lại mật khẩu.`
 
 ### Actor: `Feature khác trong hệ thống`
 
@@ -117,13 +129,16 @@ thu hồi phiên, chống dò mật khẩu.
 
 ### Actor: `Quản lý tài khoản`
 
-* Description: `Người tạo và vô hiệu hóa tài khoản thông qua feature quản lý tài
-  khoản; không thao tác trực tiếp trên feature này.`
+* Description: `Người tạo và vô hiệu hóa tài khoản nhân viên thông qua feature quản lý
+  tài khoản; không thao tác trực tiếp trên feature này.`
 * Allowed actions: `Không có thao tác nào trong feature này.`
 
 ### Authorization Rules
 
-* `Người dùng chưa đăng nhập` SHALL be allowed to `gửi yêu cầu đăng nhập`.
+* `Người dùng chưa đăng nhập` SHALL be allowed to `gửi yêu cầu đăng nhập, tự đăng ký
+  tài khoản khách hàng, và gửi yêu cầu quên/đặt lại mật khẩu`.
+* `Người dùng chưa đăng nhập` SHALL NOT be allowed to `tự đăng ký hoặc nâng cấp thành
+  vai trò quản lý, nhân viên cửa hàng hoặc nhân viên kho`.
 * `Người dùng có phiên hợp lệ` SHALL be allowed to `xem thông tin phiên của mình
   và đăng xuất phiên của mình`.
 * `Người dùng` SHALL NOT be allowed to `xem, gia hạn hay đăng xuất phiên của người
@@ -221,6 +236,39 @@ thu hồi phiên, chống dò mật khẩu.
 - **UC05-06**: THE system SHALL đếm số lần sai theo tài khoản, bất kể thiết bị hay
   trình duyệt gửi yêu cầu.
 
+### UC06 — Đăng ký tài khoản khách hàng
+
+- **UC06-01**: WHEN người dùng chưa đăng nhập gửi email, mật khẩu và tên hiển thị hợp
+  lệ tại màn hình đăng ký, THE system SHALL tạo tài khoản mới ở trạng thái "đang dùng"
+  với vai trò cố định "khách hàng", lưu mật khẩu dạng băm có muối, tạo phiên đăng nhập
+  mới (kèm cookie phiên và mã chống CSRF) và trả về thông tin người dùng (mã người
+  dùng, tên hiển thị, vai trò "khách hàng").
+- **UC06-02**: WHERE email (không phân biệt chữ hoa chữ thường) đã thuộc một tài khoản
+  khác đang tồn tại, THE system SHALL từ chối với lỗi EMAIL_EXISTS và không tạo tài
+  khoản hay phiên mới.
+- **UC06-03**: THE system SHALL NOT chấp nhận trường vai trò từ phía client khi tự đăng
+  ký; mọi tài khoản tạo qua UC06 đều mang vai trò "khách hàng".
+
+### UC07 — Quên mật khẩu và đặt lại mật khẩu
+
+- **UC07-01**: WHEN người dùng gửi yêu cầu quên mật khẩu kèm email hợp lệ, THE system
+  SHALL luôn trả về cùng một thông báo chung xác nhận đã tiếp nhận yêu cầu (kể cả khi
+  email không tồn tại hoặc tài khoản bị vô hiệu hóa) để không tiết lộ tài khoản.
+- **UC07-02**: WHERE email thuộc một tài khoản ở trạng thái "đang dùng", THE system
+  SHALL tạo một mã đặt lại mật khẩu ngẫu nhiên không đoán trước được, lưu dạng băm tại
+  máy chủ với thời hạn hiệu lực 15 phút (vô hiệu hóa các mã đặt lại trước đó chưa dùng
+  của tài khoản) và gửi hướng dẫn đặt lại về email đó.
+- **UC07-03**: WHEN người dùng gửi mã đặt lại hợp lệ (còn hiệu lực, chưa sử dụng) kèm
+  mật khẩu mới hợp lệ, THE system SHALL cập nhật mật khẩu mới (băm có muối), đánh dấu
+  mã đặt lại là đã dùng, vô hiệu hóa toàn bộ các phiên hiện có của tài khoản đó ở phía
+  máy chủ và đặt lại bộ đếm đăng nhập sai về 0.
+- **UC07-04**: WHERE mã đặt lại không tồn tại, đã sử dụng hoặc đã hết hạn 15 phút, THE
+  system SHALL từ chối với lỗi INVALID_RESET_TOKEN và không thay đổi mật khẩu hay phiên.
+- **UC07-05**: WHERE cùng một email nhận yêu cầu quên mật khẩu liên tiếp trong vòng 60
+  giây hoặc cùng một máy khách gửi vượt quá 10 yêu cầu quên mật khẩu/đăng ký trong 15
+  phút, THE system SHALL từ chối với lỗi RATE_LIMITED và không làm vô hiệu hóa mã đặt
+  lại hiện có.
+
 ### Business Rules
 
 * **BR-001 — Phiên ở máy chủ**: Toàn bộ dữ liệu phiên nằm ở máy chủ; trình duyệt
@@ -242,6 +290,11 @@ thu hồi phiên, chống dò mật khẩu.
   mã chống CSRF của phiên đang dùng.
 * **BR-009 — Tách xác thực và phân quyền**: Module này xác nhận ai đang gửi yêu
   cầu; mỗi feature tự kiểm tra quyền theo vai trò ở máy chủ.
+* **BR-010 — Tự đăng ký chỉ cấp vai trò khách hàng**: Tự đăng ký luôn tạo tài khoản với
+  vai trò "khách hàng"; tài khoản nhân viên nội bộ chỉ được tạo qua quản trị hệ thống.
+* **BR-011 — Mã đặt lại mật khẩu dùng một lần**: Mã đặt lại mật khẩu có thời hạn 15
+  phút, chỉ dùng một lần và lưu dạng băm ở máy chủ. Đặt lại mật khẩu thành công vô hiệu
+  hóa toàn bộ phiên đang hoạt động của tài khoản đó.
 
 ### Validation Rules
 
@@ -258,6 +311,15 @@ thu hồi phiên, chống dò mật khẩu.
 * **VR-004 — `Yêu cầu làm thay đổi dữ liệu`**
   * Rule: `Phải kèm mã chống CSRF khớp với mã của phiên đang dùng.`
   * Expected result: `Từ chối với CSRF_TOKEN_INVALID.`
+* **VR-005 — `Tên hiển thị khi đăng ký`**
+  * Rule: `Bắt buộc, 1–100 ký tự sau khi bỏ khoảng trắng thừa ở hai đầu.`
+  * Expected result: `Từ chối với INVALID_INPUT.`
+* **VR-006 — `Mật khẩu mới khi đăng ký hoặc đặt lại mật khẩu`**
+  * Rule: `Bắt buộc, 8–200 ký tự; không cắt khoảng trắng.`
+  * Expected result: `Từ chối với INVALID_INPUT.`
+* **VR-007 — `Mã đặt lại mật khẩu`**
+  * Rule: `Bắt buộc, khớp với mã đặt lại còn hiệu lực và chưa sử dụng.`
+  * Expected result: `Từ chối với INVALID_INPUT hoặc INVALID_RESET_TOKEN.`
 
 ---
 
@@ -279,7 +341,7 @@ thu hồi phiên, chống dò mật khẩu.
 * **NFR-005**: Định danh phiên và mã chống CSRF có độ ngẫu nhiên đủ để không đoán
   trước được.
 * **NFR-006**: Nhật ký hệ thống không ghi mật khẩu, bản băm mật khẩu, định danh
-  phiên hay mã chống CSRF.
+  phiên, mã đặt lại mật khẩu hay mã chống CSRF.
 * **NFR-007**: Việc vô hiệu hóa phiên và vô hiệu hóa tài khoản có hiệu lực với yêu
   cầu kế tiếp, không độ trễ.
 
@@ -292,8 +354,8 @@ thu hồi phiên, chống dò mật khẩu.
 
 ### Availability / Scalability
 
-* **NFR-010**: Feature hỗ trợ tối đa 100 tài khoản và 2.000 phiên đang hoạt động mà
-  vẫn đạt NFR-001 và NFR-002.
+* **NFR-010**: Feature hỗ trợ tối đa 10.000 tài khoản (nhân viên nội bộ và khách
+  hàng) và 2.000 phiên đang hoạt động mà vẫn đạt NFR-001 và NFR-002.
 * **NFR-011**: N/A — tính sẵn sàng do hạ tầng chung của hệ thống quyết định;
   feature này không có yêu cầu riêng.
 
@@ -309,20 +371,24 @@ thu hồi phiên, chống dò mật khẩu.
 
 `account` (tài khoản đăng nhập):
 `id, email (duy nhất, không phân biệt hoa thường), password_hash, display_name,
-role (quản lý, nhân viên cửa hàng, nhân viên kho), status (đang dùng, bị vô hiệu
-hóa), failed_login_count, last_failed_login_at, locked_until, created_at,
+role (quản lý, nhân viên cửa hàng, nhân viên kho, khách hàng), status (đang dùng, bị
+vô hiệu hóa), failed_login_count, last_failed_login_at, locked_until, created_at,
 updated_at`.
-Persistent. Feature này chỉ đọc tài khoản và cập nhật các trường phục vụ đăng nhập
-(bộ đếm, khóa tạm); việc tạo, sửa, vô hiệu hóa tài khoản thuộc feature quản lý tài
-khoản. MUST NOT lưu mật khẩu ở dạng gốc.
+Persistent. Khách hàng tự tạo tài khoản qua UC06 với vai trò `khách hàng`; việc tạo,
+sửa, vô hiệu hóa tài khoản nhân viên thuộc feature quản lý tài khoản. MUST NOT lưu mật
+khẩu ở dạng gốc.
 
 `session` (phiên đăng nhập):
 `id (định danh phiên, duy nhất, không tái sử dụng), account_id, csrf_token,
 created_at (thời điểm đăng nhập), last_seen_at (hoạt động gần nhất), idle_expires_at,
 absolute_expires_at, revoked_at, revoke_reason (đăng xuất, hết hạn, tài khoản vô
-hiệu hóa)`.
+hiệu hóa, đặt lại mật khẩu)`.
 Persistent, lưu ở phía máy chủ. Phiên còn hiệu lực khi chưa bị vô hiệu hóa và chưa
 đến thời điểm hết hạn.
+
+`password_reset_token` (mã đặt lại mật khẩu):
+`id, account_id, token_hash, expires_at, used_at, created_at`.
+Persistent. Lưu dạng băm; hết hạn sau 15 phút; dùng tối đa một lần.
 
 ## 6. Error Handling
 
@@ -371,9 +437,31 @@ Persistent, lưu ở phía máy chủ. Phiên còn hiệu lực khi chưa bị v
 * System response: `Từ chối, không thực hiện thao tác; trả CSRF_TOKEN_INVALID.`
 * Retry / recovery: `Client lấy lại mã chống CSRF của phiên rồi gửi lại.`
 
+### ERR-007 — EMAIL_EXISTS
+
+* Condition: `Email đăng ký (không phân biệt hoa thường) đã tồn tại trên hệ thống.`
+* System response: `Từ chối, không tạo tài khoản hay phiên; trả EMAIL_EXISTS.`
+* Retry / recovery: `Người dùng đăng nhập bằng tài khoản hiện có, dùng chức năng
+  quên mật khẩu hoặc nhập email khác.`
+
+### ERR-008 — INVALID_RESET_TOKEN
+
+* Condition: `Mã đặt lại mật khẩu không tồn tại, đã sử dụng hoặc đã hết hạn.`
+* System response: `Từ chối, không đổi mật khẩu và không thu hồi phiên; trả
+  INVALID_RESET_TOKEN.`
+* Retry / recovery: `Người dùng gửi yêu cầu quên mật khẩu mới.`
+
+### ERR-009 — RATE_LIMITED
+
+* Condition: `Gửi yêu cầu quên mật khẩu cho cùng một email trong thời gian chờ 60 giây
+  hoặc vượt quá 10 yêu cầu quên mật khẩu/đăng ký trong 15 phút từ cùng một máy khách.`
+* System response: `Từ chối thao tác; trả RATE_LIMITED và giữ nguyên mã đặt lại hiện
+  có (nếu có).`
+* Retry / recovery: `Chờ hết thời gian giới hạn rồi thử lại.`
+
 ### Error Requirements
 
-* `WHERE xảy ra bất kỳ lỗi ERR-001 đến ERR-006, THE system SHALL không tạo phiên và không thay đổi dữ liệu tài khoản ngoài bộ đếm và khóa tạm theo UC05.`
+* `WHERE xảy ra bất kỳ lỗi ERR-001 đến ERR-009, THE system SHALL không tạo phiên và không thay đổi dữ liệu tài khoản ngoài bộ đếm và khóa tạm theo UC05.`
 
 * `WHERE hệ thống gặp lỗi không dự kiến trong lúc xử lý đăng nhập, THE system SHALL hủy bỏ toàn bộ thay đổi của thao tác đó, không tạo phiên và báo lỗi chung.`
 
@@ -568,15 +656,72 @@ băm mật khẩu
 **Then** nhận INVALID_INPUT chỉ rõ trường bị lỗi; không có phiên nào được tạo và bộ
 đếm đăng nhập sai không thay đổi
 
+### AC-020 — Tự đăng ký tài khoản khách hàng thành công
+
+**Given** email `khach1@example.com` chưa tồn tại trong hệ thống
+
+**When** người dùng chưa đăng nhập gửi đăng ký với email `khach1@example.com`, mật
+khẩu `MatKhau@123`, tên hiển thị "Nguyễn Văn Khách"
+
+**Then** tài khoản được tạo ở trạng thái "đang dùng" với vai trò "khách hàng"; mật
+khẩu lưu dạng băm có muối; nhận cookie phiên và mã chống CSRF cho phiên mới
+
+**And when** người dùng gửi thêm trường `role = "quản lý"` trong yêu cầu đăng ký với
+email khác
+
+**Then** tài khoản mới vẫn chỉ được gán vai trò "khách hàng"
+
+### AC-021 — Đăng ký trùng email
+
+**Given** đã tồn tại tài khoản với email `khach1@example.com`
+
+**When** người dùng gửi đăng ký với email `KHACH1@example.com`
+
+**Then** nhận EMAIL_EXISTS; không có tài khoản hoặc phiên mới nào được tạo
+
+### AC-022 — Quên mật khẩu không tiết lộ tài khoản
+
+**Given** tài khoản `khach1@example.com` đang dùng và email `khongtontai@example.com`
+không tồn tại
+
+**When** người dùng gửi yêu cầu quên mật khẩu cho từng email trên
+
+**Then** cả hai lần đều nhận cùng một thông báo chung; chỉ `khach1@example.com` được
+tạo mã đặt lại mật khẩu có thời hạn 15 phút
+
+### AC-023 — Đặt lại mật khẩu vô hiệu hóa phiên cũ và từ chối mã hết hạn
+
+**Given** tài khoản `khach1@example.com` đang có phiên S1 còn hiệu lực và có mã đặt
+lại T1 hợp lệ
+
+**When** người dùng đặt lại mật khẩu với T1 và mật khẩu mới `MatKhauMoi@123`
+
+**Then** mật khẩu được cập nhật; T1 bị đánh dấu đã dùng; phiên S1 bị vô hiệu hóa ngay
+(yêu cầu mang S1 nhận UNAUTHENTICATED); đăng nhập bằng `MatKhauMoi@123` thành công
+
+**And when** người dùng gửi lại T1 hoặc gửi mã đặt lại đã quá 15 phút
+
+**Then** nhận INVALID_RESET_TOKEN; mật khẩu không thay đổi
+
+### AC-024 — Chống gửi lặp quên mật khẩu
+
+**Given** tài khoản `khach1@example.com` vừa gửi yêu cầu quên mật khẩu tạo ra mã T1
+
+**When** trong vòng 60 giây tiếp theo có thêm yêu cầu quên mật khẩu gửi cho
+`khach1@example.com`
+
+**Then** nhận RATE_LIMITED; mã T1 trước đó vẫn còn hiệu lực sử dụng
+
 ---
 
 ## 8. Out of Scope
 
 ### Not Included (Liệt kê các tính năng không thuộc phạm vi)
 
-* Tạo, sửa, vô hiệu hóa tài khoản và gán vai trò (thuộc feature quản lý tài khoản).
-* Tự đăng ký tài khoản.
-* Đổi mật khẩu, quên mật khẩu, đặt lại mật khẩu qua email.
+* Tạo, sửa, vô hiệu hóa tài khoản nhân viên nội bộ và gán vai trò (thuộc feature
+  quản lý tài khoản).
+* Quản lý hồ sơ cá nhân của khách hàng (thuộc module hồ sơ khách hàng).
+* Đổi mật khẩu khi người dùng đang đăng nhập.
 * Đăng nhập bằng mạng xã hội, bằng mã OTP, hoặc xác thực hai lớp.
 * JWT và các dạng token tự chứa.
 * Phân quyền chi tiết trong từng feature; mỗi feature tự kiểm tra vai trò.
@@ -588,10 +733,10 @@ băm mật khẩu
 
 * The AI SHALL NOT `dùng JWT, token tự chứa, hay lưu thông tin xác thực trong bộ nhớ
   trình duyệt`.
-* The AI SHALL NOT `lưu, ghi log hoặc trả về mật khẩu dạng gốc hay bản băm mật
-  khẩu`.
+* The AI SHALL NOT `lưu, ghi log hoặc trả về mật khẩu dạng gốc, bản băm mật khẩu hay
+  mã đặt lại mật khẩu dạng gốc`.
 * The AI SHALL NOT `để feature khác tự kiểm tra mật khẩu hoặc tự tạo phiên`.
-* The AI SHALL NOT `thêm đăng ký, đổi mật khẩu hay quên mật khẩu khi spec chưa nêu`.
+* The AI SHALL NOT `cho phép tự đăng ký với bất kỳ vai trò nào khác "khách hàng"`.
 * The AI SHALL NOT `bỏ qua kiểm tra mã chống CSRF ở các yêu cầu thay đổi dữ liệu`.
 * The AI SHALL NOT `đặt định danh phiên trong URL hay cho JavaScript phía client đọc
   cookie phiên`.

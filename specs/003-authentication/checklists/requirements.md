@@ -21,7 +21,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -39,10 +39,6 @@
 
 ## Notes
 
-- Items marked incomplete require spec updates before `$speckit-clarify` or `$speckit-plan`
-- Còn 2 marker chờ người sở hữu spec chốt:
-  - Ai được đăng nhập và tài khoản phát sinh thế nào — mục 1, Assumptions.
-  - Feature này có gồm đổi mật khẩu và quên mật khẩu không — mục 1, Assumptions.
+- Bản `1.1.0` (ngày `2026-12-25`) đồng bộ với `001-warehouse-management v2.12.0`, `002-product-management v0.3.0` và `004-order-management v0.4.0`: chốt 2 điểm mở trước đó, bổ sung tự đăng ký tài khoản vai trò `khách hàng` (`UC06`), quên/đặt lại mật khẩu qua email (`UC07`), giới hạn tần suất quên mật khẩu/đăng ký (`UC07-05`, `ERR-009`), kèm `AC-020` đến `AC-024`.
 - "No implementation details" được đánh giá có tính tới các khái niệm bắt buộc của yêu cầu: phiên lưu ở máy chủ, cookie phiên, cờ bảo vệ cookie và mã chống CSRF. Đây là bản chất của yêu cầu dùng session thay vì JWT, không phải lựa chọn công cụ.
-- "Requirements are testable and unambiguous" và "Scope is clearly bounded" được đánh giá trên nội dung hiện tại; cần xác nhận lại sau khi chốt 2 điểm trên.
-- "Feature meets measurable outcomes" được đánh giá ở mức spec: AC-001 đến AC-019 có đầu vào và kết quả xác định; chỉ xác nhận được sau khi triển khai.
+- "Feature meets measurable outcomes" được đánh giá ở mức spec: AC-001 đến AC-024 có đầu vào và kết quả xác định; chỉ xác nhận được sau khi triển khai.
