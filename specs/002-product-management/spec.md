@@ -6,7 +6,7 @@
 
 **Owner**: `Dung-ba7`
 
-**Status**: `DRAFT`
+**Status**: `Approved`
 
 **Created**: `2026-12-23`
 
@@ -52,6 +52,40 @@ hạn với hàng mới nhập và trạng thái thực tế (`đang bán`, `h�
 đều được ghi lịch sử truy vết đầy đủ, và các nghiệp vụ kho, bán hàng dùng chung
 một nguồn dữ liệu sản phẩm thống nhất.
 
+### Overview — Luồng từ tạo danh mục đến nhận hàng
+
+Sơ đồ mô tả luồng điển hình khi nhân viên thêm sản phẩm mới vào danh mục để
+bán. Các bước nhập kho và xử lý đơn hàng được đưa vào để thấy điểm bàn giao,
+không mở rộng phạm vi của `002-product-management`.
+
+```mermaid
+flowchart TD
+    subgraph staff["Staff"]
+        A["Tạo danh mục nếu chưa có"]
+        B["Tạo hồ sơ sản phẩm với tên, mô tả và giấy tờ"]
+        C["Ghi số lượng vào phiếu nhập theo lô · 001"]
+        I["Chuẩn bị và bàn giao hàng · 004"]
+    end
+    subgraph manager["Quản lý"]
+        D["Duyệt phiếu nhập · 001"]
+        E["Đặt giá bán và mở bán · 002"]
+    end
+    subgraph customer["Khách hàng · 004"]
+        F["Xem danh mục sản phẩm"]
+        G["Chọn sản phẩm, số lượng và đặt mua"]
+        H["Nhận hàng"]
+    end
+
+    A --> B --> C --> D --> E --> F --> G --> I --> H
+```
+
+* **Danh mục** (ví dụ: `Thịt bò`) khác với **hồ sơ sản phẩm** (ví dụ: `Thịt bò nạm`,
+  có mã SKU riêng). `Staff` được tạo danh mục và tạo, cập nhật hồ sơ sản phẩm.
+* Số lượng được nhập theo lô trong `001-warehouse-management`; màn hình sản
+  phẩm chỉ đọc tồn khả dụng. Nếu áp dụng “Giá tốt” cho hàng cận hạn, quản lý
+  thiết lập mức giá trong `004-order-management`; nhãn “Giá tốt” không phải
+  trạng thái mở bán của sản phẩm.
+
 ### User Intent
 
 > Là `quản lý`, tôi muốn `quản lý danh mục, khởi tạo và kiểm soát giá bán,
@@ -59,14 +93,10 @@ một nguồn dữ liệu sản phẩm thống nhất.
 > theo dõi lịch sử thay đổi`, để `danh mục sản phẩm luôn chính xác và truy vết
 > được mọi thay đổi`.
 >
-> Là `nhân viên cửa hàng`, tôi muốn `xem danh sách kèm giá bán, giá vốn, tồn kho
-> sắp hết hạn và mới nhập, kiểu bảo quản, trạng thái; lọc, tìm kiếm; thêm mới
-> và chỉnh sửa chi tiết sản phẩm kèm hồ sơ kiểm định`, để `vận hành danh mục sản
-> phẩm hằng ngày nhanh và chính xác`.
->
-> Là `nhân viên kho`, tôi muốn `tra cứu mã SKU, tên, đơn vị, kiểu bảo quản và
-> giá vốn của sản phẩm`, để `ghi phiếu nhập kho đúng sản phẩm, đúng đơn vị và
-> đúng khu vực bảo quản`.
+> Là `Staff`, tôi muốn `tạo danh mục, thêm và cập nhật hồ sơ sản phẩm kèm giấy
+> tờ kiểm định; tìm kiếm, lọc và tra cứu mã SKU, đơn vị, kiểu bảo quản, giá bán,
+> giá vốn, tồn kho và trạng thái`, để `duy trì danh mục chính xác và dùng đúng
+> thông tin sản phẩm khi nhập kho hoặc bán hàng`.
 
 ### Context
 
@@ -111,6 +141,9 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
 * Dependencies: `003-authentication (xác thực phiên và vai trò) và
   001-warehouse-management (cung cấp dữ liệu tồn kho theo lô và giá nhập) cần
   có trước hoặc cùng lúc khi triển khai các chỉ số tồn kho và giá vốn.`
+* `003-authentication` cần đồng bộ để cấp một vai trò `Staff` từ phiên máy chủ.
+  Sơ đồ tổng quan dùng cùng tên vai trò cho các điểm bàn giao với `001` và `004`;
+  quyền trên phiếu nhập và đơn hàng vẫn do các feature tương ứng đặc tả.
 * Assumptions (giả định mặc định, sẽ được xác nhận lại):
   * Feature này không lưu và không sửa tồn kho; chỉ đọc tổng hợp (read-only)
     từ 001-warehouse-management để hiển thị tồn khả dụng (tách nhóm hàng giá tốt
@@ -121,8 +154,7 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
     ở 004, không cho quản lý đổi giá bán thường xuống thấp hơn hoặc bằng giá tốt
     đó.
   * Giá vốn hiển thị trên danh sách sản phẩm đọc từ 001-warehouse-management theo
-    giá mua của lô nhập kho đã duyệt gần nhất; quản lý, nhân viên cửa hàng và
-    nhân viên kho đều xem được.
+    giá mua của lô nhập kho đã duyệt gần nhất; quản lý và `Staff` đều xem được.
   * Mỗi sản phẩm có đúng một đơn vị gốc dùng chung cho kho và bán hàng: `kg`
     (chính xác đến gam) hoặc `khay` (số nguyên). Khi hiển thị khối lượng sản
     phẩm theo `kg`, phần dưới 1 kg được hiển thị theo `g` (ví dụ `100g`,
@@ -137,12 +169,11 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
   * Giá bán là số nguyên dương khi đã được thiết lập, tính theo mỗi `100g` đối
     với sản phẩm theo cân (`kg`) hoặc theo mỗi `khay` đối với sản phẩm đơn vị
     `khay` (tương ứng `1 kg = 10 × 100g` khi đối chiếu với tồn kho).
-  * Nhân viên cửa hàng được xem danh sách (gồm giá vốn và tồn kho), lọc, tìm
-    kiếm, thêm sản phẩm mới (ở trạng thái tạm ngừng, chưa có giá bán) và sửa
-    thông tin chi tiết sản phẩm; chỉ quản lý được khởi tạo/đổi giá bán, bật/tắt
-    mở bán hoặc tạm ngừng, xóa sản phẩm, quản lý danh mục và xem lịch sử thay
-    đổi; nhân viên kho được xem danh sách (gồm giá vốn), chi tiết sản phẩm và
-    danh mục.
+  * `Staff` được xem và tạo danh mục; xem danh sách (gồm giá vốn và tồn kho),
+    lọc, tìm kiếm, tạo sản phẩm mới (ở trạng thái tạm ngừng, chưa có giá bán)
+    và cập nhật thông tin chi tiết sản phẩm.
+    Chỉ quản lý được khởi tạo/đổi giá bán, mở bán/tạm ngừng, xóa sản phẩm, đổi
+    tên/ngừng dùng/dùng lại/xóa danh mục và xem lịch sử thay đổi.
   * Danh mục sản phẩm chỉ có một cấp, không có danh mục con; hệ thống khởi tạo
     sẵn 7 danh mục mặc định (Thịt heo, Thịt bò, Thịt gà, Nội tạng, Sơ chế sẵn,
     Set lẩu và combo, Sản phẩm khác).
@@ -158,29 +189,20 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
 
 ### Actor: `Quản lý`
 
-* Description: `Người duy nhất điều hành kho và việc buôn bán của cửa hàng;
-  chịu trách nhiệm về giá bán, trạng thái mở bán, danh mục sản phẩm, xóa sản
-  phẩm chưa phát sinh giao dịch và theo dõi lịch sử thay đổi.`
-* Allowed actions: `Thực hiện mọi thao tác của Nhân viên cửa hàng; khởi tạo và
-  đổi giá bán sản phẩm; mở bán và tạm ngừng bán sản phẩm; xóa sản phẩm chưa được
+* Description: `Người chịu trách nhiệm về giá bán, trạng thái mở bán, danh mục sản phẩm, xóa sản phẩm chưa phát sinh giao dịch và theo dõi lịch sử thay đổi.`
+* Allowed actions: `Thực hiện mọi thao tác của Staff trong feature này; khởi tạo và đổi giá bán sản phẩm; mở bán và tạm ngừng bán sản phẩm; xóa sản phẩm chưa được
   tham chiếu; quản lý danh mục; xem lịch sử thay đổi.`
 
-### Actor: `Nhân viên cửa hàng`
+### Actor: `Staff`
 
-* Description: `Nhân viên vận hành bán hàng và cập nhật thông tin sản phẩm hằng
-  ngày của cửa hàng.`
+* Description: `Vai trò nhân viên dùng chung cho công việc tại kho và cửa hàng;
+  không tách quyền theo nơi làm việc trong feature này.`
 * Allowed actions: `Xem danh sách và chi tiết sản phẩm (gồm giá bán, giá vốn,
-  tồn kho, kiểu bảo quản, hồ sơ kiểm định và trạng thái), xem danh mục; lọc và
+  tồn kho, kiểu bảo quản, hồ sơ kiểm định và trạng thái), xem và tạo danh mục; lọc và
   tìm kiếm sản phẩm; thêm sản phẩm mới (ở trạng thái tạm ngừng, chưa có giá bán
   để Quản lý đặt giá và mở bán); cập nhật thông tin chi tiết sản phẩm và tài
   liệu kiểm định.`
 
-### Actor: `Nhân viên kho`
-
-* Description: `Người nhận hàng, xuất hàng và chăm sóc hàng trong kho; cần tra
-  cứu thông tin sản phẩm khi lập yêu cầu và phiếu nhập kho.`
-* Allowed actions: `Xem và tìm kiếm danh sách, chi tiết sản phẩm (gồm giá vốn)
-  và danh mục.`
 
 ### Actor: `Khách hàng`
 
@@ -191,19 +213,15 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
 ### Authorization Rules
 
 * `Quản lý` SHALL be allowed to `thực hiện mọi thao tác của feature này`.
-* `Nhân viên cửa hàng` SHALL be allowed to `xem danh sách (gồm giá bán, giá vốn,
+* `Staff` SHALL be allowed to `xem danh sách (gồm giá bán, giá vốn,
   tồn kho, kiểu bảo quản và trạng thái), chi tiết sản phẩm (gồm hồ sơ kiểm
-  định) và danh mục; lọc, tìm kiếm; tạo sản phẩm mới (không gồm đặt giá bán,
-  trạng thái mặc định tạm ngừng); cập nhật thông tin chi tiết sản phẩm (không
-  gồm giá bán và trạng thái)`.
-* `Nhân viên cửa hàng` SHALL NOT be allowed to `khởi tạo hoặc sửa giá bán, bật
-  hoặc tắt trạng thái mở bán/tạm ngừng, xóa sản phẩm, quản lý danh mục hay xem
-  lịch sử thay đổi`.
-* `Nhân viên kho` SHALL be allowed to `xem danh sách, chi tiết sản phẩm (gồm giá
-  vốn) và danh mục`.
-* `Nhân viên kho` SHALL NOT be allowed to `tạo, cập nhật, xóa sản phẩm, khởi tạo
-  hoặc đổi giá, đổi trạng thái sản phẩm, quản lý danh mục hay xem lịch sử thay
-  đổi`.
+  định); lọc, tìm kiếm; xem và tạo danh mục; tạo sản phẩm mới (không gồm đặt
+  giá bán, trạng thái mặc định tạm ngừng); cập nhật thông tin chi tiết sản phẩm
+  (không gồm giá bán và trạng thái)`.
+* `Staff` SHALL NOT be allowed to `khởi tạo hoặc
+  đổi giá bán, mở bán hoặc tạm ngừng bán, xóa sản phẩm, đổi tên/ngừng dùng/dùng
+  lại/xóa danh mục hay xem lịch sử thay đổi`.
+
 * `Khách hàng và người chưa đăng nhập` SHALL NOT be allowed to `truy cập bất kỳ
   dữ liệu hoặc thao tác nào của feature này`.
 * `Đã đăng nhập với vai trò phù hợp` SHALL be satisfied before `mọi thao tác của
@@ -255,12 +273,12 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
   kiểu bảo quản, mô tả, nguồn gốc, hướng dẫn bảo quản, hình ảnh đại diện, hai
   nhóm tệp kiểm định (giấy kiểm dịch thú y và giấy chứng nhận an toàn thực
   phẩm), trạng thái hiển thị, người cập nhật gần nhất và thời điểm cập nhật.
-* **UC01-08**: WHERE người dùng không có vai trò quản lý, nhân viên cửa hàng
-  hoặc nhân viên kho, THE system SHALL từ chối với lỗi AUTHORIZATION_DENIED.
+* **UC01-08**: WHERE người dùng không có vai trò quản lý hoặc `Staff`, THE
+  system SHALL từ chối với lỗi AUTHORIZATION_DENIED.
 
 ### UC02 — Tạo sản phẩm
 
-* **UC02-01**: WHEN quản lý hoặc nhân viên cửa hàng chọn loại sản phẩm ("thịt
+* **UC02-01**: WHEN quản lý hoặc `Staff` chọn loại sản phẩm ("thịt
   cắt", "hàng sơ chế sẵn", "set/combo") và điền đầy đủ thông tin bắt buộc gồm
   mã SKU, tên sản phẩm, danh mục, đơn vị ("kg" hoặc "khay"; riêng loại "hàng
   sơ chế sẵn" và "set/combo" luôn dùng đơn vị "khay"), kiểu bảo quản ("mát",
@@ -270,9 +288,9 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
   hiển thị sản phẩm đã tạo.
 * **UC02-02**: WHEN người tạo chọn hủy trong quá trình thêm sản phẩm, THE system
   SHALL dừng thao tác tạo và không lưu dữ liệu sản phẩm hay bản ghi lịch sử.
-* **UC02-03**: WHERE người tạo là nhân viên cửa hàng, THE system SHALL không cho
+* **UC02-03**: WHERE người tạo là `Staff`, THE system SHALL không cho
   phép khởi tạo giá bán và SHALL tạo sản phẩm ở trạng thái "tạm ngừng" (chưa có
-  giá bán); WHERE nhân viên cửa hàng gửi kèm giá bán, THE system SHALL từ chối
+  giá bán); WHERE `Staff` gửi kèm giá bán, THE system SHALL từ chối
   với lỗi AUTHORIZATION_DENIED.
 * **UC02-04**: WHERE người tạo là quản lý và có gửi giá bán hợp lệ (tính theo
   `100g` với sản phẩm `kg` hoặc theo `khay` với sản phẩm `khay`), THE system
@@ -300,7 +318,7 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
 
 ### UC03 — Cập nhật thông tin sản phẩm
 
-* **UC03-01**: WHEN quản lý hoặc nhân viên cửa hàng chỉnh sửa thông tin hợp
+* **UC03-01**: WHEN quản lý hoặc `Staff` chỉnh sửa thông tin hợp
   lệ trên màn chi tiết của một sản phẩm đang tồn tại gồm tên sản phẩm, danh mục,
   loại sản phẩm ("thịt cắt", "hàng sơ chế sẵn", "set/combo"), đơn vị ("kg" hoặc
   "khay"), kiểu bảo quản ("mát", "cấp đông", "tươi"), mô tả, nguồn gốc, hướng
@@ -322,15 +340,17 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
   có lô trong kho (kể cả lô đã hủy) hoặc đã nằm trong đơn hàng, THE system SHALL
   từ chối với lỗi PRODUCT_IN_USE.
 * **UC03-07**: WHERE tên mới trùng với sản phẩm đang tồn tại khác, THE system SHALL
-  từ chối với lỗi PRODUCT_NAME_EXISTS; WHERE danh mục mới không tồn tại hoặc đã
-  ngừng dùng, THE system SHALL từ chối với lỗi CATEGORY_NOT_FOUND.
+  từ chối với lỗi PRODUCT_NAME_EXISTS; WHERE người dùng chuyển sang danh mục
+  không tồn tại hoặc đã ngừng dùng, THE system SHALL từ chối với lỗi
+  CATEGORY_NOT_FOUND. WHEN danh mục hiện tại không đổi, THE system SHALL cho
+  phép cập nhật các trường hợp lệ khác dù danh mục hiện tại đã ngừng dùng.
 * **UC03-08**: WHERE sản phẩm sau cập nhật thiếu bất kỳ trường bắt buộc nào, xóa
   trống hình ảnh đại diện hoặc tệp kiểm định, đặt đơn vị khác "khay" cho loại
   "hàng sơ chế sẵn" hoặc "set/combo", sai định dạng/dung lượng ảnh đại diện
   (tối đa 5 MB) hoặc sai định dạng/dung lượng tệp kiểm định (JPG, PNG, PDF, tối
   đa 10 MB, tối đa 1 tệp mỗi nhóm), THE system SHALL từ chối với lỗi tương ứng
   (INVALID_INPUT, INVALID_IMAGE hoặc INVALID_DOCUMENT).
-* **UC03-09**: WHERE nhân viên cửa hàng gửi thay đổi giá bán hoặc trạng thái
+* **UC03-09**: WHERE `Staff` gửi thay đổi giá bán hoặc trạng thái
   bán, hoặc người dùng không có quyền cập nhật sản phẩm, THE system SHALL từ
   chối với lỗi AUTHORIZATION_DENIED.
 
@@ -398,8 +418,9 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
 
 ### UC07 — Quản lý danh mục
 
-* **UC07-01**: WHEN quản lý tạo danh mục mới với tên hợp lệ, THE system SHALL tạo
-  danh mục ở trạng thái "đang dùng".
+* **UC07-01**: WHEN quản lý hoặc `Staff` tạo danh mục
+  mới với tên hợp lệ và không trùng, THE system SHALL tạo danh mục ở trạng thái
+  "đang dùng" và hiển thị trong danh sách danh mục.
 * **UC07-02**: WHEN quản lý đổi tên một danh mục đang tồn tại, THE system SHALL lưu
   tên mới và các sản phẩm thuộc danh mục vẫn thuộc danh mục đó với thông tin
   không đổi.
@@ -419,10 +440,10 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
   chối với lỗi CATEGORY_NAME_EXISTS.
 * **UC07-07**: THE system SHALL hiển thị danh sách danh mục theo tên tăng dần kèm
   trạng thái ("đang dùng", "ngừng dùng").
-* **UC07-08**: WHERE người dùng không có vai trò quản lý, nhân viên cửa hàng
-  hoặc nhân viên kho khi xem danh sách danh mục, hoặc người dùng không có vai
-  trò quản lý khi tạo, đổi tên, ngừng dùng, dùng lại hay xóa danh mục, THE
-  system SHALL từ chối với lỗi AUTHORIZATION_DENIED.
+* **UC07-08**: WHERE người dùng chưa đăng nhập hoặc không có vai trò quản lý
+  hoặc `Staff` khi xem hoặc tạo danh mục, OR người dùng
+  không có vai trò quản lý khi đổi tên, ngừng dùng, dùng lại hoặc xóa danh mục,
+  THE system SHALL từ chối với lỗi AUTHORIZATION_DENIED.
 * **UC07-09**: THE system SHALL khởi tạo sẵn bảy danh mục mặc định ở trạng thái
   "đang dùng": "Thịt heo", "Thịt bò", "Thịt gà", "Nội tạng", "Sơ chế sẵn",
   "Set lẩu và combo", "Sản phẩm khác"; quản lý được đổi tên, ngừng dùng hoặc
@@ -433,7 +454,7 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
 * **UC08-01**: WHEN quản lý mở lịch sử thay đổi, THE system SHALL hiển thị các
   bản ghi theo thời điểm giảm dần, gồm: thời điểm, mã SKU và tên sản phẩm tại
   thời điểm thay đổi, loại thay đổi ("tạo", "cập nhật", "đổi giá", "đổi trạng
-  thái", "xóa"), người thực hiện (quản lý hoặc nhân viên cửa hàng), trường bị
+  thái", "xóa"), người thực hiện (quản lý hoặc `Staff`), trường bị
   thay đổi với giá trị trước và sau (gồm cả kiểu bảo quản, nguồn gốc, hướng dẫn
   bảo quản, hình ảnh và tệp kiểm định), và lý do nếu có.
 * **UC08-02**: WHEN quản lý lọc theo sản phẩm, loại thay đổi hoặc khoảng thời
@@ -460,7 +481,7 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
   tại (không phân biệt hoa thường, sau khi bỏ khoảng trắng thừa ở hai đầu).
 * **BR-004 — Giá bán**: Giá bán là số nguyên dương tính theo mỗi `100g` (với sản
   phẩm `kg`) hoặc theo mỗi `khay` (với sản phẩm `khay`). Chỉ quản lý được khởi
-  tạo và đổi giá bán; sản phẩm do nhân viên cửa hàng tạo chưa có giá phải giữ
+  tạo và đổi giá bán; sản phẩm do `Staff` tạo chưa có giá phải giữ
   ở trạng thái "tạm ngừng". Tại mỗi thời điểm, sản phẩm có đúng một giá bán hiện
   hành áp dụng ngay khi lưu. Khi sản phẩm đang còn tồn kho có thể bán (đạt từ
   mức gói nhỏ nhất mặc định `100g` với `kg` hoặc `≥ 1` với `khay`) và có giá tốt
@@ -469,7 +490,7 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
   thể bán).
 * **BR-005 — Lịch sử thay đổi**: Mọi lần tạo, cập nhật, khởi tạo/đổi giá, đổi
   trạng thái và xóa sản phẩm đều có bản ghi lịch sử (gồm cả thao tác của quản
-  lý và nhân viên cửa hàng); bản ghi lịch sử không sửa, không xóa.
+  lý và `Staff`); bản ghi lịch sử không sửa, không xóa.
 * **BR-006 — Trạng thái kinh doanh và trạng thái hiển thị**: Trạng thái kinh
   doanh lưu trữ gồm "đang bán" và "tạm ngừng" (chỉ quản lý được đổi; không cho
   mở bán khi chưa có giá bán). Trạng thái hiển thị là "tạm ngừng" nếu trạng
@@ -522,7 +543,9 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
     trùng tên sản phẩm đang tồn tại, không phân biệt hoa thường.`
   * Expected result: `Từ chối với INVALID_INPUT hoặc PRODUCT_NAME_EXISTS.`
 * **VR-003 — `Danh mục của sản phẩm`**
-  * Rule: `Bắt buộc; danh mục tồn tại và đang dùng.`
+  * Rule: `Bắt buộc tham chiếu một danh mục tồn tại. Khi tạo sản phẩm hoặc
+    đổi danh mục, danh mục đích phải đang dùng. Nếu giữ nguyên danh mục, trạng
+    thái ngừng dùng không chặn việc cập nhật các trường khác.`
   * Expected result: `Từ chối với CATEGORY_NOT_FOUND.`
 * **VR-004 — `Loại sản phẩm`**
   * Rule: `Bắt buộc, thuộc "thịt cắt", "hàng sơ chế sẵn" hoặc "set/combo". Mọi
@@ -539,7 +562,7 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
 * **VR-007 — `Giá bán`**
   * Rule: `Bắt buộc khi quản lý khởi tạo/đổi giá hoặc mở bán; số nguyên lớn
     hơn 0 và không quá 9 chữ số (tính theo 100g với kg hoặc theo khay với khay);
-    nhân viên cửa hàng không được gửi trường này; nếu sản phẩm còn tồn kho có thể
+    `Staff` không được gửi trường này; nếu sản phẩm còn tồn kho có thể
     bán (đạt từ mức gói nhỏ nhất mặc định `100g` với `kg`, `≥ 1` với `khay`) và
     đang có giá tốt hiệu lực ở 004-order-management thì giá mới phải lớn hơn
     offer_price đang có.`
@@ -641,11 +664,12 @@ xóa sản phẩm; quản lý danh mục; xem lịch sử thay đổi.
 `product` (sản phẩm):
 `id, code (mã SKU 3–50 ký tự A-Z, 0-9, -, _; duy nhất không phân biệt hoa thường; bất
 biến sau khi tạo), name (1–200 ký tự; duy nhất không phân biệt hoa thường),
-category_id (danh mục tồn tại, đang dùng), product_type (thịt cắt, hàng sơ chế sẵn,
+category_id (danh mục tồn tại; khi tạo hoặc đổi danh mục, danh mục đích đang dùng),
+product_type (thịt cắt, hàng sơ chế sẵn,
 set/combo; không đổi khi đã có lô kho hoặc đơn hàng), unit (kg, khay; hàng sơ chế sẵn
 và set/combo bắt buộc dùng khay; không đổi khi đã có lô kho hoặc đơn hàng),
 storage_type (mát, cấp đông, tươi), price (số nguyên > 0 tối đa 9 chữ số tính theo
-100g với kg hoặc khay với khay, hoặc null khi nhân viên cửa hàng vừa tạo; chỉ quản lý
+100g với kg hoặc khay với khay, hoặc null khi Staff vừa tạo; chỉ quản lý
 khởi tạo/đổi), description (1–2.000 ký tự), origin (1–500 ký tự),
 storage_instructions (1–1.000 ký tự), image_url (JPG, PNG, WebP tối đa 5 MB; không
 được xóa trống), status (đang bán, tạm ngừng; chỉ chuyển đang bán khi price khác null;
@@ -832,7 +856,7 @@ nhập; lịch sử thay đổi có đúng một bản ghi loại "tạo" mang t
 
 **Given** đã có sản phẩm đang tồn tại với mã SKU `BO-NAM`
 
-**When** quản lý hoặc nhân viên cửa hàng tạo sản phẩm mới với mã SKU `bo-nam`
+**When** quản lý hoặc `Staff` tạo sản phẩm mới với mã SKU `bo-nam`
 
 **Then** nhận PRODUCT_CODE_EXISTS; số sản phẩm không đổi và không có bản ghi lịch
 sử mới
@@ -841,7 +865,7 @@ sử mới
 
 **Given** đã có sản phẩm đang tồn tại tên "Thịt bò nạm"
 
-**When** quản lý hoặc nhân viên cửa hàng tạo sản phẩm khác mã SKU với tên "thịt
+**When** quản lý hoặc `Staff` tạo sản phẩm khác mã SKU với tên "thịt
 bò nạm"
 
 **Then** nhận PRODUCT_NAME_EXISTS; sản phẩm không được tạo
@@ -868,7 +892,7 @@ không tồn tại
 **Given** sản phẩm P có tên "Thịt bò nạm", mô tả "Thịt tươi", ảnh đại diện A,
 tệp thú y F1 và tệp ATTP F2
 
-**When** nhân viên cửa hàng hoặc quản lý đổi mô tả của P thành "Thịt bò nạm
+**When** `Staff` hoặc quản lý đổi mô tả của P thành "Thịt bò nạm
 tươi mỗi sáng" và tải tệp thú y mới hợp lệ F1_new (không tải lại ảnh A và tệp
 F2) rồi lưu thay đổi
 
@@ -879,6 +903,16 @@ tệp thú y) với giá trị trước/sau, kèm người thực hiện và th�
 **And when** người dùng bấm lưu thay đổi mà không đổi trường hay tệp nào
 
 **Then** thông tin P không đổi và lịch sử không có bản ghi mới
+
+**And when** quản lý ngừng dùng danh mục hiện tại của P và `Staff` sửa mô tả,
+ảnh hoặc tệp kiểm định hợp lệ mà không đổi danh mục
+
+**Then** các trường mới được lưu, liên kết danh mục không đổi và thao tác cập
+nhật được ghi lịch sử
+
+**And when** `Staff` chuyển P sang danh mục khác đang ngừng dùng
+
+**Then** nhận CATEGORY_NOT_FOUND; thông tin và lịch sử của P không đổi
 
 ### AC-007 — Không đổi được mã SKU
 
@@ -963,9 +997,9 @@ sản phẩm R đang "tạm ngừng" nhưng chưa có giá bán
 **Then** P không còn trong danh sách sản phẩm; lịch sử vẫn giữ các bản ghi
 trước đó của P và có thêm một bản ghi loại "xóa"
 
-### AC-015 — Phân quyền của nhân viên cửa hàng
+### AC-015 — Phân quyền của Staff
 
-**Given** người dùng đăng nhập với vai trò nhân viên cửa hàng
+**Given** người dùng đăng nhập với vai trò `Staff`
 
 **When** người dùng mở danh sách (gồm giá vốn và tồn kho), chi tiết sản phẩm và
 danh mục; hoặc cập nhật thông tin chi tiết của sản phẩm P (không gửi giá bán
@@ -974,42 +1008,43 @@ và trạng thái)
 **Then** thấy đầy đủ thông tin và lưu cập nhật thông tin chi tiết thành công
 
 **And when** người dùng gửi khởi tạo/đổi giá bán, bật/tắt mở bán hoặc tạm
-ngừng, xóa sản phẩm, tạo/sửa/xóa danh mục hoặc mở lịch sử thay đổi
+ngừng, xóa sản phẩm, đổi tên/ngừng dùng/dùng lại/xóa danh mục hoặc mở lịch sử
+thay đổi
 
 **Then** nhận AUTHORIZATION_DENIED; giá, trạng thái, danh mục và lịch sử không
 thay đổi
 
-### AC-016 — Nhân viên kho tra cứu được (gồm giá vốn) nhưng không sửa được
+### AC-016 — Staff tra cứu thông tin sản phẩm phục vụ nhập kho
 
-**Given** người dùng đăng nhập với vai trò nhân viên kho
+**Given** người dùng đăng nhập với vai trò `Staff`
 
 **When** người dùng tìm sản phẩm theo mã SKU `BO-NAM`
 
 **Then** thấy sản phẩm với tên "Thịt bò nạm", đơn vị `kg`, kiểu bảo quản và giá
 vốn
 
-**And when** người dùng gửi tạo, cập nhật sản phẩm hoặc đổi giá
-
-**Then** nhận AUTHORIZATION_DENIED; dữ liệu không thay đổi
-
 ### AC-017 — Khách hàng và người chưa đăng nhập không truy cập được
 
 **Given** người dùng chưa đăng nhập hoặc đăng nhập với vai trò khách hàng
 
-**When** người dùng truy vấn danh sách sản phẩm hoặc gửi tạo sản phẩm
+**When** người dùng truy vấn danh sách sản phẩm, gửi tạo sản phẩm hoặc gửi tạo
+một danh mục mới với tên hợp lệ
 
-**Then** nhận AUTHORIZATION_DENIED và không nhận được dữ liệu sản phẩm
+**Then** nhận AUTHORIZATION_DENIED; không nhận được dữ liệu sản phẩm và không
+có sản phẩm hoặc danh mục nào được tạo
 
 ### AC-018 — Tạo danh mục và trùng tên
 
 **Given** bảy danh mục mặc định (gồm "Thịt heo") đã được khởi tạo ở trạng thái
 "đang dùng"
 
-**When** quản lý tạo danh mục mới "Thịt đặc sản"
+**When** kiểm thử riêng với vai trò quản lý và `Staff`, mỗi vai trò tạo một danh
+mục mới với tên hợp lệ chưa tồn tại (ví dụ: "Thịt đặc sản")
 
-**Then** danh mục "Thịt đặc sản" ở trạng thái "đang dùng"
+**Then** danh mục mới xuất hiện trong danh sách ở trạng thái "đang dùng"
 
-**And when** quản lý tạo danh mục "thịt đặc sản" hoặc "thịt heo"
+**And when** cùng vai trò đó gửi lại tên vừa tạo với cách viết hoa/thường khác
+hoặc gửi tên đã có sẵn "thịt heo"
 
 **Then** nhận CATEGORY_NAME_EXISTS; số danh mục không đổi
 
@@ -1042,17 +1077,17 @@ cắt, mát, đang bán, có tồn sắp hết hạn > 0), `BO-BAP` "Bò bắp" 
 thịt cắt, cấp đông, tạm ngừng), `HE-SUON` "Sườn heo" (Thịt heo, thịt cắt, mát,
 đang bán, không có hàng sắp hết hạn và còn hàng mới nhập)
 
-**When** nhân viên cửa hàng mở danh sách sản phẩm mặc định
+**When** `Staff` mở danh sách sản phẩm mặc định
 
 **Then** `BO-NAM` (có hàng giá tốt sắp hết hạn) đứng đầu danh sách trước các sản
 phẩm còn lại
 
-**And when** nhân viên cửa hàng lọc đồng thời theo danh mục "Thịt bò", trạng
+**And when** `Staff` lọc đồng thời theo danh mục "Thịt bò", trạng
 thái "đang bán", loại "thịt cắt", kiểu bảo quản "mát"
 
 **Then** chỉ thấy `BO-NAM`
 
-**And when** nhân viên cửa hàng bỏ lọc và tìm với từ khóa `he-` hoặc `sườn`
+**And when** `Staff` bỏ lọc và tìm với từ khóa `he-` hoặc `sườn`
 
 **Then** chỉ thấy `HE-SUON`
 
@@ -1076,16 +1111,16 @@ GIF, hoặc định dạng PNG cỡ 8 MB
 
 **Then** nhận INVALID_IMAGE; sản phẩm không được tạo hoặc không thay đổi
 
-### AC-024 — Nhân viên cửa hàng tạo sản phẩm chờ quản lý đặt giá và mở bán
+### AC-024 — Staff tạo sản phẩm chờ quản lý đặt giá và mở bán
 
-**Given** nhân viên cửa hàng đã đăng nhập
+**Given** người dùng đã đăng nhập với vai trò `Staff`
 
-**When** nhân viên cửa hàng tạo sản phẩm mới S với đầy đủ trường bắt buộc
+**When** `Staff` tạo sản phẩm mới S với đầy đủ trường bắt buộc
 (không gửi giá bán)
 
 **Then** S được tạo ở trạng thái "tạm ngừng" và hiển thị "Chưa có giá"
 
-**And when** nhân viên cửa hàng cố gửi kèm giá bán khi tạo S
+**And when** `Staff` cố gửi kèm giá bán khi tạo S
 
 **Then** nhận AUTHORIZATION_DENIED; sản phẩm không được tạo
 
@@ -1108,7 +1143,7 @@ trống tệp ATTP
 
 ### AC-026 — Sản phẩm loại "hàng sơ chế sẵn" và "set/combo" bắt buộc dùng đơn vị `khay`
 
-**Given** người dùng đã đăng nhập với vai trò quản lý hoặc nhân viên cửa hàng
+**Given** người dùng đã đăng nhập với vai trò quản lý hoặc `Staff`
 
 **When** người dùng tạo sản phẩm loại "hàng sơ chế sẵn" hoặc "set/combo" với đơn
 vị `kg`
@@ -1191,9 +1226,10 @@ lý gửi đổi giá bán thường của P xuống `28000` đ/100g
   bán sản phẩm`.
 * The AI SHALL NOT `cho phép đổi đơn vị hoặc loại sản phẩm khi đã có lô kho hoặc
   đơn hàng; hoặc xóa sản phẩm đã được tham chiếu`.
-* The AI SHALL NOT `cho phép nhân viên cửa hàng hoặc nhân viên kho khởi tạo hay
-  đổi giá bán, bật/tắt mở bán hoặc tạm ngừng, xóa sản phẩm, quản lý danh mục
-  hay xem lịch sử thay đổi`.
+* The AI SHALL NOT `cho phép Staff khởi tạo hay
+  đổi giá bán, mở bán hoặc tạm ngừng bán, xóa sản phẩm, đổi tên/ngừng dùng/dùng
+  lại/xóa danh mục hay xem lịch sử thay đổi`.
+
 * The AI SHALL NOT `thêm trường, bảng hay màn hình cho kho, bán hàng, nhà cung
   cấp hay tài khoản`.
 * The AI SHALL NOT `bỏ qua kiểm tra quyền ở máy chủ cho bất kỳ thao tác nào của

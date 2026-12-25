@@ -1,0 +1,69 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  background: #f5f6f4;
+  color: #202925;
+}
+
+.pm-shell {
+  box-sizing: border-box;
+  margin: auto;
+  max-width: 88rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+.pm-shell [hidden] { display: none; }
+.pm-shell h1, .pm-shell h2, .pm-shell h3, .pm-shell p { margin: 0; }
+.pm-shell a, .pm-link { color: #126653; }
+.pm-header, .pm-panel, .pm-card, .pm-action-form { display: grid; gap: 1rem; }
+.pm-panel > *, .pm-card > * { min-width: 0; }
+.pm-header { gap: .4rem; }
+.pm-brand { color: #126653; font-weight: 700; letter-spacing: .05em; }
+.pm-nav { margin: 1.25rem 0; border-bottom: 1px solid #cdd9d2; padding-bottom: .75rem; }
+.pm-nav, .pm-section-heading, .pm-actions, .pm-detail-heading, .pm-row-product { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.pm-section-heading { justify-content: space-between; }
+
+.pm-shell :is(button, input, select, textarea) { font: inherit; color: inherit; }
+.pm-shell button { border: 1px solid #aabbb3; border-radius: .45rem; background: #fff; padding: .45rem .8rem; cursor: pointer; }
+.pm-shell button:hover:not(:disabled, [aria-disabled="true"]) { background: #edf4f0; }
+.pm-shell button:is(:disabled, [aria-disabled="true"]) { opacity: .62; cursor: not-allowed; }
+.pm-shell :is(a, button, input, select, textarea):focus-visible { outline: 2px solid #126653; outline-offset: 2px; }
+.pm-shell button.pm-primary, .pm-nav button[aria-current] { color: #fff; background: #126653; border-color: #126653; }
+.pm-shell button.pm-primary:hover:not(:disabled), .pm-nav button[aria-current]:hover:not([aria-disabled="true"]) { background: #0d5141; }
+.pm-shell button.pm-danger { color: #9b2828; border-color: #dca4a4; }
+.pm-shell button.pm-link { color: #126653; border: 0; background: none; text-decoration: underline; padding: 0; text-align: start; }
+
+.pm-card, .pm-table-wrap { background: #fff; border: 1px solid #dbe4de; border-radius: .7rem; }
+.pm-card { padding: 1rem; }
+.pm-card form { display: grid; gap: 1rem; }
+.pm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1rem; }
+.pm-card fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 1rem; }
+.pm-card:has(> .pm-grid) > .pm-actions { margin-top: .25rem; }
+.pm-panel > button { justify-self: start; }
+.pm-field { display: grid; align-content: start; gap: .3rem; min-width: 0; }
+.pm-field label, .pm-facts dt { font-weight: 600; }
+.pm-field small, .pm-table-wrap small { display: block; color: #4d5d55; }
+.pm-field :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #aabbb3; border-radius: .4rem; background: #fff; padding: .45rem; }
+.pm-field textarea { resize: vertical; }
+.pm-field [aria-invalid] { border-color: #9b2828; }
+.pm-field-error, .pm-error { color: #8d2525; }
+.pm-error, .pm-notice { padding: .65rem .85rem; border-radius: .45rem; }
+.pm-error { background: #fff0ee; }
+.pm-notice { background: #e6f5ed; color: #195841; margin-bottom: .85rem !important; }
+
+.pm-table-wrap { overflow-x: auto; }
+.pm-table-wrap table { width: 100%; border-collapse: collapse; text-align: start; }
+.pm-table-wrap th, .pm-table-wrap td { padding: .65rem; text-align: start; vertical-align: top; border-bottom: 1px solid #e2e9e5; }
+.pm-table-wrap thead { background: #edf4f0; }
+.pm-table-wrap tbody tr:last-child > * { border-bottom: 0; }
+.pm-row-product { flex-wrap: nowrap; min-width: 11rem; }
+.pm-image { display: block; width: 3.25rem; height: 3.25rem; flex: none; object-fit: cover; border-radius: .4rem; background: #edf0ee; }
+.pm-image-large { width: 9rem; height: 7rem; }
+.pm-no-image { display: grid; place-items: center; color: #4d5d55; font-size: .7rem; text-align: center; }
+.pm-status { display: inline-block; white-space: nowrap; border-radius: 1rem; background: #edf0ee; padding: .2rem .5rem; }
+.pm-status:is([data-status='đang bán'], [data-status='đang dùng']) { background: #e6f5ed; color: #195841; }
+.pm-status[data-status='hết hàng'] { background: #f9ebcb; color: #694619; }
+.pm-facts { margin: 0; }
+.pm-facts dd { margin: .2rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.pm-changes { margin: 0; padding-inline-start: 1rem; overflow-wrap: anywhere; }
+.pm-pagination { justify-content: center; }

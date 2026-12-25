@@ -1,0 +1,32 @@
+{
+  "name": "freshmeat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.24.0"
+  },
+  "scripts": {
+    "dev:backend": "node --watch backend/src/server.js",
+    "dev:frontend": "vite --config frontend/vite.config.js",
+    "start:backend": "node backend/src/server.js",
+    "build": "vite build --config frontend/vite.config.js",
+    "db:migrate": "node --env-file-if-exists=.env backend/src/config/migrate.js",
+    "test": "node --env-file-if-exists=.env --test --test-concurrency=1",
+    "quality:product": "node --env-file-if-exists=.env tools/check-product-quality.js"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "mssql": "12.8.9",
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
+  },
+  "devDependencies": {
+    "istanbul-lib-coverage": "3.2.2",
+    "istanbul-lib-instrument": "6.0.3",
+    "vite": "8.4.6"
+  },
+  "optionalDependencies": {
+    "msnodesqlv8": "6.3.1"
+  }
+}
